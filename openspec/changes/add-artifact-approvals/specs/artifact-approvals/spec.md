@@ -94,8 +94,19 @@ All agent-facing approval commands SHALL print plain text with no decoration, pr
 - **WHEN** an agent runs `stargaze approval wait no-such-change`
 - **THEN** the command prints that the change does not exist, lists nothing else, and exits with code 1
 
-### Requirement: Pending requests are visible
-Pending review requests SHALL appear on the dashboard home page and the change page, and the browser SHALL show a notification when a new request arrives while the dashboard is open, if the user has allowed notifications.
+### Requirement: Review state is visible
+The home page change list and the change page SHALL show a badge for each change with a pending request, a current approval, a stale approval, or a changes-requested decision, linking to the review view. Changes with no decision SHALL show no badge on the home list.
+
+#### Scenario: Awaiting review
+- **WHEN** an agent is waiting for approval on `add-login`
+- **THEN** its row on the home page shows an "awaiting review" badge that links to the review view
+
+#### Scenario: Approved and then edited
+- **WHEN** `add-login` was approved and `proposal.md` was edited afterwards
+- **THEN** its badge shows "changed since approval" on both the home page and the change page
+
+### Requirement: New requests are announced
+A new pending review request SHALL appear in the open dashboard within a few seconds, and the browser SHALL show a notification for it if the user has allowed notifications.
 
 #### Scenario: Agent asks for review
 - **WHEN** an agent starts waiting on `add-login` while the dashboard is open
@@ -107,3 +118,18 @@ The dashboard and OpenSpec workflow SHALL work unchanged when no review is ever 
 #### Scenario: No reviews used
 - **WHEN** a project never uses approvals
 - **THEN** no `.stargaze/reviews/` folders are created and changes show "not reviewed"
+
+### Requirement: Optional agent setup
+`stargaze init` SHALL add a short, clearly marked approval-gate instruction to `openspec/config.yaml` (for apply-time guidance) after showing the exact text it will add, and SHALL be idempotent. The dashboard and approvals SHALL work fully without running `init`.
+
+#### Scenario: First init
+- **WHEN** the user runs `stargaze init` in a project without the Stargaze instruction and confirms
+- **THEN** the instruction is added to `openspec/config.yaml`, other content of that file is preserved, and the file still parses as valid YAML
+
+#### Scenario: Repeated init
+- **WHEN** the user runs `stargaze init` again
+- **THEN** the command reports that the instruction is already present and changes nothing
+
+#### Scenario: Non-interactive init
+- **WHEN** the user runs `stargaze init --yes`
+- **THEN** the instruction is added without a confirmation prompt

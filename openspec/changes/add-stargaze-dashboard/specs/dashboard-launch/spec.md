@@ -65,23 +65,8 @@ The server SHALL bind only to the loopback interface and SHALL reject state-chan
 - **THEN** the connection is not accepted because the server listens on loopback only
 
 #### Scenario: Cross-site request
-- **WHEN** a web page from another origin sends a POST to the dashboard's approval endpoint
-- **THEN** the request is rejected and nothing is written
-
-### Requirement: Optional agent setup
-`stargaze init` SHALL add a short, clearly marked approval-gate instruction to `openspec/config.yaml` (for apply-time guidance) after showing the exact text it will add, and SHALL be idempotent. The dashboard SHALL work fully without running `init`.
-
-#### Scenario: First init
-- **WHEN** the user runs `stargaze init` in a project without the Stargaze instruction and confirms
-- **THEN** the instruction is added to `openspec/config.yaml`, other content of that file is preserved, and the file still parses as valid YAML
-
-#### Scenario: Repeated init
-- **WHEN** the user runs `stargaze init` again
-- **THEN** the command reports that the instruction is already present and changes nothing
-
-#### Scenario: Non-interactive init
-- **WHEN** the user runs `stargaze init --yes`
-- **THEN** the instruction is added without a confirmation prompt
+- **WHEN** a web page from another origin sends a POST to any dashboard endpoint
+- **THEN** the request is rejected with status 403 and nothing is written
 
 ### Requirement: Clean shutdown
 Pressing Ctrl+C SHALL stop the server, stop file watching, and remove the running-dashboard record.

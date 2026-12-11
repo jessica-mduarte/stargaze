@@ -58,7 +58,7 @@ Log entries SHALL be stored as append-only JSON Lines in `<change>/.stargaze/log
 - **THEN** the log view shows all other entries and a warning about one unreadable entry
 
 ### Requirement: View and search logs
-The dashboard SHALL show each change's log as a timeline grouped by task, with totals of files and lines changed, and SHALL provide a project-wide logs page searchable by text across task text, notes, and file paths, filterable by change.
+The dashboard SHALL show each change's log as a timeline grouped by task, reachable from the change page, with totals of files and lines changed, and SHALL provide a project-wide logs page searchable by text across task text, notes, and file paths, filterable by change.
 
 #### Scenario: Find where a file changed
 - **WHEN** the user searches the logs page for `routes.ts`
@@ -67,3 +67,7 @@ The dashboard SHALL show each change's log as a timeline grouped by task, with t
 #### Scenario: Archived change log
 - **WHEN** the user opens the log of an archived change
 - **THEN** its entries are shown read-only, with the same totals
+
+#### Scenario: Open a change's log
+- **WHEN** the user clicks the log link on the `add-login` change page
+- **THEN** the timeline of `add-login`'s entries is shown, grouped by task

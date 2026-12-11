@@ -68,6 +68,17 @@ The reader SHALL expose each task's checkbox state, optional leading number (for
 - **WHEN** `tasks.md` has `## 2. Server` followed by `- [ ] 2.1 Add routes`
 - **THEN** the task has id `2.1`, text `Add routes`, section `2. Server`, and state pending
 
+### Requirement: Section progress
+For each `##` section of a change's tasks file, the reader SHALL report the section heading, its completed and total task counts, and whether any of its tasks is in progress. Tasks before the first `##` heading SHALL form an unnamed section.
+
+#### Scenario: Two sections
+- **WHEN** `tasks.md` has `## 1. Setup` with 3 tasks all `[x]` and `## 2. Server` with 4 tasks of which 1 is `[x]`
+- **THEN** the reader reports `1. Setup` as 3/3 and `2. Server` as 1/4
+
+#### Scenario: Tasks before any section
+- **WHEN** `tasks.md` starts with 2 tasks before its first `##` heading
+- **THEN** those 2 tasks are reported in an unnamed section listed first
+
 ### Requirement: Read specs and deltas
 The reader SHALL list main specs under `openspec/specs/` (including nested capability paths) with their purpose and requirement count, and for each change SHALL list its delta specs grouped by ADDED, MODIFIED, REMOVED, and RENAMED requirements.
 
@@ -87,11 +98,11 @@ The reader SHALL never stop serving the dashboard because of a malformed file; u
 - **THEN** the change is listed with a warning and default schema, and other changes are unaffected
 
 ### Requirement: Never modify plan files
-The reader SHALL NOT create, modify, move, or delete any file in the project other than files inside `.stargaze/` folders that this product owns.
+The reader SHALL NOT create, modify, move, or delete any file in the project.
 
 #### Scenario: Viewing the dashboard
 - **WHEN** the user browses every page of the dashboard
-- **THEN** no file outside `.stargaze/` folders changes
+- **THEN** no file in the project changes
 
 ### Requirement: Live updates
 The reader SHALL watch the OpenSpec root and, within about one second after files settle, push the affected updates to every open dashboard page, which SHALL refresh the changed views without a manual reload. Bursts of writes SHALL be coalesced into a single update.
