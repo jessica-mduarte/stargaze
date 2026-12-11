@@ -1,0 +1,5 @@
+{
+  "description": "Approved weight of Stargaze. Changing this file needs the developer's approval; `npm run size` enforces it.",
+  "runtimeDependencies": [],
+  "webJavaScriptGzipBytes": 40960
+}

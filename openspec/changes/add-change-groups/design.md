@@ -3,7 +3,8 @@
 ## Context
 
 - Builds on `add-stargaze-dashboard`: the reader already lists active and archived changes (with archive names parsed from `YYYY-MM-DD-<name>`), computes change state and per-section progress, and the watcher maps file events to SSE scopes through one table.
-- OpenSpec has no concept of grouping changes and its config does not allow Stargaze-specific settings, so group definitions need their own place.
+- OpenSpec has no concept of grouping changes. It once linked changes to "initiatives" inside stores, but that option is retired (`--initiative is no longer supported` in OpenSpec 2.3).
+- OpenSpec ignores unknown top-level keys in a change's `.openspec.yaml` (`CHANGE_METADATA_KNOWN_KEYS` in `src/core/change-metadata/schema.ts`), so per-change keys are possible, but there is no place for data about a group itself.
 - `.stargaze/` already means "owned by Stargaze" inside change folders (reviews, logs).
 
 ## Goals / Non-Goals
@@ -32,7 +33,7 @@
         - add-artifact-approvals
   ```
 - Lives next to the plans so it is versioned with them, and in a dotfolder so it is clearly Stargaze's, not OpenSpec's.
-- **Alternative: a `group:` key in each change's `.openspec.yaml`.** Keeps membership with the change, but has no place for group title or order, and OpenSpec may not accept unknown keys.
+- **Alternative: a `group:` key in each change's `.openspec.yaml`.** OpenSpec would accept it (unknown keys are ignored) and membership would travel with the change, but there is no place for the group's title, description, or order, and planned changes that do not exist yet could not be listed.
 - **Alternative: groups by name prefix.** No file needed, but forces naming conventions on users and gives no order or title.
 
 ### D2. Resolution and progress in `src/core/groups.ts`

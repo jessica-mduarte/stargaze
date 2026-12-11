@@ -1,0 +1,21 @@
+name: lean
+version: 1
+description: Fixture schema with only a proposal and tasks
+artifacts:
+  - id: proposal
+    generates: proposal.md
+    description: Why and what
+    template: proposal.md
+    instruction: Write the proposal.
+    requires: []
+  - id: tasks
+    generates: tasks.md
+    description: Checklist
+    template: tasks.md
+    instruction: Write the tasks.
+    requires:
+      - proposal
+apply:
+  requires: [tasks]
+  tracks: tasks.md
+  instruction: Work through the tasks.

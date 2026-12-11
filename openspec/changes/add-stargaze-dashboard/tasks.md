@@ -2,12 +2,12 @@
 
 ## 1. Project setup
 
-- [ ] 1.1 Initialize the `stargaze` npm package (TypeScript, ESM, Node ≥ 22, `bin: stargaze`) with folders `src/cli`, `src/core`, `src/server`, `web/`, and verify `npm run build` produces `dist/cli/index.js` and `node dist/cli/index.js --help` prints usage
-- [ ] 1.2 Add vitest, `@testing-library/preact`, ESLint, and Prettier with `npm test` / `npm run lint` scripts, and verify both pass on the empty skeleton
-- [ ] 1.3 Scaffold the Vite + Preact + wouter + Tailwind app in `web/` in TypeScript (`.tsx`, strict mode, type-checked in `npm run build`) building into `dist/web`, and verify the built `index.html` exists in `dist/web` and a deliberate type error fails the build
-- [ ] 1.4 Define the neutral theme in `web/src/theme/` (CSS variables for colors, semantic state colors, fonts, font sizes, spacing, radii, shadows) mapped into the Tailwind config, and add a lint check that fails on hard-coded colors outside the theme file; verify the check fails on a sample violation and passes on the skeleton
-- [ ] 1.5 Create fixture OpenSpec projects under `test/fixtures/` (empty root; spec-driven changes at each artifact stage; `skip_specs`; custom project schema; unknown schema; broken `.openspec.yaml`; archived changes with and without date prefix; nested capability spec; `store:` config) and verify they load in a placeholder test
-- [ ] 1.6 Add the size budget (`size-budget.json` allow-list of runtime dependencies, 40 KB gzip limit for `dist/web` JavaScript) and an `npm run size` check; verify it fails when an unlisted dependency is added or the limit is exceeded, and passes on the skeleton
+- [x] 1.1 Initialize the `stargaze` npm package (TypeScript, ESM, Node ≥ 22, `bin: stargaze`) with folders `src/cli`, `src/core`, `src/server`, `web/`, and verify `npm run build` produces `dist/cli/index.js` and `node dist/cli/index.js --help` prints usage
+- [x] 1.2 Add vitest, `@testing-library/preact`, ESLint, and Prettier with `npm test` / `npm run lint` scripts, and verify both pass on the empty skeleton
+- [x] 1.3 Scaffold the Vite + Preact + wouter + Tailwind app in `web/` in TypeScript (`.tsx`, strict mode, type-checked in `npm run build`) building into `dist/web`, and verify the built `index.html` exists in `dist/web` and a deliberate type error fails the build
+- [x] 1.4 Define the neutral theme in `web/src/theme/` (CSS variables for colors, semantic state colors, fonts, font sizes, spacing, radii, shadows) mapped into the Tailwind config, and add a lint check that fails on hard-coded colors outside the theme file; verify the check fails on a sample violation and passes on the skeleton
+- [x] 1.5 Create fixture OpenSpec projects under `test/fixtures/` (empty root; spec-driven changes at each artifact stage; `skip_specs`; custom project schema; unknown schema; broken `.openspec.yaml`; archived changes with and without date prefix; nested capability spec; `store:` config) and verify they load in a placeholder test
+- [x] 1.6 Add the size budget (`size-budget.json` allow-list of runtime dependencies, 40 KB gzip limit for `dist/web` JavaScript) and an `npm run size` check; verify it fails when an unlisted dependency is added or the limit is exceeded, and passes on the skeleton
 - [ ] 1.7 Add a GitHub Actions workflow running lint, test, size, and build on Ubuntu and Windows with Node 22, and verify it passes on the first push
 
 ## 2. OpenSpec reader (core)
