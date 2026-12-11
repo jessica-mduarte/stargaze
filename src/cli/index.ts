@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import open from 'open';
+import { launch, parsePort } from './launch.js';
+import { defaultRecordDir, removeRecord } from './record.js';
+import { installShutdown } from './shutdown.js';
 
 const { version } = createRequire(import.meta.url)('../../package.json') as { version: string };
 
@@ -16,7 +21,7 @@ Options:
   -v, --version  Show the version
 `;
 
-function main(argv: string[]): number {
+async function main(argv: string[]): Promise<number> {
   let parsed;
   try {
     parsed = parseArgs({
@@ -42,9 +47,44 @@ function main(argv: string[]): number {
     process.stdout.write(`${version}\n`);
     return 0;
   }
+  if (parsed.positionals.length > 1) {
+    process.stderr.write(`Expected at most one path.\n\n${USAGE}`);
+    return 1;
+  }
 
-  process.stderr.write('stargaze: the dashboard is not implemented yet.\n');
-  return 1;
+  let port: number | undefined;
+  if (parsed.values.port !== undefined) {
+    const result = parsePort(parsed.values.port);
+    if (typeof result === 'string') {
+      process.stderr.write(`stargaze: ${result}\n`);
+      return 1;
+    }
+    port = result;
+  }
+
+  const result = await launch(
+    { path: parsed.positionals[0], port, open: !parsed.values['no-open'] },
+    {
+      cwd: process.cwd(),
+      version,
+      // The built web app sits next to the CLI: dist/cli → dist/web.
+      webDir: fileURLToPath(new URL('../web/', import.meta.url)),
+      out: (text) => process.stdout.write(text),
+      err: (text) => process.stderr.write(text),
+      openBrowser: (url) => open(url),
+      recordDir: defaultRecordDir(),
+    },
+  );
+  if (result.stop) {
+    const { root } = result;
+    installShutdown(
+      result.stop,
+      () => removeRecord(root, defaultRecordDir()),
+      process,
+      (text) => process.stdout.write(text),
+    );
+  }
+  return result.code;
 }
 
-process.exitCode = main(process.argv.slice(2));
+process.exitCode = await main(process.argv.slice(2));

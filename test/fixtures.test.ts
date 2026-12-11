@@ -13,7 +13,7 @@ function dirs(path: string): string[] {
     .sort();
 }
 
-describe.each(['empty', 'sample', 'store'])('fixture %s', (name) => {
+describe.each(['empty', 'sample', 'store', 'broken-config'])('fixture %s', (name) => {
   test('is an OpenSpec root with a config', () => {
     expect(existsSync(join(FIXTURES, name, 'openspec', 'config.yaml'))).toBe(true);
   });

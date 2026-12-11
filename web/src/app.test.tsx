@@ -1,9 +1,141 @@
 // @vitest-environment happy-dom
-import { render, screen } from '@testing-library/preact';
-import { expect, test } from 'vitest';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/preact';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import type { EventSourceLike } from './api/live';
+import type { ChangedEvent, ProjectResponse } from './api/types';
 import { App } from './app';
 
-test('the app renders the home route', () => {
-  render(<App />);
-  expect(screen.getByRole('heading', { name: 'Stargaze' })).toBeTruthy();
+class FakeEventSource implements EventSourceLike {
+  onopen: ((event: Event) => void) | null = null;
+  onmessage: ((event: MessageEvent<string>) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
+  closed = false;
+  close() {
+    this.closed = true;
+  }
+  open() {
+    act(() => this.onopen?.(new Event('open')));
+  }
+  fail() {
+    act(() => this.onerror?.(new Event('error')));
+  }
+  send(event: ChangedEvent) {
+    act(() => this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(event) })));
+  }
+}
+
+function project(overrides: Partial<ProjectResponse> = {}): ProjectResponse {
+  return {
+    name: 'sample',
+    store: null,
+    summary: {
+      activeByState: { planning: 0, ready: 0, 'in-progress': 0, complete: 0 },
+      tasks: { completed: 0, total: 0 },
+      specs: 0,
+      requirements: 0,
+      archived: 0,
+    },
+    changes: [],
+    warnings: [],
+    ...overrides,
+  };
+}
+
+let source: FakeEventSource;
+let calls: string[];
+let response: ProjectResponse;
+
+/** Renders the app and waits until it has opened the event stream. */
+async function renderApp() {
+  const result = render(
+    <App
+      live={{
+        connect: () => source,
+        fetchJson: async (path) => {
+          calls.push(path);
+          return response;
+        },
+      }}
+    />,
+  );
+  await waitFor(() => expect(source.onmessage).not.toBeNull());
+  return result;
+}
+
+beforeEach(() => {
+  source = new FakeEventSource();
+  calls = [];
+  response = project();
+  window.location.hash = '';
+});
+afterEach(cleanup);
+
+test('the shell shows the project name and the navigation', async () => {
+  await renderApp();
+  expect(await screen.findByText('sample')).toBeTruthy();
+  const nav = screen.getByRole('navigation', { name: 'Main' });
+  expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
+    'Stargaze',
+    'Changes',
+    'Specs',
+    'History',
+  ]);
+  expect(screen.getByRole('heading', { name: 'Changes' })).toBeTruthy();
+});
+
+test('routes use the hash: #/specs shows the specs page', async () => {
+  window.location.hash = '#/specs';
+  await renderApp();
+  expect(await screen.findByRole('heading', { name: 'Specs' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Specs' }).getAttribute('aria-current')).toBe('page');
+});
+
+test('spec scenario: a simulated change event triggers a re-fetch', async () => {
+  await renderApp();
+  source.open();
+  await screen.findByText('sample');
+  expect(calls).toEqual(['/api/project']);
+
+  response = project({ name: 'renamed' });
+  source.send({ type: 'changed', scopes: ['change:add-login'] });
+
+  expect(await screen.findByText('renamed')).toBeTruthy();
+  expect(calls).toEqual(['/api/project', '/api/project']);
+});
+
+test('spec scenario: after a reconnect, everything is fetched again', async () => {
+  await renderApp();
+  source.open();
+  await screen.findByText('sample');
+
+  source.fail();
+  expect(screen.getByRole('status').textContent).toContain('Reconnecting');
+
+  response = project({ name: 'after reconnect' });
+  source.open();
+  expect(await screen.findByText('after reconnect')).toBeTruthy();
+  expect(screen.queryByText(/Reconnecting/)).toBeNull();
+  expect(calls).toHaveLength(2);
+});
+
+test('the first connection does not re-fetch', async () => {
+  await renderApp();
+  await screen.findByText('sample');
+  source.open();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(calls).toHaveLength(1);
+});
+
+test('a store-backed project shows the notice', async () => {
+  response = project({ store: 'team-plans' });
+  await renderApp();
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('"team-plans"'));
+});
+
+test('the event stream closes when the app unmounts', async () => {
+  const { unmount } = await renderApp();
+  await screen.findByText('sample');
+  unmount();
+  // Preact runs effect cleanups right after unmounting, not during it.
+  await waitFor(() => expect(source.closed).toBe(true));
 });

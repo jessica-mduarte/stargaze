@@ -1,0 +1,217 @@
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extname, join, sep } from 'node:path';
+import {
+  ProjectReader,
+  type ChangeModel,
+  type ProjectModel,
+  type ReadOptions,
+  type Scope,
+} from '../core/project.js';
+import { readDocument } from './documents.js';
+import { eventsHandler } from './events.js';
+import { createSessionToken, injectToken, isAllowedHost, isAllowedRequest } from './guard.js';
+import { HttpError, Router, sendJson, type RouteContext } from './router.js';
+import { watchProject, type ProjectWatcher, type WatchOptions } from './watcher.js';
+
+/** Loopback only: the dashboard is never reachable from another machine. */
+export const HOST = '127.0.0.1';
+
+export interface ServerOptions extends ReadOptions {
+  /** Project root (the folder that contains `openspec/`). */
+  root: string;
+  /** Folder with the built web app (`dist/web`). */
+  webDir: string;
+  version: string;
+  /** Adds routes; used by tests (for example a POST route to exercise the guard). */
+  extraRoutes?: (router: Router) => void;
+  /** Watch `openspec/` for changes once listening. Off unless given. */
+  watch?: WatchOptions | boolean;
+  /** Interval of the keep-alive comment on `/api/events` (default 25 s). */
+  keepAliveMs?: number;
+}
+
+export interface StargazeServer {
+  server: Server;
+  /** The session token the page sends with every state-changing request. */
+  token: string;
+  /** The current project model. */
+  model(): ProjectModel;
+  /** Re-reads what the scopes name (everything by default) and tells the listeners. */
+  refresh(scopes?: Scope[]): void;
+  /** Registers a listener for model invalidations; returns a function that removes it. */
+  onInvalidate(listener: (scopes: Scope[]) => void): () => void;
+  /** Starts listening on 127.0.0.1 and resolves with the port in use. */
+  listen(port: number): Promise<number>;
+  close(): Promise<void>;
+}
+
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+};
+
+const CONTENT_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json; charset=utf-8',
+};
+
+/** A change for lists: everything except the full task list and the deltas. */
+function listItem(change: ChangeModel) {
+  const item: Partial<ChangeModel> = { ...change };
+  delete item.tasks;
+  delete item.deltas;
+  return { ...item, currentSection: change.currentTask?.section ?? null };
+}
+
+export function createStargazeServer(options: ServerOptions): StargazeServer {
+  const reader = new ProjectReader(options.root, options);
+  const listeners = new Set<(scopes: Scope[]) => void>();
+  let watcher: ProjectWatcher | undefined;
+  const refresh = (scopes: Scope[]) => {
+    reader.refresh(scopes);
+    for (const listener of listeners) listener(scopes);
+  };
+
+  const findChange = (list: ChangeModel[], id: string | undefined) => {
+    const change = list.find((candidate) => candidate.id === id);
+    if (!change) throw new HttpError(404, `No change named "${id}"`);
+    return change;
+  };
+
+  const token = createSessionToken();
+  let ownOrigin = '';
+  let ownPort = 0;
+
+  const router = new Router();
+  options.extraRoutes?.(router);
+  router
+    .get('/api/health', ({ res }) =>
+      sendJson(res, 200, { ok: true, root: options.root, version: options.version }),
+    )
+    .get('/api/project', ({ res }) =>
+      sendJson(res, 200, {
+        name: reader.model.name,
+        store: reader.model.store,
+        summary: reader.model.summary,
+        changes: reader.model.changes.map(listItem),
+        warnings: reader.model.warnings,
+      }),
+    )
+    .get('/api/changes/:id', ({ res, params }) =>
+      sendJson(res, 200, findChange(reader.model.changes, params.id)),
+    )
+    .get('/api/specs', ({ res }) => sendJson(res, 200, { specs: reader.model.specs }))
+    .get('/api/history', ({ res }) =>
+      sendJson(res, 200, { changes: reader.model.archived.map(listItem) }),
+    )
+    .get('/api/history/:id', ({ res, params }) =>
+      sendJson(res, 200, findChange(reader.model.archived, params.id)),
+    )
+    .get('/api/documents', ({ res, url }) => {
+      const path = url.searchParams.get('path');
+      if (path === null) throw new HttpError(400, 'Missing "path" query parameter');
+      sendJson(res, 200, readDocument(options.root, path));
+    })
+    .get(
+      '/api/events',
+      eventsHandler((listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      }, options.keepAliveMs),
+    )
+    .get('/api/*', () => {
+      throw new HttpError(404, 'Not found');
+    })
+    .get('/*', (context) => serveStatic(options.webDir, token, context));
+
+  const server = createServer((req, res) => {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
+    if (!isAllowedHost(req, ownPort)) {
+      sendJson(res, 403, { error: 'Forbidden: unexpected Host header' });
+      return;
+    }
+    if (!isAllowedRequest(req, token, ownOrigin)) {
+      sendJson(res, 403, { error: 'Forbidden: request did not come from the dashboard page' });
+      return;
+    }
+    void router.handle(req, res);
+  });
+
+  return {
+    server,
+    token,
+    model: () => reader.model,
+    refresh: (scopes = ['*']) => refresh(scopes),
+    onInvalidate: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    listen: (port) =>
+      new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, HOST, () => {
+          server.off('error', reject);
+          const { port: actual } = server.address() as AddressInfo;
+          ownPort = actual;
+          ownOrigin = `http://${HOST}:${actual}`;
+          if (!options.watch) {
+            resolve(actual);
+            return;
+          }
+          watcher = watchProject(
+            options.root,
+            refresh,
+            options.watch === true ? {} : options.watch,
+          );
+          void watcher.ready.then(() => resolve(actual));
+        });
+      }),
+    close: async () => {
+      await watcher?.close();
+      listeners.clear();
+      await new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      });
+    },
+  };
+}
+
+/** Serves the built web app. Paths that leave `webDir` are not served. */
+function serveStatic(webDir: string, token: string, { res, params }: RouteContext): void {
+  const requested = params['*'] || 'index.html';
+  let realBase: string;
+  try {
+    realBase = realpathSync(webDir);
+  } catch {
+    throw new HttpError(503, 'The web app is not built. Run "npm run build".');
+  }
+  let real: string;
+  try {
+    real = realpathSync(join(webDir, requested));
+  } catch {
+    throw new HttpError(404, 'Not found');
+  }
+  if (!real.startsWith(realBase + sep) || !statSync(real).isFile()) {
+    throw new HttpError(404, 'Not found');
+  }
+  const isPage = extname(real) === '.html';
+  const body = isPage
+    ? Buffer.from(injectToken(readFileSync(real, 'utf8'), token))
+    : readFileSync(real);
+  res.writeHead(200, {
+    'Content-Type': CONTENT_TYPES[extname(real)] ?? 'application/octet-stream',
+    'Content-Length': body.length,
+    'Cache-Control': isPage ? 'no-store' : 'public, max-age=3600',
+  });
+  res.end(body);
+}

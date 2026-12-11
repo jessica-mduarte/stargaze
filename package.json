@@ -16,12 +16,13 @@
   "scripts": {
     "build": "npm run build:cli && npm run build:web",
     "test": "vitest run",
-    "lint": "eslint . && prettier --check . && npm run lint:colors",
+    "lint": "npm run typecheck && eslint . && prettier --check . && npm run lint:colors",
     "format": "prettier --write .",
     "build:cli": "tsc -p tsconfig.json",
     "build:web": "tsc -p web/tsconfig.json && vite build",
     "lint:colors": "node scripts/check-colors.ts",
-    "size": "node scripts/check-size.ts"
+    "size": "node scripts/check-size.ts",
+    "typecheck": "tsc -p tsconfig.check.json && tsc -p web/tsconfig.json"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -37,5 +38,10 @@
     "vite": "^8.4.2",
     "vitest": "^5.1.2",
     "wouter-preact": "^3.13.0"
+  },
+  "dependencies": {
+    "chokidar": "^6.0.1",
+    "open": "^11.0.4",
+    "yaml": "^2.9.1"
   }
 }

@@ -12,32 +12,32 @@
 
 ## 2. OpenSpec reader (core)
 
-- [ ] 2.1 Implement OpenSpec root discovery (walk up for `openspec/` folder) and config loading with warning on invalid YAML; verify with unit tests for nested start dirs, no root, and broken config
-- [ ] 2.2 Implement change discovery for active and archived changes, parsing `YYYY-MM-DD-<name>` archive folders; verify tests for both archive name forms
-- [ ] 2.3 Implement schema resolution (`.openspec.yaml` → config → `spec-driven`; project, user-global, bundled lookup) with the bundled spec-driven definition; verify tests for default, custom, and unknown schema
-- [ ] 2.4 Implement artifact status (glob existence, `skipped`, `ready`, `blocked` with missing deps); verify tests covering each status against fixtures
-- [ ] 2.5 Implement the task parser using OpenSpec's checkbox rule plus in-progress markers, numeric ids, sections, nesting, and line numbers; verify tests including link exclusion, `[ x ]`, `[~]`, ordered-list bullets
-- [ ] 2.6 Compute per-section task progress (heading, completed/total, in-progress flag, unnamed leading section); verify unit tests for multiple sections, a finished section, and tasks before the first heading
-- [ ] 2.7 Implement change state derivation (planning / ready / in-progress / complete); verify unit tests for each state
-- [ ] 2.8 Implement spec parsing (purpose, requirements, scenarios) and delta parsing (ADDED / MODIFIED / REMOVED / RENAMED); verify tests for nested capabilities and each delta operation
-- [ ] 2.9 Assemble the project model (summary counts, specs with in-flight changes, per-item warnings) with no writes to the project; verify a test that snapshots the fixture tree before and after reading and finds it unchanged
-- [ ] 2.10 Add a parity test that runs `openspec list --json` on fixtures when the CLI is installed (skipped otherwise) and compares task totals; verify it passes locally with OpenSpec 2.3.x
-- [ ] 2.11 Document the supported OpenSpec file conventions and tested version range in `docs/openspec-compat.md`
+- [x] 2.1 Implement OpenSpec root discovery (walk up for `openspec/` folder) and config loading with warning on invalid YAML; verify with unit tests for nested start dirs, no root, and broken config
+- [x] 2.2 Implement change discovery for active and archived changes, parsing `YYYY-MM-DD-<name>` archive folders; verify tests for both archive name forms
+- [x] 2.3 Implement schema resolution (`.openspec.yaml` → config → `spec-driven`; project, user-global, bundled lookup) with the bundled spec-driven definition; verify tests for default, custom, and unknown schema
+- [x] 2.4 Implement artifact status (glob existence, `skipped`, `ready`, `blocked` with missing deps); verify tests covering each status against fixtures
+- [x] 2.5 Implement the task parser using OpenSpec's checkbox rule plus in-progress markers, numeric ids, sections, nesting, and line numbers; verify tests including link exclusion, `[ x ]`, `[~]`, ordered-list bullets
+- [x] 2.6 Compute per-section task progress (heading, completed/total, in-progress flag, unnamed leading section); verify unit tests for multiple sections, a finished section, and tasks before the first heading
+- [x] 2.7 Implement change state derivation (planning / ready / in-progress / complete); verify unit tests for each state
+- [x] 2.8 Implement spec parsing (purpose, requirements, scenarios) and delta parsing (ADDED / MODIFIED / REMOVED / RENAMED); verify tests for nested capabilities and each delta operation
+- [x] 2.9 Assemble the project model (summary counts, specs with in-flight changes, per-item warnings) with no writes to the project; verify a test that snapshots the fixture tree before and after reading and finds it unchanged
+- [x] 2.10 Add a parity test that runs `openspec list --json` on fixtures when the CLI is installed (skipped otherwise) and compares task totals; verify it passes locally with OpenSpec 2.3.x
+- [x] 2.11 Document the supported OpenSpec file conventions and tested version range in `docs/openspec-compat.md`
 
 ## 3. Server, launch, and live updates
 
-- [ ] 3.1 Implement the `node:http` server with a small route table and `/api/health`, project, change, specs, history, and document endpoints, bound to `127.0.0.1`; verify with request tests for each endpoint
-- [ ] 3.2 Implement safe document serving (relative path, realpath containment, extension allow-list); verify tests rejecting `../` traversal, absolute paths, and symlinks escaping the root
-- [ ] 3.3 Implement session token injection and the `POST` guard (token header + same `Origin`); verify tests against a test-only POST route that foreign-origin and token-less requests get 403
-- [ ] 3.4 Implement the chokidar watcher with write settling, 300 ms coalescing, a single scope-mapping table, and incremental model refresh; verify an integration test that editing a fixture `tasks.md` emits one `change:<name>` event
-- [ ] 3.5 Implement `/api/events` SSE with keep-alive; verify a test client receives an invalidation after a file edit
-- [ ] 3.6 Implement the `stargaze [path]` command: root discovery, no-root message with non-zero exit, port scan from 4747, `--port`, `--no-open`, browser open, store notice; verify CLI tests for no-root (no files created), busy default port, and busy `--port`
-- [ ] 3.7 Implement the running-dashboard record (tmpdir, pid/port, health check reuse, stale cleanup) and Ctrl+C shutdown; verify tests for reuse, stale record after a killed process, and record removal on exit
-- [ ] 3.8 Write README quick start (`npx stargaze`, flags, that nothing is written to the project, privacy: no network calls) and verify each documented command runs as written against a fixture
+- [x] 3.1 Implement the `node:http` server with a small route table and `/api/health`, project, change, specs, history, and document endpoints, bound to `127.0.0.1`; verify with request tests for each endpoint
+- [x] 3.2 Implement safe document serving (relative path, realpath containment, extension allow-list); verify tests rejecting `../` traversal, absolute paths, and symlinks escaping the root
+- [x] 3.3 Implement session token injection and the `POST` guard (token header + same `Origin`); verify tests against a test-only POST route that foreign-origin and token-less requests get 403
+- [x] 3.4 Implement the chokidar watcher with write settling, 300 ms coalescing, a single scope-mapping table, and incremental model refresh; verify an integration test that editing a fixture `tasks.md` emits one `change:<name>` event
+- [x] 3.5 Implement `/api/events` SSE with keep-alive; verify a test client receives an invalidation after a file edit
+- [x] 3.6 Implement the `stargaze [path]` command: root discovery, no-root message with non-zero exit, port scan from 4747, `--port`, `--no-open`, browser open, store notice; verify CLI tests for no-root (no files created), busy default port, and busy `--port`
+- [x] 3.7 Implement the running-dashboard record (tmpdir, pid/port, health check reuse, stale cleanup) and Ctrl+C shutdown; verify tests for reuse, stale record after a killed process, and record removal on exit
+- [x] 3.8 Write README quick start (`npx stargaze`, flags, that nothing is written to the project, privacy: no network calls) and verify each documented command runs as written against a fixture
 
 ## 4. Progress overview UI
 
-- [ ] 4.1 Build the app shell (wouter with hash location, basic nav, SSE-aware data hook that re-fetches on invalidation and on reconnect); verify a component test that a simulated event triggers a re-fetch
+- [x] 4.1 Build the app shell (wouter with hash location, basic nav, SSE-aware data hook that re-fetches on invalidation and on reconnect); verify a component test that a simulated event triggers a re-fetch
 - [ ] 4.2 Build the home page (summary, active change list with progress bars, current section name, artifact chips, filters, empty-state guidance, warnings); verify component tests for populated, filtered, and empty projects
 - [ ] 4.3 Build the change page (artifact pipeline with blocked reasons, tasks grouped by section with a progress bar per section and complete/current section marks, in-progress markers, current-task highlight, delta summary, document links); verify component tests for a blocked change and an in-progress change whose first section is complete
 - [ ] 4.4 Build the specs page (purpose, requirement counts, in-flight changes); verify a component test with the nested-capability fixture

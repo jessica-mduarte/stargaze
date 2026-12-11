@@ -6,6 +6,7 @@ Small OpenSpec projects used by the tests. Each folder is a project root that co
 |---|---|
 | `empty/` | An OpenSpec root with no changes and no specs |
 | `store/` | `config.yaml` declares `store: team-plans`; one local change |
+| `broken-config/` | `config.yaml` is not valid YAML |
 | `sample/` | Every artifact stage, task-line edge cases, `skip_specs`, a project schema (`lean`), an unknown schema, broken `.openspec.yaml`, archived changes with and without a date prefix, and a nested capability spec |
 
 Changes in `sample/openspec/changes/`:

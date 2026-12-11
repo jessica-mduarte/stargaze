@@ -36,6 +36,50 @@ The plan is that using it will look like this:
 npx stargaze
 ```
 
+## Quick start
+
+Stargaze is not on npm yet, so for now you run it from a clone. You need Node.js 22 or newer.
+
+```bash
+git clone https://github.com/jessica-mduarte/stargaze.git
+cd stargaze
+npm install
+npm run build
+```
+
+Then start it from inside any OpenSpec project, or pass the project's path:
+
+```bash
+node path/to/stargaze/dist/cli/index.js
+node path/to/stargaze/dist/cli/index.js path/to/your-project
+```
+
+Stargaze looks for an `openspec/` folder in that folder or one of its parents, prints the dashboard's address (`http://127.0.0.1:4747/` unless that port is busy) and opens it in your browser. Press Ctrl+C to stop it. Running it again in the same project while it is open just opens the running dashboard.
+
+> The dashboard pages themselves are still being built. Right now the server, the live file watching and the API work, and the page is a placeholder.
+
+### Options
+
+| Option          | What it does                                              |
+| --------------- | --------------------------------------------------------- |
+| `[path]`        | Project folder to open (default: the current folder)      |
+| `--port <n>`    | Use exactly this port; stops with an error if it is taken |
+| `--no-open`     | Print the address without opening a browser               |
+| `-h, --help`    | Show the help                                             |
+| `-v, --version` | Show the version                                          |
+
+### What it touches
+
+- **Your project: nothing.** Stargaze only reads your `openspec/` folder. It never creates, changes or deletes a file in your project.
+- **Outside your project:** one small file in your system's temp folder (`stargaze/<id>.json`) that remembers the running dashboard, removed when you stop it.
+
+### Privacy
+
+- **No network calls.** Stargaze makes no requests to the internet: no telemetry, no update checks. The only requests it makes go to itself on `127.0.0.1`, to see whether a dashboard is already running.
+- **Your machine only.** The server listens on `127.0.0.1`, so other computers on your network can't reach it. It also refuses requests from other websites.
+
+See [`docs/openspec-compat.md`](docs/openspec-compat.md) for which OpenSpec versions and file conventions Stargaze supports.
+
 ## How this is being made
 
 I'm planning and building Stargaze with OpenSpec itself. So yes, it's a spec-driven tool built with spec-driven development.

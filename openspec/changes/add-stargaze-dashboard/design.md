@@ -79,6 +79,7 @@ Stargaze re-implements the small file rules (task regex, glob existence, schema 
 
 ### D5. Security
 - **Binding:** listen on `127.0.0.1` only.
+- **Host check:** every request must carry `Host: 127.0.0.1:<port>` or `localhost:<port>`; otherwise it gets 403. This blocks DNS rebinding, where a foreign domain is pointed at `127.0.0.1` to read the dashboard's `GET` routes.
 - **Session token:** a random token is created at startup and injected into `index.html` through a `<meta>` tag. Every `POST` must send it in the `X-Stargaze-Token` header and carry an `Origin` that equals the server's own origin; otherwise the request gets 403.
 - **No state-changing endpoints yet:** this change only reads. The POST guard is built and tested now (against a test-only route) so `add-artifact-approvals` starts from a secure base.
 - **Document paths:** requests use a path relative to the OpenSpec root. The server resolves the real path (`realpath`) and rejects anything outside the root, or anything not ending in `.md` / `.yaml` / `.json` under the expected folders.

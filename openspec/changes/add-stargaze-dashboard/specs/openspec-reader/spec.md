@@ -55,11 +55,15 @@ The reader SHALL count tasks in the schema's tracked tasks file using OpenSpec's
 - **THEN** each change's completed and total task counts equal OpenSpec's `completedTasks` and `totalTasks`
 
 ### Requirement: Derive change state
-The reader SHALL classify each active change as `planning` (tasks artifact not done), `ready` (tasks exist, none complete), `in-progress` (some complete), or `complete` (all complete and at least one task).
+The reader SHALL classify each active change as `planning` (tasks artifact not done), `ready` (tasks exist, none complete or marked in progress), `in-progress` (some complete or marked in progress with `[~]` or `[-]`), or `complete` (all complete and at least one task).
 
 #### Scenario: All tasks checked
 - **WHEN** every task in a change is `[x]`
 - **THEN** the change state is `complete`
+
+#### Scenario: Work started but nothing finished
+- **WHEN** a change's only started task is `- [~] 1.1 Add routes` and no task is `[x]`
+- **THEN** the change state is `in-progress`
 
 ### Requirement: Read structured task list
 The reader SHALL expose each task's checkbox state, optional leading number (for example `2.1`), text, nesting level, source line, and enclosing `##` section heading.
@@ -69,11 +73,15 @@ The reader SHALL expose each task's checkbox state, optional leading number (for
 - **THEN** the task has id `2.1`, text `Add routes`, section `2. Server`, and state pending
 
 ### Requirement: Section progress
-For each `##` section of a change's tasks file, the reader SHALL report the section heading, its completed and total task counts, and whether any of its tasks is in progress. Tasks before the first `##` heading SHALL form an unnamed section.
+For each `##` section of a change's tasks file that contains at least one task, the reader SHALL report the section heading, its completed and total task counts, and whether any of its tasks is in progress. Tasks before the first `##` heading SHALL form an unnamed section; sections without tasks SHALL be omitted.
 
 #### Scenario: Two sections
 - **WHEN** `tasks.md` has `## 1. Setup` with 3 tasks all `[x]` and `## 2. Server` with 4 tasks of which 1 is `[x]`
 - **THEN** the reader reports `1. Setup` as 3/3 and `2. Server` as 1/4
+
+#### Scenario: Section without tasks
+- **WHEN** `tasks.md` ends with `## Workflow follow-up` containing only plain bullets
+- **THEN** no section is reported for it
 
 #### Scenario: Tasks before any section
 - **WHEN** `tasks.md` starts with 2 tasks before its first `##` heading

@@ -1,0 +1,23 @@
+import { expectTypeOf, test } from 'vitest';
+import type { ChangeModel, ProjectSummary, SpecModel } from '../src/core/project.js';
+import type { ChangedEvent as ServerChangedEvent } from '../src/server/events.js';
+import type { DocumentFile } from '../src/server/documents.js';
+import type {
+  Change,
+  ChangedEvent,
+  DocumentResponse,
+  ProjectSummary as WebProjectSummary,
+  Spec,
+} from '../web/src/api/types.js';
+
+/*
+ * The web app declares its own copy of the API types (it cannot import server modules).
+ * These checks run in `npm run typecheck` and fail when the two drift apart.
+ */
+test('web API types match what the server sends', () => {
+  expectTypeOf<ChangeModel>().toEqualTypeOf<Change>();
+  expectTypeOf<ProjectSummary>().toEqualTypeOf<WebProjectSummary>();
+  expectTypeOf<SpecModel>().toEqualTypeOf<Spec>();
+  expectTypeOf<DocumentFile>().toEqualTypeOf<DocumentResponse>();
+  expectTypeOf<ServerChangedEvent>().toEqualTypeOf<ChangedEvent>();
+});
