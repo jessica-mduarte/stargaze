@@ -8,7 +8,7 @@
 - [x] 1.4 Define the neutral theme in `web/src/theme/` (CSS variables for colors, semantic state colors, fonts, font sizes, spacing, radii, shadows) mapped into the Tailwind config, and add a lint check that fails on hard-coded colors outside the theme file; verify the check fails on a sample violation and passes on the skeleton
 - [x] 1.5 Create fixture OpenSpec projects under `test/fixtures/` (empty root; spec-driven changes at each artifact stage; `skip_specs`; custom project schema; unknown schema; broken `.openspec.yaml`; archived changes with and without date prefix; nested capability spec; `store:` config) and verify they load in a placeholder test
 - [x] 1.6 Add the size budget (`size-budget.json` allow-list of runtime dependencies, 40 KB gzip limit for `dist/web` JavaScript) and an `npm run size` check; verify it fails when an unlisted dependency is added or the limit is exceeded, and passes on the skeleton
-- [ ] 1.7 Add a GitHub Actions workflow running lint, test, size, and build on Ubuntu and Windows with Node 22, and verify it passes on the first push
+- [x] 1.7 Add a GitHub Actions workflow running lint, test, size, and build on Ubuntu and Windows with Node 22, and verify it passes on the first push
 
 ## 2. OpenSpec reader (core)
 
