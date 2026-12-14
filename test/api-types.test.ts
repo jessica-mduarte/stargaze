@@ -2,11 +2,13 @@ import { expectTypeOf, test } from 'vitest';
 import type { ChangeModel, ProjectSummary, SpecModel } from '../src/core/project.js';
 import type { ChangedEvent as ServerChangedEvent } from '../src/server/events.js';
 import type { DocumentFile } from '../src/server/documents.js';
+import type { ReviewOverview } from '../src/stargaze/reviews.js';
 import type {
   Change,
   ChangedEvent,
   DocumentResponse,
   ProjectSummary as WebProjectSummary,
+  ReviewsResponse,
   Spec,
 } from '../web/src/api/types.js';
 
@@ -20,4 +22,5 @@ test('web API types match what the server sends', () => {
   expectTypeOf<SpecModel>().toEqualTypeOf<Spec>();
   expectTypeOf<DocumentFile>().toEqualTypeOf<DocumentResponse>();
   expectTypeOf<ServerChangedEvent>().toEqualTypeOf<ChangedEvent>();
+  expectTypeOf<ReviewOverview>().toEqualTypeOf<ReviewsResponse>();
 });

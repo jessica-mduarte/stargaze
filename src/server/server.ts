@@ -10,6 +10,13 @@ import {
   type Scope,
 } from '../core/project.js';
 import { readDocument } from './documents.js';
+import {
+  changeReview,
+  commentFromPage,
+  decideFromPage,
+  readJsonBody,
+  readReviews,
+} from './reviews.js';
 import { eventsHandler } from './events.js';
 import { createSessionToken, injectToken, isAllowedHost, isAllowedRequest } from './guard.js';
 import { HttpError, Router, sendJson, type RouteContext } from './router.js';
@@ -64,11 +71,12 @@ const CONTENT_TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
 };
 
-/** A change as the list endpoints send it: without tasks and deltas, plus its current section. */
+/** A change as the list endpoints send it: without tasks, deltas and files, plus its current section. */
 export function listItem(change: ChangeModel) {
   const item: Partial<ChangeModel> = { ...change };
   delete item.tasks;
   delete item.deltas;
+  delete item.files;
   return { ...item, currentSection: change.currentTask?.section ?? null };
 }
 
@@ -102,13 +110,31 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         name: reader.model.name,
         store: reader.model.store,
         summary: reader.model.summary,
-        changes: reader.model.changes.map(listItem),
+        changes: reader.model.changes.map((change) => ({
+          ...listItem(change),
+          ...changeReview(options.root, change),
+        })),
         warnings: reader.model.warnings,
       }),
     )
     .get('/api/changes/:id', ({ res, params }) =>
       sendJson(res, 200, findChange(reader.model.changes, params.id)),
     )
+    .get('/api/changes/:id/reviews', ({ res, params }) =>
+      sendJson(res, 200, readReviews(options.root, findChange(reader.model.changes, params.id))),
+    )
+    .post('/api/changes/:id/reviews/decision', async ({ req, res, params }) => {
+      const change = findChange(reader.model.changes, params.id);
+      const reviews = decideFromPage(options.root, change, await readJsonBody(req));
+      refresh([`reviews:${change.id}`]);
+      sendJson(res, 200, reviews);
+    })
+    .post('/api/changes/:id/reviews/comment', async ({ req, res, params }) => {
+      const change = findChange(reader.model.changes, params.id);
+      const reviews = commentFromPage(options.root, change, await readJsonBody(req));
+      refresh([`reviews:${change.id}`]);
+      sendJson(res, 200, reviews);
+    })
     .get('/api/specs', ({ res }) => sendJson(res, 200, { specs: reader.model.specs }))
     .get('/api/history', ({ res }) =>
       sendJson(res, 200, { changes: reader.model.archived.map(listItem) }),
@@ -116,6 +142,13 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     .get('/api/history/:id', ({ res, params }) =>
       sendJson(res, 200, findChange(reader.model.archived, params.id)),
     )
+    .get('/api/history/:id/reviews', ({ res, params }) =>
+      sendJson(res, 200, readReviews(options.root, findChange(reader.model.archived, params.id))),
+    )
+    .post('/api/history/:id/reviews/*', ({ params }) => {
+      findChange(reader.model.archived, params.id);
+      throw new HttpError(409, 'Archived changes are read-only');
+    })
     .get('/api/documents', ({ res, url }) => {
       const path = url.searchParams.get('path');
       if (path === null) throw new HttpError(400, 'Missing "path" query parameter');

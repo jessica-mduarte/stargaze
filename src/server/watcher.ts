@@ -6,13 +6,18 @@ import { OPENSPEC_DIR } from '../core/root.js';
 /**
  * Which part of the model a changed file affects. Paths are relative to `openspec/`
  * with `/` separators. The first matching row wins. This is the single place that maps
- * files to scopes; follow-up changes add rows here (for example `.stargaze/` files).
+ * files to scopes; follow-up changes add rows here (for example `.stargaze/` files). A
+ * review file of an active change affects only its review state, not the change itself.
  */
 export const SCOPE_TABLE: { pattern: RegExp; scopes: (match: RegExpExecArray) => Scope[] }[] = [
   { pattern: /^config\.ya?ml$/, scopes: () => ['*'] },
   { pattern: /^schemas(?:\/|$)/, scopes: () => ['*'] },
   { pattern: /^specs(?:\/|$)/, scopes: () => ['specs'] },
   { pattern: /^changes\/archive(?:\/|$)/, scopes: () => ['history'] },
+  {
+    pattern: /^changes\/([^/]+)\/\.stargaze(?:\/reviews(?:\/|$)|$)/,
+    scopes: (match) => [`reviews:${match[1]!}`],
+  },
   { pattern: /^changes\/([^/]+)(?:\/|$)/, scopes: (match) => [`change:${match[1]!}`] },
 ];
 

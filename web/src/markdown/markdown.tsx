@@ -9,7 +9,9 @@ import { groupSpecBlocks, type Operation, type SpecNode } from './spec-structure
  * (the dashboard loads nothing from other hosts), and only http(s) and mailto links
  * leave the dashboard. Each top-level block carries its source line range in
  * `data-lines="start-end"` (1-based, inclusive). With `spec`, requirements, scenarios and
- * delta operation sections are grouped and labeled (see spec-structure.ts).
+ * delta operation sections are grouped and labeled (see spec-structure.ts). With
+ * `annotate`, each top-level block and each item of a top-level list is passed through it
+ * with its line range, so the review panel can attach comment buttons.
  */
 
 export interface Heading {
@@ -37,6 +39,15 @@ export interface ParsedMarkdown {
  * Called for every link that is not http(s), mailto or `#heading`.
  */
 export type LinkResolver = (href: string) => string | null;
+
+/** A source line range, 1-based and inclusive. */
+export interface LineRange {
+  start: number;
+  end: number;
+}
+
+/** Wraps a rendered block (or list item content) that covers `range`. */
+export type Annotate = (range: LineRange, content: ComponentChildren) => ComponentChildren;
 
 export function parseMarkdown(source: string): ParsedMarkdown {
   const normalized = source.replace(/\r\n?/g, '\n');
@@ -110,6 +121,7 @@ function plainText(tokens: Token[] = []): string {
 interface Context {
   resolveLink: LinkResolver;
   headingIds: Map<Token, string>;
+  annotate?: Annotate;
 }
 
 export function Markdown({
@@ -117,16 +129,18 @@ export function Markdown({
   parsed = parseMarkdown(source),
   resolveLink = () => null,
   spec = false,
+  annotate,
 }: {
   source: string;
   parsed?: ParsedMarkdown;
   resolveLink?: LinkResolver;
   /** Group and label requirements, scenarios and delta operations. */
   spec?: boolean;
+  annotate?: Annotate;
 }) {
   const headingIds = new Map<Token, string>();
   for (const { token, heading } of parsed.blocks) if (heading) headingIds.set(token, heading.id);
-  const context: Context = { resolveLink, headingIds };
+  const context: Context = { resolveLink, headingIds, annotate };
   const nodes: SpecNode<ParsedBlock>[] = spec
     ? groupSpecBlocks(parsed.blocks, (block) => block.heading)
     : parsed.blocks.map((block) => ({ kind: 'block', block }));
@@ -152,7 +166,27 @@ function Nodes({ nodes, context }: { nodes: SpecNode<ParsedBlock>[]; context: Co
 }
 
 function TopBlock({ block, context }: { block: ParsedBlock; context: Context }) {
-  return <Block token={block.token} context={context} lines={`${block.start}-${block.end}`} />;
+  const rendered = (
+    <Block
+      token={block.token}
+      context={context}
+      lines={`${block.start}-${block.end}`}
+      itemStart={block.start}
+    />
+  );
+  // A list is annotated item by item (see ListItem).
+  if (!context.annotate || block.token.type === 'list') return rendered;
+  return <>{context.annotate({ start: block.start, end: block.end }, rendered)}</>;
+}
+
+/** Line ranges of a list's items: their raw text adds up to the list's, in order. */
+function itemRanges(items: Tokens.ListItem[], start: number): LineRange[] {
+  let line = start;
+  return items.map((item) => {
+    const range = { start: line, end: line + item.raw.replace(/\n+$/, '').split('\n').length - 1 };
+    line += item.raw.split('\n').length - 1;
+    return range;
+  });
 }
 
 const OPERATION_STYLES: Record<Operation, { label: string; color: string }> = {
@@ -235,10 +269,13 @@ function Block({
   token: anyToken,
   context,
   lines,
+  itemStart,
 }: {
   token: Token;
   context: Context;
   lines?: string;
+  /** For a top-level list: its first line, so its items get line ranges. */
+  itemStart?: number;
 }): JSX.Element | null {
   const token = anyToken as MarkedToken;
   switch (token.type) {
@@ -268,8 +305,9 @@ function Block({
         </span>
       );
     case 'list': {
+      const ranges = itemStart === undefined ? [] : itemRanges(token.items, itemStart);
       const items = token.items.map((item, index) => (
-        <ListItem key={index} item={item} context={context} />
+        <ListItem key={index} item={item} context={context} range={ranges[index]} />
       ));
       const listClass = `flex flex-col gap-1 pl-6 ${token.ordered ? 'list-decimal' : 'list-disc'}`;
       return token.ordered ? (
@@ -362,27 +400,40 @@ function Blocks({ tokens, context }: { tokens: Token[]; context: Context }) {
   );
 }
 
-function ListItem({ item, context }: { item: Tokens.ListItem; context: Context }) {
+function ListItem({
+  item,
+  context,
+  range,
+}: {
+  item: Tokens.ListItem;
+  context: Context;
+  /** Set for items of a top-level list. */
+  range?: LineRange;
+}) {
+  const content = (
+    <div class={item.task ? '-ml-6 flex gap-2' : 'flex flex-col gap-1'}>
+      {item.task ? (
+        <>
+          <Checkbox checked={item.checked ?? false} />
+          <div class="flex flex-col gap-1">
+            <Blocks
+              tokens={item.tokens.filter((token) => token.type !== 'checkbox')}
+              context={context}
+            />
+          </div>
+        </>
+      ) : (
+        <Blocks tokens={item.tokens} context={context} />
+      )}
+    </div>
+  );
   return (
     <li
       class={item.task ? 'list-none' : undefined}
       data-task={item.task ? String(item.checked) : undefined}
+      data-lines={range ? `${range.start}-${range.end}` : undefined}
     >
-      <div class={item.task ? '-ml-6 flex gap-2' : 'flex flex-col gap-1'}>
-        {item.task ? (
-          <>
-            <Checkbox checked={item.checked ?? false} />
-            <div class="flex flex-col gap-1">
-              <Blocks
-                tokens={item.tokens.filter((token) => token.type !== 'checkbox')}
-                context={context}
-              />
-            </div>
-          </>
-        ) : (
-          <Blocks tokens={item.tokens} context={context} />
-        )}
-      </div>
+      {range && context.annotate ? context.annotate(range, content) : content}
     </li>
   );
 }

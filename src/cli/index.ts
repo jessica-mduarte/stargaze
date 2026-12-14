@@ -1,18 +1,28 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module';
+import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import open from 'open';
+import { approvalCommand } from './approval.js';
+import { initCommand } from './init.js';
 import { launch, parsePort } from './launch.js';
 import { defaultRecordDir, removeRecord } from './record.js';
 import { installShutdown } from './shutdown.js';
 
-const { version } = createRequire(import.meta.url)('../../package.json') as { version: string };
+const { name: packageName, version } = createRequire(import.meta.url)('../../package.json') as {
+  name: string;
+  version: string;
+};
 
 const USAGE = `Usage: stargaze [path] [options]
+       stargaze approval wait|status <change> [options]
+       stargaze init [path] [--yes]
 
 Open a live dashboard for the OpenSpec project at or above [path]
-(default: the current directory).
+(default: the current directory). "stargaze approval --help" describes the
+review commands for agents; "stargaze init --help" the optional agent setup.
+To open a project folder named "approval" or "init", give it as ./approval.
 
 Options:
   --port <n>     Use exactly this port instead of picking a free one
@@ -22,6 +32,22 @@ Options:
 `;
 
 async function main(argv: string[]): Promise<number> {
+  if (argv[0] === 'approval') {
+    return approvalCommand(argv.slice(1), {
+      cwd: process.cwd(),
+      out: (text) => process.stdout.write(text),
+      err: (text) => process.stderr.write(text),
+    });
+  }
+  if (argv[0] === 'init') {
+    return initCommand(argv.slice(1), {
+      cwd: process.cwd(),
+      packageName,
+      out: (text) => process.stdout.write(text),
+      err: (text) => process.stderr.write(text),
+      confirm: process.stdin.isTTY ? askYesNo : null,
+    });
+  }
   let parsed;
   try {
     parsed = parseArgs({
@@ -85,6 +111,16 @@ async function main(argv: string[]): Promise<number> {
     );
   }
   return result.code;
+}
+
+/** Asks in the terminal; only "y" or "yes" counts as yes. */
+async function askYesNo(question: string): Promise<boolean> {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await terminal.question(question)).trim());
+  } finally {
+    terminal.close();
+  }
 }
 
 process.exitCode = await main(process.argv.slice(2));

@@ -61,7 +61,20 @@ test.each(files.map((file) => [relative(repo, file).replaceAll('\\', '/'), file]
       }
     }
     const { container } = render(<Markdown source={source} parsed={parsed} />);
-    expect(container.querySelectorAll('[data-lines]').length).toBe(parsed.blocks.length);
+    expect(container.querySelectorAll('[data-lines]:not(li)').length).toBe(parsed.blocks.length);
+    // Items of a top-level list split its lines in order, starting with a list marker.
+    for (const list of container.querySelectorAll('ul[data-lines], ol[data-lines]')) {
+      const [start, end] = list.getAttribute('data-lines')!.split('-').map(Number);
+      let next = start!;
+      for (const item of list.querySelectorAll(':scope > li')) {
+        const [itemStart, itemEnd] = item.getAttribute('data-lines')!.split('-').map(Number);
+        expect(itemStart).toBeGreaterThanOrEqual(next);
+        expect(itemEnd).toBeGreaterThanOrEqual(itemStart!);
+        expect(sourceLines[itemStart! - 1]).toMatch(/^\s*(?:[-*+]|\d+[.)])(?:\s|$)/);
+        next = itemEnd! + 1;
+      }
+      expect(next - 1).toBeLessThanOrEqual(end!);
+    }
     expect(container.querySelector('script, img, iframe')).toBeNull();
   },
 );

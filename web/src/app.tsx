@@ -1,10 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
-import { Link, Route, Router, Switch, useRoute } from 'wouter-preact';
+import { Link, Route, Router, Switch, useLocation, useRoute } from 'wouter-preact';
 import { useHashLocation } from 'wouter-preact/use-hash-location';
 import { LiveContext, useApi, useConnection } from './api/hooks';
 import { LiveData, type LiveOptions } from './api/live';
 import type { ProjectResponse } from './api/types';
+import { NotificationToggle, useReviewNotifications } from './components/notifications';
 import { ChangePage } from './pages/change';
 import { ChangeDocumentPage, SpecDocumentPage } from './pages/document';
 import { HistoryPage } from './pages/history';
@@ -59,6 +60,8 @@ export function App({ live: options }: AppProps) {
 function Shell({ children }: { children: ComponentChildren }) {
   const project = useApi<ProjectResponse>('/api/project');
   const connection = useConnection();
+  const [, navigate] = useLocation();
+  useReviewNotifications(project.data?.changes, navigate);
 
   return (
     <div class="min-h-screen bg-surface text-text">
@@ -72,6 +75,7 @@ function Shell({ children }: { children: ComponentChildren }) {
             <NavLink href="/">Changes</NavLink>
             <NavLink href="/specs">Specs</NavLink>
             <NavLink href="/history">History</NavLink>
+            <NotificationToggle />
           </div>
         </nav>
       </header>

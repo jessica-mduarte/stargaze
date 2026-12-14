@@ -49,6 +49,17 @@
   --color-delta-removed: #b3261e;
   --color-delta-renamed: #3f51b5;
 
+  /* Review states */
+  --color-review-none: #6b6b73;
+  --color-review-pending: #3f51b5;
+  --color-review-approved: #2e7d32;
+  --color-review-stale: #8a5a00;
+  --color-review-changes-requested: #b3261e;
+
+  /* Diff lines (backgrounds) */
+  --color-diff-added: #e6f4ea;
+  --color-diff-removed: #fce8e6;
+
   /* Spec structure */
   --color-spec-requirement: #3f51b5;
   --color-spec-scenario: #5f5f66;

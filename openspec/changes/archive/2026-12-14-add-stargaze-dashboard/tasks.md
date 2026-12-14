@@ -53,7 +53,7 @@
 ## 6. Integration checks
 
 - [x] 6.1 Dogfood: run `stargaze` on this repository's own `openspec/` folder and on the OpenSpec repository's planning folder, and verify counts match `openspec list --json --all` and pages load without warnings for valid content
-- [ ] 6.2 Verify `npm pack` contents (built CLI + web assets only) and that `npx file:<packed tarball>` starts the dashboard in a fresh folder on Windows and Linux
+- [x] 6.2 Verify `npm pack` contents (built CLI + web assets only) and that `npx file:<packed tarball>` starts the dashboard in a fresh folder on Windows and Linux
 
 ## Workflow follow-up
 

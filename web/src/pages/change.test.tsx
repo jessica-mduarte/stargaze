@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/preact';
+import { cleanup, render, screen, within, waitFor } from '@testing-library/preact';
 import { afterEach, expect, test } from 'vitest';
 import { LiveContext } from '../api/hooks';
 import { LiveData } from '../api/live';
-import type { ArtifactStatus, Change, Task } from '../api/types';
+import type { ArtifactStatus, Change, Task, ReviewState, ReviewsResponse } from '../api/types';
 import { ChangePage } from './change';
 
 function artifact(
@@ -53,6 +53,7 @@ function change(overrides: Partial<Change>): Change {
     sections: [],
     currentTask: null,
     deltas: [],
+    files: [],
     warnings: [],
     ...overrides,
   };
@@ -122,12 +123,20 @@ const blocked = change({
 
 let requested: string[];
 
+let reviewState: ReviewState = 'none';
+
+function reviewsResponse(state: ReviewState): ReviewsResponse {
+  const summary = { state, roundId: null, changedFiles: [], files: [] };
+  return { rounds: [], change: summary, artifacts: {}, warnings: [] };
+}
+
 function renderChange(response: Change | Error, archived = false) {
   requested = [];
   const live = new LiveData({
     connect: () => ({ onopen: null, onmessage: null, onerror: null, close() {} }),
     fetchJson: async (path) => {
       requested.push(path);
+      if (path.endsWith('/reviews')) return reviewsResponse(reviewState);
       if (response instanceof Error) throw response;
       return response;
     },
@@ -139,7 +148,10 @@ function renderChange(response: Change | Error, archived = false) {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  reviewState = 'none';
+});
 
 test('spec scenario: a blocked artifact names the missing dependency', async () => {
   renderChange(blocked);
@@ -248,7 +260,10 @@ test('an archived change is read from history and marked read-only', async () =>
     true,
   );
   expect(await screen.findByText('Archived on 2026-11-02 (read-only)')).toBeTruthy();
-  expect(requested).toEqual(['/api/history/2026-11-02-add-login']);
+  expect(requested.sort()).toEqual([
+    '/api/history/2026-11-02-add-login',
+    '/api/history/2026-11-02-add-login/reviews',
+  ]);
   expect(screen.getByRole('link', { name: 'Back to history' }).getAttribute('href')).toContain(
     '/history',
   );
@@ -260,4 +275,73 @@ test('an unknown change shows the error', async () => {
   renderChange(new Error('Change "add-login" not found'));
   expect(await screen.findByText(/Could not load this change/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Back to changes' })).toBeTruthy();
+});
+
+test('spec scenario: a change with an unknown schema still links its markdown files', async () => {
+  renderChange(
+    change({
+      schema: { name: 'mystery', from: 'change', source: null },
+      artifacts: [],
+      files: ['notes.md', 'proposal.md'],
+    }),
+  );
+  expect(await screen.findByText(/The schema "mystery" was not found/)).toBeTruthy();
+  expect(screen.queryByText('No documents written yet.')).toBeNull();
+  expect(screen.queryByRole('list', { name: 'Documents' })).toBeNull();
+  const other = screen.getByRole('list', { name: 'Other files' });
+  const links = within(other).getAllByRole('link');
+  expect(links.map((link) => link.textContent)).toEqual(['notes.md', 'proposal.md']);
+  expect(links[0]!.getAttribute('href')).toContain('/changes/add-login/docs/notes.md');
+});
+
+test('files outside the artifacts are listed once, under "Other files"', async () => {
+  renderChange({
+    ...inProgress,
+    files: ['design.md', 'notes/ideas.md', 'proposal.md', 'specs/user-auth/spec.md', 'tasks.md'],
+  });
+  const documents = await screen.findByRole('list', { name: 'Documents' });
+  expect([...documents.querySelectorAll('a')].map((link) => link.textContent)).toEqual([
+    'proposal',
+    'spec: user-auth',
+    'design',
+    'tasks',
+  ]);
+  const other = screen.getByRole('list', { name: 'Other files' });
+  expect(
+    within(other)
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual(['notes/ideas.md']);
+});
+
+test('spec scenario: the change page shows the review state, linking to the first document', async () => {
+  for (const [state, label] of [
+    ['none', 'Not reviewed'],
+    ['pending', 'Awaiting review'],
+    ['approved', 'Approved'],
+    ['stale', 'Changed since approval'],
+    ['changes-requested', 'Changes requested'],
+  ] as const) {
+    reviewState = state;
+    renderChange(inProgress);
+    const header = (await screen.findByRole('heading', { level: 1 })).closest('header')!;
+    const badge = await waitFor(() => {
+      const found = header.querySelector('[data-review]');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect([state, badge.textContent]).toEqual([state, label]);
+    expect(badge.getAttribute('href')).toMatch(/\/changes\/add-login\/docs\/proposal\.md$/);
+    cleanup();
+  }
+  expect(requested).toContain('/api/changes/add-login/reviews');
+});
+
+test('an archived change shows its final review state without a link', async () => {
+  reviewState = 'approved';
+  renderChange({ ...inProgress, archived: true, archivedOn: '2026-11-02' }, true);
+  const header = (await screen.findByRole('heading', { level: 1 })).closest('header')!;
+  await waitFor(() => expect(header.querySelector('[data-review]')?.textContent).toBe('Approved'));
+  expect(header.querySelector('[data-review]')!.tagName).toBe('SPAN');
+  expect(requested).toContain('/api/history/2026-11-02-add-login/reviews');
 });

@@ -4,7 +4,7 @@
 
 Stargaze is a little side project of mine: a live web dashboard for [OpenSpec](https://github.com/Fission-AI/OpenSpec) projects.
 
-> **Heads up:** nothing works yet. I'm still in the planning phase, and you can peek at the plan in [`openspec/changes/add-stargaze-dashboard/`](openspec/changes/add-stargaze-dashboard/).
+> **Heads up:** this is still early. The read-only dashboard works (progress overview, document viewer, live updates), but approvals, implementation logs and the final look are still to come. You can peek at what's built in [`openspec/specs/`](openspec/specs/) and at what's next in [`openspec/changes/`](openspec/changes/).
 
 ## Why I'm building this
 
@@ -33,7 +33,7 @@ The plan is that using it will look like this:
 
 ```bash
 # inside any OpenSpec project
-npx stargaze
+npx openspec-stargaze
 ```
 
 ## Quick start
@@ -56,7 +56,7 @@ node path/to/stargaze/dist/cli/index.js path/to/your-project
 
 Stargaze looks for an `openspec/` folder in that folder or one of its parents, prints the dashboard's address (`http://127.0.0.1:4747/` unless that port is busy) and opens it in your browser. Press Ctrl+C to stop it. Running it again in the same project while it is open just opens the running dashboard.
 
-> The dashboard pages themselves are still being built. Right now the server, the live file watching and the API work, and the page is a placeholder.
+> Implementation logs aren't built yet, and the look is a plain placeholder theme until the visual design lands.
 
 ### Options
 
@@ -68,9 +68,25 @@ Stargaze looks for an `openspec/` folder in that folder or one of its parents, p
 | `-h, --help`    | Show the help                                             |
 | `-v, --version` | Show the version                                          |
 
+### Approvals
+
+Review a plan in the dashboard before your agent builds it: comment on specific lines,
+then approve it or ask for changes. The agent waits for your answer with one command:
+
+```bash
+stargaze approval wait <change> --timeout 90s   # 0 approved, 2 still waiting, 3 changes requested
+stargaze approval status <change>               # one line, returns at once
+```
+
+To have agents do this on their own, run `stargaze init` once in your project. It shows
+a one-line instruction and, after you confirm, adds it to `openspec/config.yaml`, where
+OpenSpec passes it to agents when they implement. Approvals are optional; nothing is
+written until you or an agent use them. [`docs/approvals.md`](docs/approvals.md) has the
+whole workflow and the exit codes.
+
 ### What it touches
 
-- **Your project: nothing.** Stargaze only reads your `openspec/` folder. It never creates, changes or deletes a file in your project.
+- **Your project: only review files, and only if you use approvals.** Stargaze never changes your plan files, specs or code. Reviews are saved as small JSON files in each change's `.stargaze/reviews/` folder, and `stargaze init` adds one line to `openspec/config.yaml` after you confirm.
 - **Outside your project:** one small file in your system's temp folder (`stargaze/<id>.json`) that remembers the running dashboard, removed when you stop it.
 
 ### Privacy

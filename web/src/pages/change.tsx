@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { Link } from 'wouter-preact';
 import { useApi } from '../api/hooks';
 import type {
@@ -5,11 +6,14 @@ import type {
   ArtifactStatus,
   Change,
   DeltaSpec,
+  ReviewRound,
+  ReviewsResponse,
   SectionProgress,
   Task,
 } from '../api/types';
-import { docHref, documentList } from '../components/documents';
+import { docHref, documentList, encodePath, type DocumentEntry } from '../components/documents';
 import { ARTIFACT_CLASSES, ProgressBar, StateBadge, WarningList } from '../components/progress';
+import { ReviewBadge } from '../components/review';
 
 /*
  * One change: its artifact pipeline, tasks grouped by section, delta specs and documents.
@@ -24,6 +28,7 @@ export interface ChangePageProps {
 export function ChangePage({ id, archived = false }: ChangePageProps) {
   const base = `${archived ? '/history' : '/changes'}/${encodeURIComponent(id)}`;
   const change = useApi<Change>(`/api${base}`);
+  const reviews = useApi<ReviewsResponse>(`/api${base}/reviews`);
   if (!change.data) {
     if (change.loading || !change.error) return <p class="text-text-muted">Loading…</p>;
     return (
@@ -35,24 +40,36 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
     );
   }
   const data = change.data;
+  // Active changes link the badge to their first document, which has the review panel.
+  const firstDocument = archived ? undefined : documentList(data)[0];
+  const review = reviews.data && (
+    <ReviewBadge
+      state={reviews.data.change.state}
+      href={firstDocument && docHref(`${base}/docs`, data, firstDocument.path)}
+    />
+  );
 
   return (
     <div class="flex flex-col gap-8">
-      <Header change={data} />
+      <Header change={data} review={review} />
       <Pipeline artifacts={data.artifacts} schema={data.schema.name} />
       <Tasks change={data} />
       <Deltas deltas={data.deltas} change={data} docsBase={`${base}/docs`} />
       <Documents change={data} docsBase={`${base}/docs`} />
+      {reviews.data && reviews.data.rounds.length > 0 && (
+        <ReviewHistory rounds={reviews.data.rounds} docsBase={`${base}/docs`} />
+      )}
     </div>
   );
 }
 
-function Header({ change }: { change: Change }) {
+function Header({ change, review }: { change: Change; review: ComponentChildren }) {
   return (
     <header class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-3">
         <h1 class="text-2xl font-semibold">{change.name}</h1>
         <StateBadge state={change.state} />
+        {review}
         {change.archived && (
           <>
             <span class="text-sm text-text-muted">
@@ -283,28 +300,85 @@ function Deltas({
 
 function Documents({ change, docsBase }: { change: Change; docsBase: string }) {
   const documents = documentList(change);
+  const list = (entries: DocumentEntry[], label: string) => (
+    <ul class="flex flex-wrap gap-2" aria-label={label}>
+      {entries.map((document) => (
+        <li key={document.path}>
+          <Link
+            href={docHref(docsBase, change, document.path)}
+            class="rounded-md border border-border px-2 py-1 text-sm"
+            title={document.path}
+          >
+            {document.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+  const plan = documents.filter((document) => !document.other);
+  const other = documents.filter((document) => document.other);
   return (
     <section class="flex flex-col gap-3" aria-labelledby="documents-heading">
       <h2 id="documents-heading" class="text-lg font-semibold">
         Documents
       </h2>
-      {documents.length === 0 ? (
-        <p class="text-text-muted">No documents written yet.</p>
-      ) : (
-        <ul class="flex flex-wrap gap-2" aria-label="Documents">
-          {documents.map((document) => (
-            <li key={document.path}>
-              <Link
-                href={docHref(docsBase, change, document.path)}
-                class="rounded-md border border-border px-2 py-1 text-sm"
-                title={document.path}
-              >
-                {document.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
+      {documents.length === 0 && <p class="text-text-muted">No documents written yet.</p>}
+      {plan.length > 0 && list(plan, 'Documents')}
+      {other.length > 0 && (
+        <>
+          <h3 class="text-sm font-semibold text-text-muted">Other files</h3>
+          {list(other, 'Other files')}
+        </>
       )}
+    </section>
+  );
+}
+
+/** Every review round of the change, newest first. Read-only. */
+function ReviewHistory({ rounds, docsBase }: { rounds: ReviewRound[]; docsBase: string }) {
+  return (
+    <section class="flex flex-col gap-3" aria-labelledby="review-history-heading">
+      <h2 id="review-history-heading" class="text-lg font-semibold">
+        Review history
+      </h2>
+      <ol class="flex flex-col gap-3">
+        {[...rounds].reverse().map((round) => (
+          <li
+            key={round.id}
+            data-round={round.id}
+            class="flex flex-col gap-1 rounded-md border border-border p-3 text-sm"
+          >
+            <div class="flex flex-wrap items-center gap-2">
+              <ReviewBadge state={round.status} />
+              <span>
+                {round.scope.type === 'change'
+                  ? 'Whole change'
+                  : `Artifact: ${round.scope.artifact}`}
+              </span>
+              <span class="text-text-muted">
+                Requested by {round.requestedBy} on {round.requestedAt.slice(0, 10)}
+                {round.decidedAt && ` · decided on ${round.decidedAt.slice(0, 10)}`}
+              </span>
+            </div>
+            {round.message && <p class="whitespace-pre-wrap">{round.message}</p>}
+            {round.comments.length > 0 && (
+              <ul aria-label="Comments" class="flex flex-col gap-1">
+                {round.comments.map((comment, index) => (
+                  <li key={index}>
+                    <Link
+                      href={`${docsBase}/${encodePath(comment.file)}`}
+                      class="font-mono text-text-muted"
+                    >
+                      {comment.file}:{comment.startLine}
+                    </Link>{' '}
+                    — “{comment.quote}” — {comment.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

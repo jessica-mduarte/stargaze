@@ -78,4 +78,4 @@ Filled in by the tasks in section 1. Each row is completed with the option chose
 
 ## Migration Plan
 
-No data migration. Users get the new look on the next `npx stargaze@latest`; there is no setting to keep the old look.
+No data migration. Users get the new look on the next `npx openspec-stargaze@latest`; there is no setting to keep the old look.

@@ -10,8 +10,16 @@ import {
   encodePath,
   resolveRelative,
 } from '../components/documents';
-import { Markdown, parseMarkdown, scrollToHeading, type LinkResolver } from '../markdown/markdown';
+import {
+  Markdown,
+  parseMarkdown,
+  scrollToHeading,
+  type Annotate,
+  type LinkResolver,
+} from '../markdown/markdown';
 import { useScrollAnchor } from '../markdown/scroll-anchor';
+import { DiffView } from '../review/diff-view';
+import { useDocumentReview } from './review';
 
 /*
  * The document page: one planning document or main spec rendered, with the change's other
@@ -40,34 +48,46 @@ export function ChangeDocumentPage({
     return target && /\.(md|ya?ml|json)$/i.test(target) ? `${base}/${encodePath(target)}` : null;
   };
 
+  const View = archived ? DocumentView : ReviewableDocument;
   return (
-    <DocumentView
+    <View
+      changeId={id}
+      file={path}
       projectPath={`${folder}/${path}`}
       resolveLink={resolveLink}
       spec={/^specs\/.+\/spec\.md$/i.test(path)}
       back={<Link href={base.slice(0, -'/docs'.length)}>{change.data?.name ?? id}</Link>}
       documents={
         documents.length > 0 && (
-          <nav aria-label="Documents" class="flex flex-col gap-1">
-            <h2 class="text-sm font-semibold text-text-muted">Documents</h2>
-            <ul class="flex flex-col gap-1 text-sm">
-              {documents.map((document) => {
-                const current = document.path === `${folder}/${path}`;
-                return (
-                  <li key={document.path}>
-                    <Link
-                      href={docHref(base, { path: folder }, document.path)}
-                      aria-current={current ? 'page' : undefined}
-                      class={current ? 'font-semibold text-accent' : 'text-text-muted'}
-                      title={document.path}
-                    >
-                      {document.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
+          <>
+            {[
+              { title: 'Documents', entries: documents.filter((document) => !document.other) },
+              { title: 'Other files', entries: documents.filter((document) => document.other) },
+            ]
+              .filter((group) => group.entries.length > 0)
+              .map((group) => (
+                <nav key={group.title} aria-label={group.title} class="flex flex-col gap-1">
+                  <h2 class="text-sm font-semibold text-text-muted">{group.title}</h2>
+                  <ul class="flex flex-col gap-1 text-sm">
+                    {group.entries.map((document) => {
+                      const current = document.path === `${folder}/${path}`;
+                      return (
+                        <li key={document.path}>
+                          <Link
+                            href={docHref(base, { path: folder }, document.path)}
+                            aria-current={current ? 'page' : undefined}
+                            class={current ? 'font-semibold text-accent' : 'text-text-muted'}
+                            title={document.path}
+                          >
+                            {document.label}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </nav>
+              ))}
+          </>
         )
       }
     />
@@ -92,24 +112,46 @@ export function SpecDocumentPage({ id }: { id: string }) {
   );
 }
 
-function DocumentView({
-  projectPath,
-  resolveLink,
-  back,
-  documents,
-  spec = false,
-}: {
+interface DocumentViewProps {
   projectPath: string;
   resolveLink: LinkResolver;
   /** Highlight requirements, scenarios and delta operations. */
   spec?: boolean;
   back: ComponentChildren;
   documents?: ComponentChildren;
-}) {
+  /** Wraps rendered blocks, for comment buttons. */
+  annotate?: Annotate;
+  /** Shown above the document, for the review panel. */
+  panel?: ComponentChildren;
+  /** The document at its last review, offered as a diff against the current version. */
+  baseline?: { content: string; label: string };
+}
+
+/** A document of an active change, with the review tools. */
+function ReviewableDocument({
+  changeId,
+  file,
+  ...props
+}: DocumentViewProps & { changeId: string; file: string }) {
+  const { annotate, panel, baseline } = useDocumentReview(changeId, file);
+  return <DocumentView {...props} annotate={annotate} panel={panel} baseline={baseline} />;
+}
+
+function DocumentView({
+  projectPath,
+  resolveLink,
+  back,
+  documents,
+  spec = false,
+  annotate,
+  panel,
+  baseline,
+}: DocumentViewProps & { changeId?: string; file?: string }) {
   const file = useApi<DocumentResponse>(`/api/documents?path=${encodeURIComponent(projectPath)}`);
   const content = file.data?.content;
   const isMarkdown = /\.md$/i.test(projectPath);
-  const [raw, setRaw] = useState(false);
+  const [view, setView] = useState<'rendered' | 'raw' | 'changes'>('rendered');
+  const raw = view === 'raw';
   const parsed = useMemo(
     () => (content !== undefined && isMarkdown ? parseMarkdown(content) : null),
     [content, isMarkdown],
@@ -121,7 +163,7 @@ function DocumentView({
     <div class="grid gap-6 md:grid-cols-[12rem_minmax(0,1fr)]">
       <aside class="flex flex-col gap-6 md:sticky md:top-4 md:self-start">
         {documents}
-        {parsed && !raw && parsed.headings.length > 0 && (
+        {parsed && view === 'rendered' && parsed.headings.length > 0 && (
           <nav aria-label="Contents" class="flex flex-col gap-1">
             <h2 class="text-sm font-semibold text-text-muted">Contents</h2>
             <ul class="flex flex-col gap-1 text-sm">
@@ -157,7 +199,7 @@ function DocumentView({
               <button
                 type="button"
                 aria-pressed={raw}
-                onClick={() => setRaw(!raw)}
+                onClick={() => setView(raw ? 'rendered' : 'raw')}
                 class={`rounded-md border px-2 py-0.5 ${
                   raw ? 'border-accent bg-accent text-accent-contrast' : 'border-border'
                 }`}
@@ -165,9 +207,24 @@ function DocumentView({
                 Raw markdown
               </button>
             )}
+            {baseline && content !== undefined && (
+              <button
+                type="button"
+                aria-pressed={view === 'changes'}
+                onClick={() => setView(view === 'changes' ? 'rendered' : 'changes')}
+                class={`rounded-md border px-2 py-0.5 ${
+                  view === 'changes'
+                    ? 'border-accent bg-accent text-accent-contrast'
+                    : 'border-border'
+                }`}
+              >
+                Changes since review
+              </button>
+            )}
             <CopyPath path={projectPath} />
           </div>
         </header>
+        {panel}
         <div ref={body}>
           {content === undefined ? (
             file.error ? (
@@ -175,8 +232,16 @@ function DocumentView({
             ) : (
               <p class="text-text-muted">Loading…</p>
             )
+          ) : view === 'changes' && baseline ? (
+            <DiffView before={baseline.content} after={content} label={baseline.label} />
           ) : parsed && !raw ? (
-            <Markdown source={content} parsed={parsed} resolveLink={resolveLink} spec={spec} />
+            <Markdown
+              source={content}
+              parsed={parsed}
+              resolveLink={resolveLink}
+              spec={spec}
+              annotate={annotate}
+            />
           ) : (
             <pre
               class="overflow-x-auto whitespace-pre-wrap rounded-md bg-surface-muted p-3 font-mono text-sm"

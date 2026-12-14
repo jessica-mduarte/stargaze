@@ -28,6 +28,6 @@ In spec-driven work the most important moment is the human check between plannin
 - New code in `src/stargaze/` (reviews store), `src/cli/` (`approval`, `init`), `src/server/` (review endpoints), and `web/` (review panel, diff view, badges).
 - Writes into user projects: `<change>/.stargaze/reviews/*.json` when a review is requested or decided, and `openspec/config.yaml` only when the user runs `stargaze init`. Plan files, specs, and code are never modified.
 - **Lightweight impact:**
-  - New dependency: `diff` for the browser diff view, about 1 KB gzip in the prebuilt bundle and nothing to install for users. `yaml` is already a dependency; its Document API is used for comment-preserving edits.
+  - No new dependency. The browser diff view uses a small line diff written for Stargaze (well under 1 KB gzip); the `diff` package was measured at 3.3 KB gzip for `diffLines` alone and rejected. `yaml` is already a dependency; its Document API is used for comment-preserving edits.
   - Background work: `stargaze approval wait` watches the reviews folder with `fs.watch` and a 2-second stat poll as a fallback, only while it is waiting. The dashboard adds no timers.
   - Disk: one small JSON file per review round, including a snapshot of the reviewed files.

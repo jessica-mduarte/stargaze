@@ -1,7 +1,12 @@
 import { useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import { useApi } from '../api/hooks';
-import type { ChangeListItem, ChangeState, ProjectResponse, ProjectSummary } from '../api/types';
+import type {
+  ActiveChangeListItem,
+  ChangeState,
+  ProjectResponse,
+  ProjectSummary,
+} from '../api/types';
 import {
   ArtifactChips,
   ProgressBar,
@@ -10,6 +15,7 @@ import {
   WarningList,
   percent,
 } from '../components/progress';
+import { ReviewBadge, reviewHref } from '../components/review';
 
 const STATES = Object.keys(STATE_LABELS) as ChangeState[];
 
@@ -69,7 +75,7 @@ function SummaryItem({ term, value, detail }: { term: string; value: string; det
   );
 }
 
-function ChangeList({ changes }: { changes: ChangeListItem[] }) {
+function ChangeList({ changes }: { changes: ActiveChangeListItem[] }) {
   const [text, setText] = useState('');
   const [state, setState] = useState<ChangeState | 'all'>('all');
   const query = text.trim().toLowerCase();
@@ -124,7 +130,7 @@ function ChangeList({ changes }: { changes: ChangeListItem[] }) {
   );
 }
 
-function ChangeRow({ change }: { change: ChangeListItem }) {
+function ChangeRow({ change }: { change: ActiveChangeListItem }) {
   return (
     <li class="flex flex-col gap-2 rounded-md border border-border p-3" data-change={change.id}>
       <div class="flex flex-wrap items-center gap-3">
@@ -132,6 +138,9 @@ function ChangeRow({ change }: { change: ChangeListItem }) {
           {change.name}
         </Link>
         <StateBadge state={change.state} />
+        {change.review !== 'none' && (
+          <ReviewBadge state={change.review} href={reviewHref(change)} />
+        )}
         {change.currentSection && (
           <span class="text-sm text-text-muted" title="Current section">
             {change.currentSection}

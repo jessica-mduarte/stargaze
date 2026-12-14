@@ -1,7 +1,9 @@
 # OpenSpec compatibility
 
 Stargaze reads an OpenSpec project straight from its files. It does not run the
-`openspec` CLI and never writes to `openspec/`. This page lists the conventions it
+`openspec` CLI and never changes plan files or specs. (It writes review files in
+`.stargaze/` folders and, through `stargaze init`, one line of `openspec/config.yaml`;
+see [`approvals.md`](approvals.md).) This page lists the conventions it
 understands and how closely it follows OpenSpec.
 
 ## Tested version

@@ -97,7 +97,9 @@ try {
   const tarball = join(work, packed!.filename);
   const paths = packed!.files.map((file) => file.path);
   check(
-    paths.every((path) => /^(dist\/(cli|core|server|web)\/|README\.md$|package\.json$)/.test(path)),
+    paths.every((path) =>
+      /^(dist\/(cli|core|server|stargaze|web)\/|README\.md$|package\.json$)/.test(path),
+    ),
     `package holds only the built CLI, web assets, README and package.json (${paths.length} files)`,
   );
   check(paths.includes('dist/web/index.html'), 'package includes dist/web/index.html');

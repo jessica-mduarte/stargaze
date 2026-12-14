@@ -1,5 +1,6 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
+import { DOCUMENT_EXTENSIONS } from '../core/files.js';
 import { CONFIG_FILE_NAMES, OPENSPEC_DIR } from '../core/root.js';
 import { HttpError } from './router.js';
 
@@ -10,9 +11,6 @@ export interface DocumentFile {
   /** Modification time (ISO 8601). */
   modified: string;
 }
-
-/** File types the viewer serves. */
-export const DOCUMENT_EXTENSIONS = new Set(['.md', '.yaml', '.yml', '.json']);
 
 /** Folders inside `openspec/` whose files can be served (plus the config file itself). */
 const DOCUMENT_FOLDERS = ['changes', 'specs'];

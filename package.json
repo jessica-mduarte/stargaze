@@ -1,5 +1,5 @@
 {
-  "name": "stargaze",
+  "name": "openspec-stargaze",
   "version": "0.0.0",
   "description": "A live web dashboard for OpenSpec projects",
   "private": true,

@@ -36,6 +36,12 @@ export function isAffected(path: string, scopes: readonly Scope[]): boolean {
   if (path === '/api/history' || path.startsWith('/api/history/')) {
     return scopes.includes('history');
   }
+  // Review state changes with review files and with the plan files it covers.
+  const reviews = /^\/api\/changes\/([^/?]+)\/reviews$/.exec(path);
+  if (reviews) {
+    const id = decodeURIComponent(reviews[1]!);
+    return scopes.includes(`reviews:${id}`) || scopes.includes(`change:${id}`);
+  }
   const change = /^\/api\/changes\/([^/?]+)$/.exec(path);
   if (change) return scopes.includes(`change:${decodeURIComponent(change[1]!)}`);
   if (path.startsWith('/api/documents?')) {

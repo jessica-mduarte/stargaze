@@ -82,11 +82,15 @@ export interface Change {
   sections: SectionProgress[];
   currentTask: Task | null;
   deltas: DeltaSpec[];
+  /** Document files in the change folder, relative to it. */
+  files: string[];
   warnings: Warning[];
 }
 
-/** A change in a list: no task list or deltas, plus the name of its current section. */
-export type ChangeListItem = Omit<Change, 'tasks' | 'deltas'> & { currentSection: string | null };
+/** A change in a list: no task list, deltas or files, plus the name of its current section. */
+export type ChangeListItem = Omit<Change, 'tasks' | 'deltas' | 'files'> & {
+  currentSection: string | null;
+};
 
 export interface ProjectSummary {
   activeByState: Record<ChangeState, number>;
@@ -96,11 +100,19 @@ export interface ProjectSummary {
   archived: number;
 }
 
+/** An active change in the home list, with its review facts. */
+export type ActiveChangeListItem = ChangeListItem & {
+  /** The review state of the whole change. */
+  review: ReviewState;
+  /** Id of the newest open review request an agent made (any scope), for notifications. */
+  reviewRequest: string | null;
+};
+
 export interface ProjectResponse {
   name: string;
   store: string | null;
   summary: ProjectSummary;
-  changes: ChangeListItem[];
+  changes: ActiveChangeListItem[];
   warnings: Warning[];
 }
 
@@ -128,9 +140,62 @@ export interface DocumentResponse {
   modified: string;
 }
 
-export type Scope = '*' | 'specs' | 'history' | `change:${string}`;
+/** What a file change affects. `reviews:<id>` is a change's review state only. */
+export type Scope = '*' | 'specs' | 'history' | `change:${string}` | `reviews:${string}`;
 
 export interface ChangedEvent {
   type: 'changed';
   scopes: Scope[];
+}
+
+export type ReviewStatus = 'pending' | 'approved' | 'changes-requested';
+/** `none`: no round covers the scope. `stale`: approved, but a covered file changed since. */
+export type ReviewState = 'none' | 'pending' | 'approved' | 'stale' | 'changes-requested';
+
+export interface ReviewScope {
+  type: 'change' | 'artifact';
+  artifact?: string;
+}
+
+export interface ReviewComment {
+  /** Relative to the change folder. */
+  file: string;
+  startLine: number;
+  endLine: number;
+  quote: string;
+  text: string;
+}
+
+export interface FileSnapshot {
+  path: string;
+  sha256: string;
+  content: string;
+}
+
+export interface ReviewRound {
+  id: string;
+  scope: ReviewScope;
+  status: ReviewStatus;
+  requestedBy: 'agent' | 'user';
+  requestedAt: string;
+  decidedAt?: string;
+  message?: string;
+  comments: ReviewComment[];
+  files: FileSnapshot[];
+}
+
+export interface ScopeSummary {
+  state: ReviewState;
+  roundId: string | null;
+  changedFiles: string[];
+  /** The files the scope covers now, relative to the change folder. */
+  files: string[];
+}
+
+/** GET /api/changes/:id/reviews and /api/history/:id/reviews. */
+export interface ReviewsResponse {
+  rounds: ReviewRound[];
+  change: ScopeSummary;
+  artifacts: Record<string, ScopeSummary>;
+  warnings: Warning[];
 }

@@ -43,7 +43,8 @@
 
 ### D3. `stargaze init` writes agent guidance into OpenSpec's own config
 - **What it adds:** one marked entry under `operations.apply.guidance` in `openspec/config.yaml`:
-  > `[stargaze] Before implementing, run "npx stargaze approval wait <change> --timeout 90s". Exit 0: proceed. Exit 2: still waiting — run it again. Exit 3: revise the plan using the printed comments, then run it again.`
+  > `[stargaze] Before implementing, run "npx openspec-stargaze approval wait <change> --timeout 90s". Exit 0: proceed. Exit 2: still waiting — run it again. Exit 3: revise the plan using the printed comments, then run it again.`
+- **Package name:** the npm package is `openspec-stargaze` (its command stays `stargaze`). The name `stargaze` on npm belongs to an unrelated package, so `npx stargaze` would download and run someone else's code. `init` takes the name from `package.json`, so the guidance follows the published name.
 - **Editing:** uses the `yaml` package's Document API, so the user's comments and ordering are kept. The `[stargaze]` marker makes `init` idempotent.
 - **Confirmation:** the exact text is printed before writing, and `--yes` skips the prompt.
 - **Alternative: a custom OpenSpec skill.** It would need per-tool installation and maintenance, which breaks the "easy setup" rule.
@@ -56,7 +57,8 @@
 ### D5. Review UI
 - **Review panel** on the document page: approve / request changes, scope picker (whole change or this artifact), overall message.
 - **Anchored comments:** a comment button on each rendered block records its source line range (from the renderer) and a short quote.
-- **Diff view:** uses the `content` snapshot of the latest decided round and the `diff` package in the browser.
+- **Diff view:** compares the `content` snapshot of the latest decided round with the current file, using a small line diff (longest common subsequence after trimming the shared start and end) written for Stargaze. Very large documents are not compared, and the view says so.
+  - **Alternative: the `diff` package.** Its `diffLines` alone adds 3.3 KB gzip to the bundle, more than three times the first estimate, for documents that are small enough for a simple algorithm.
 - **Badges:** home rows and the change page read the review state; badge colors come from the theme's semantic state tokens.
 - **Notifications:** the browser Notification API, requested only after a user action and used only when granted.
 

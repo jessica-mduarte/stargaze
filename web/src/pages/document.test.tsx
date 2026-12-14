@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, test, vi } from 'vitest';
 import { LiveContext } from '../api/hooks';
 import { LiveData, type EventSourceLike } from '../api/live';
-import type { Change, ChangedEvent, DocumentResponse } from '../api/types';
+import type { Change, ChangedEvent, DocumentResponse, ReviewsResponse } from '../api/types';
 import { ChangeDocumentPage, SpecDocumentPage } from './document';
 
 const change: Change = {
@@ -35,6 +35,7 @@ const change: Change = {
       renamed: [],
     },
   ],
+  files: ['design.md', 'notes.md', 'proposal.md', 'specs/user-auth/spec.md'],
   warnings: [],
 };
 
@@ -54,6 +55,28 @@ const design = [
   '#### Detail',
 ].join('\n');
 
+/** What the reviews endpoint answers; a test may replace it. */
+let reviews: ReviewsResponse;
+const noReviews = (): ReviewsResponse => {
+  const none = (files: string[]) => ({
+    state: 'none' as const,
+    roundId: null,
+    changedFiles: [],
+    files,
+  });
+  return {
+    rounds: [],
+    change: none(['design.md', 'proposal.md', 'specs/user-auth/spec.md']),
+    artifacts: {
+      proposal: none(['proposal.md']),
+      specs: none(['specs/user-auth/spec.md']),
+      design: none(['design.md']),
+      tasks: none([]),
+    },
+    warnings: [],
+  };
+};
+
 let requested: string[];
 
 /**
@@ -62,11 +85,13 @@ let requested: string[];
  */
 function renderPage(page: preact.JSX.Element, documents: Record<string, string>) {
   requested = [];
+  reviews ??= noReviews();
   const source: EventSourceLike = { onopen: null, onmessage: null, onerror: null, close() {} };
   const live = new LiveData({
     connect: () => source,
     fetchJson: async (path) => {
       requested.push(path);
+      if (path.endsWith('/reviews')) return reviews;
       if (path.startsWith('/api/changes/') || path.startsWith('/api/history/')) return change;
       const file = new URLSearchParams(path.slice(path.indexOf('?'))).get('path')!;
       if (!(file in documents)) throw new Error('Document not found');
@@ -84,6 +109,7 @@ function renderPage(page: preact.JSX.Element, documents: Record<string, string>)
 }
 
 afterEach(() => {
+  reviews = noReviews();
   cleanup();
   vi.restoreAllMocks();
 });
@@ -179,7 +205,7 @@ test('YAML files are shown as text', async () => {
   });
   const pre = await screen.findByText(/schema: spec-driven/);
   expect(pre.tagName).toBe('PRE');
-  expect(within(document.querySelector('article')!).queryByRole('heading')).toBeNull();
+  expect(screen.queryByRole('heading', { name: /not a heading/ })).toBeNull();
 });
 
 test('a missing document shows the error', async () => {
@@ -344,4 +370,20 @@ test('a failed copy says so', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Copy path' }));
   expect(await screen.findByRole('button', { name: 'Could not copy' })).toBeTruthy();
   expect(writeText).toHaveBeenCalledWith('openspec/specs/user-auth/spec.md');
+});
+
+test('other files of the change are listed in their own group and open in the viewer', async () => {
+  renderPage(<ChangeDocumentPage id="add-login" path="notes.md" />, {
+    'openspec/changes/add-login/notes.md': '# Notes',
+  });
+  const other = await screen.findByRole('navigation', { name: 'Other files' });
+  const link = within(other).getByRole('link', { name: 'notes.md' });
+  expect(link.getAttribute('aria-current')).toBe('page');
+  expect(link.getAttribute('href')).toContain('/changes/add-login/docs/notes.md');
+  expect(
+    within(screen.getByRole('navigation', { name: 'Documents' }))
+      .getAllByRole('link')
+      .map((item) => item.textContent),
+  ).toEqual(['proposal', 'spec: user-auth', 'design']);
+  expect(await screen.findByRole('heading', { name: 'Notes' })).toBeTruthy();
 });

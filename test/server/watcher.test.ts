@@ -1,10 +1,19 @@
-import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ProjectReader, type Scope } from '../../src/core/project.js';
 import { createStargazeServer } from '../../src/server/server.js';
 import { scopesForPath, watchProject } from '../../src/server/watcher.js';
+import { decide, requestReview } from '../../src/stargaze/reviews.js';
 
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures');
 const NO_USER_DIR = join(FIXTURES, 'empty', 'openspec', 'specs');
@@ -43,6 +52,14 @@ describe('scope table', () => {
     ['changes/add-login', ['change:add-login']],
     ['changes/archive/2026-11-02-add-signup/tasks.md', ['history']],
     ['changes/archive', ['history']],
+    [
+      'changes/add-login/.stargaze/reviews/2026-12-14T10-00-00-000Z-abc123.json',
+      ['reviews:add-login'],
+    ],
+    ['changes/add-login/.stargaze/reviews', ['reviews:add-login']],
+    ['changes/add-login/.stargaze', ['reviews:add-login']],
+    [join('changes', 'add-login', '.stargaze', 'reviews', 'x.json'), ['reviews:add-login']],
+    ['changes/archive/2026-11-02-add-signup/.stargaze/reviews/x.json', ['history']],
     ['specs/identity/sessions/spec.md', ['specs']],
     ['config.yaml', ['*']],
     ['config.yml', ['*']],
@@ -120,6 +137,69 @@ describe('watching files', () => {
     for (const change of others) {
       expect(stargaze.model().changes.find((c) => c.id === change.id)).toBe(change);
     }
+  });
+
+  test('spec scenario: a newly created change appears in the change list', async () => {
+    const root = copySample();
+    const stargaze = createStargazeServer({
+      root,
+      webDir: join(root, 'no-web'),
+      version: '0',
+      userDir: NO_USER_DIR,
+      watch: FAST,
+    });
+    await stargaze.listen(0);
+    cleanups.push(() => stargaze.close());
+    const activeBefore = stargaze.model().changes.length;
+
+    const batch = nextBatch((listener) => stargaze.onInvalidate(listener));
+    const folder = join(root, 'openspec', 'changes', 'add-search-v2');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'proposal.md'), '# Proposal\n');
+
+    expect(await batch).toEqual(['change:add-search-v2']);
+    const added = stargaze.model().changes.find((c) => c.id === 'add-search-v2');
+    expect(added?.state).toBe('planning');
+    expect(added?.files).toEqual(['proposal.md']);
+    expect(stargaze.model().changes).toHaveLength(activeBefore + 1);
+    expect(stargaze.model().summary.activeByState.planning).toBeGreaterThan(0);
+  });
+
+  test('writing a review file emits one reviews:<id> event and leaves the change model alone', async () => {
+    const root = copySample();
+    const stargaze = createStargazeServer({
+      root,
+      webDir: root,
+      version: '0.0.0',
+      userDir: NO_USER_DIR,
+      watch: FAST,
+    });
+    cleanups.push(() => stargaze.close());
+    await stargaze.listen(0);
+    const before = stargaze.model().changes.find((change) => change.id === 'add-login');
+    const batches: Scope[][] = [];
+    let notify: ((scopes: Scope[]) => void) | undefined;
+    stargaze.onInvalidate((scopes) => {
+      batches.push(scopes);
+      notify?.(scopes);
+    });
+
+    // What `stargaze approval wait` does: write a pending request outside the server.
+    const first = nextBatch((listener) => (notify = listener));
+    const changeDir = join(root, 'openspec', 'changes', 'add-login');
+    requestReview(changeDir, { type: 'change' });
+    expect(await first).toEqual(['reviews:add-login']);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(batches).toEqual([['reviews:add-login']]);
+    // Only review state changed: the reader kept the same change object.
+    expect(stargaze.model().changes.find((change) => change.id === 'add-login')).toBe(before);
+
+    // Deciding it (an atomic rewrite of the same file) is one more event.
+    const second = nextBatch((listener) => (notify = listener));
+    decide(changeDir, { scope: { type: 'change' }, status: 'approved' }, [], () => null);
+    expect(await second).toEqual(['reviews:add-login']);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(batches).toHaveLength(2);
   });
 
   test('edits close together arrive as one batch', async () => {

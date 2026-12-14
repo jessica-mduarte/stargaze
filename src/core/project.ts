@@ -4,6 +4,7 @@ import { computeArtifactStatus, type ArtifactStatus } from './artifacts.js';
 import { resolveChangeSchema } from './change-schema.js';
 import { discoverChanges, type ChangeLocation } from './changes.js';
 import { loadProjectConfig } from './config.js';
+import { listChangeFiles } from './files.js';
 import type { SchemaSource } from './schema.js';
 import { sectionProgress, type SectionProgress } from './sections.js';
 import { readDeltaSpecs, readMainSpecs, type DeltaSpec, type MainSpec } from './specs.js';
@@ -35,6 +36,8 @@ export interface ChangeModel {
   /** The first task marked in progress, else the first unchecked task, else null. */
   currentTask: Task | null;
   deltas: DeltaSpec[];
+  /** Document files in the change folder, relative to it (see listChangeFiles). */
+  files: string[];
   warnings: ReaderWarning[];
 }
 
@@ -116,12 +119,14 @@ export function readChange(
     currentTask:
       tasks.tasks.find((task) => task.inProgress) ?? tasks.tasks.find((task) => !task.done) ?? null,
     deltas: deltas.deltas,
+    files: listChangeFiles(change.dir),
     warnings,
   };
 }
 
 /** What needs re-reading: everything, the main specs, the archive, or one active change. */
-export type Scope = '*' | 'specs' | 'history' | `change:${string}`;
+/** What a file change affects. `reviews:<id>` is review state only: the reader keeps none. */
+export type Scope = '*' | 'specs' | 'history' | `change:${string}` | `reviews:${string}`;
 
 /**
  * Keeps the project model in memory and re-reads only what a file change affects.
@@ -150,7 +155,8 @@ export class ProjectReader {
 
   /** Re-reads what the scopes name, then rebuilds the summary and lists. */
   refresh(scopes: Iterable<Scope>): void {
-    const wanted = new Set(scopes);
+    const wanted = new Set([...scopes].filter((scope) => !scope.startsWith('reviews:')));
+    if (wanted.size === 0) return;
     if (wanted.has('*')) {
       this.readAll();
       return;

@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, expect, test } from 'vitest';
 import { LiveContext } from '../api/hooks';
 import { LiveData } from '../api/live';
-import type { ArtifactStatus, ChangeListItem, ChangeState, ProjectResponse } from '../api/types';
+import type {
+  ActiveChangeListItem,
+  ArtifactStatus,
+  ChangeState,
+  ProjectResponse,
+} from '../api/types';
 import { HomePage } from './home';
 
 function artifacts(status: ArtifactStatus['status'] = 'done'): ArtifactStatus[] {
@@ -21,8 +26,8 @@ function change(
   state: ChangeState,
   completed: number,
   total: number,
-  overrides: Partial<ChangeListItem> = {},
-): ChangeListItem {
+  overrides: Partial<ActiveChangeListItem> = {},
+): ActiveChangeListItem {
   return {
     id,
     name: id,
@@ -38,11 +43,13 @@ function change(
     currentTask: null,
     warnings: [],
     currentSection: null,
+    review: 'none',
+    reviewRequest: null,
     ...overrides,
   };
 }
 
-function project(changes: ChangeListItem[], overrides: Partial<ProjectResponse> = {}) {
+function project(changes: ActiveChangeListItem[], overrides: Partial<ProjectResponse> = {}) {
   const activeByState = { planning: 0, ready: 0, 'in-progress': 0, complete: 0 };
   for (const item of changes) activeByState[item.state] += 1;
   return {
@@ -216,4 +223,36 @@ test('with only archived changes, the guidance points to history', async () => {
   const guidance = await screen.findByRole('region', { name: 'Getting started' });
   expect(within(guidance).getByRole('heading', { name: 'No active changes' })).toBeTruthy();
   expect(within(guidance).getByRole('link', { name: 'History' })).toBeTruthy();
+});
+
+test('spec scenario: review badges show each state and link to the review view; never-reviewed changes have none', async () => {
+  const states = ['pending', 'approved', 'stale', 'changes-requested', 'none'] as const;
+  renderHome(project(states.map((review) => change(`c-${review}`, 'planning', 0, 0, { review }))));
+  const badge = (id: string) =>
+    document.querySelector(`[data-change="${id}"] [data-review]`) as HTMLAnchorElement | null;
+  await waitFor(() => expect(badge('c-pending')).not.toBeNull());
+  expect(states.map((review) => [review, badge(`c-${review}`)?.textContent ?? null])).toEqual([
+    ['pending', 'Awaiting review'],
+    ['approved', 'Approved'],
+    ['stale', 'Changed since approval'],
+    ['changes-requested', 'Changes requested'],
+    ['none', null],
+  ]);
+  // The review view: the first finished single-file artifact, which has the review panel.
+  expect(badge('c-pending')!.getAttribute('href')).toMatch(
+    /\/changes\/c-pending\/docs\/proposal\.md$/,
+  );
+});
+
+test('the review badge links to the change page when no single-file artifact is done yet', async () => {
+  renderHome(
+    project([
+      change('add-x', 'planning', 0, 0, { review: 'pending', artifacts: artifacts('ready') }),
+    ]),
+  );
+  await waitFor(() =>
+    expect(document.querySelector('[data-review]')?.getAttribute('href')).toMatch(
+      /\/changes\/add-x$/,
+    ),
+  );
 });

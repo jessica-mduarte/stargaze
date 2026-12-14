@@ -9,6 +9,8 @@ export interface DocumentEntry {
   label: string;
   /** Path relative to the project root, as `/api/documents` takes it. */
   path: string;
+  /** A file no artifact or delta spec accounts for (notes, or any file of an unknown schema). */
+  other?: true;
 }
 
 /** Route prefix of a change's documents: `/changes/<id>/docs` or `/history/<id>/docs`. */
@@ -35,7 +37,8 @@ function isSingleFile(generates: string): boolean {
 
 /**
  * The change's documents in schema order. A glob artifact (the delta specs) is replaced by
- * the files it matched; delta specs no artifact accounts for come last.
+ * the files it matched; delta specs no artifact accounts for follow, then every other
+ * document file of the change, marked `other`.
  */
 export function documentList(change: Change): DocumentEntry[] {
   const deltas = change.deltas.map((delta) => ({ label: `spec: ${delta.id}`, path: delta.path }));
@@ -51,6 +54,11 @@ export function documentList(change: Change): DocumentEntry[] {
     }
   }
   if (!deltasListed) documents.push(...deltas);
+  const listed = new Set(documents.map((document) => document.path));
+  for (const file of change.files) {
+    const path = `${change.path}/${file}`;
+    if (!listed.has(path)) documents.push({ label: file, path, other: true });
+  }
   return documents;
 }
 
