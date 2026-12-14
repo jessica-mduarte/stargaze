@@ -13,6 +13,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { ProjectReader, type Scope } from '../../src/core/project.js';
 import { createStargazeServer } from '../../src/server/server.js';
 import { scopesForPath, watchProject } from '../../src/server/watcher.js';
+import { appendEntries } from '../../src/stargaze/logs.js';
 import { decide, requestReview } from '../../src/stargaze/reviews.js';
 
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures');
@@ -57,9 +58,12 @@ describe('scope table', () => {
       ['reviews:add-login'],
     ],
     ['changes/add-login/.stargaze/reviews', ['reviews:add-login']],
-    ['changes/add-login/.stargaze', ['reviews:add-login']],
+    ['changes/add-login/.stargaze', ['reviews:add-login', 'log:add-login']],
     [join('changes', 'add-login', '.stargaze', 'reviews', 'x.json'), ['reviews:add-login']],
     ['changes/archive/2026-11-02-add-signup/.stargaze/reviews/x.json', ['history']],
+    ['changes/add-login/.stargaze/log.jsonl', ['log:add-login']],
+    [join('changes', 'add-login', '.stargaze', 'log.jsonl'), ['log:add-login']],
+    ['changes/archive/2026-11-02-add-signup/.stargaze/log.jsonl', ['history']],
     ['specs/identity/sessions/spec.md', ['specs']],
     ['config.yaml', ['*']],
     ['config.yml', ['*']],
@@ -187,10 +191,11 @@ describe('watching files', () => {
     // What `stargaze approval wait` does: write a pending request outside the server.
     const first = nextBatch((listener) => (notify = listener));
     const changeDir = join(root, 'openspec', 'changes', 'add-login');
+    // (It also creates the .stargaze folder, which holds the log too.)
     requestReview(changeDir, { type: 'change' });
-    expect(await first).toEqual(['reviews:add-login']);
+    expect([...(await first)].sort()).toEqual(['log:add-login', 'reviews:add-login']);
     await new Promise((resolve) => setTimeout(resolve, 600));
-    expect(batches).toEqual([['reviews:add-login']]);
+    expect(batches).toHaveLength(1);
     // Only review state changed: the reader kept the same change object.
     expect(stargaze.model().changes.find((change) => change.id === 'add-login')).toBe(before);
 
@@ -200,6 +205,53 @@ describe('watching files', () => {
     expect(await second).toEqual(['reviews:add-login']);
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(batches).toHaveLength(2);
+  });
+
+  test('appending a log entry emits one log:<id> event and leaves the change model alone', async () => {
+    const root = copySample();
+    const stargaze = createStargazeServer({
+      root,
+      webDir: root,
+      version: '0.0.0',
+      userDir: NO_USER_DIR,
+      watch: FAST,
+    });
+    cleanups.push(() => stargaze.close());
+    await stargaze.listen(0);
+    const before = stargaze.model().changes.find((change) => change.id === 'add-login');
+    const batches: Scope[][] = [];
+    let notify: ((scopes: Scope[]) => void) | undefined;
+    stargaze.onInvalidate((scopes) => {
+      batches.push(scopes);
+      notify?.(scopes);
+    });
+
+    const changeDir = join(root, 'openspec', 'changes', 'add-login');
+    const entry = {
+      v: 1 as const,
+      type: 'note' as const,
+      source: 'agent' as const,
+      taskId: '1.1',
+      taskText: 'Task',
+      section: null,
+      at: new Date().toISOString(),
+      note: 'A note',
+    };
+    // The first entry creates the .stargaze folder (which holds reviews too) and the file.
+    const created = nextBatch((listener) => (notify = listener));
+    appendEntries(changeDir, [entry]);
+    expect([...(await created)].sort()).toEqual(['log:add-login', 'reviews:add-login']);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(batches).toHaveLength(1);
+    // Each later entry is one log event, and only that.
+    for (const expected of [2, 3]) {
+      const next = nextBatch((listener) => (notify = listener));
+      appendEntries(changeDir, [entry]);
+      expect(await next).toEqual(['log:add-login']);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(batches).toHaveLength(expected);
+    }
+    expect(stargaze.model().changes.find((change) => change.id === 'add-login')).toBe(before);
   });
 
   test('edits close together arrive as one batch', async () => {

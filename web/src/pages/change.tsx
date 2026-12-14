@@ -51,7 +51,7 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
 
   return (
     <div class="flex flex-col gap-8">
-      <Header change={data} review={review} />
+      <Header change={data} review={review} logHref={`${base}/log`} />
       <Pipeline artifacts={data.artifacts} schema={data.schema.name} />
       <Tasks change={data} />
       <Deltas deltas={data.deltas} change={data} docsBase={`${base}/docs`} />
@@ -63,7 +63,15 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
   );
 }
 
-function Header({ change, review }: { change: Change; review: ComponentChildren }) {
+function Header({
+  change,
+  review,
+  logHref,
+}: {
+  change: Change;
+  review: ComponentChildren;
+  logHref: string;
+}) {
   return (
     <header class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-3">
@@ -82,7 +90,8 @@ function Header({ change, review }: { change: Change; review: ComponentChildren 
         )}
       </div>
       <p class="text-sm text-text-muted">
-        <code class="font-mono">{change.path}</code> · schema {change.schema.name}
+        <code class="font-mono">{change.path}</code> · schema {change.schema.name} ·{' '}
+        <Link href={logHref}>Implementation log</Link>
       </p>
       <ProgressBar
         completed={change.progress.completed}

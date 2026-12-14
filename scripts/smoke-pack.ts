@@ -5,11 +5,12 @@
 // 1. `npm pack` into a temporary folder.
 // 2. In a fresh folder holding a copy of the `sample` fixture, start
 //    `npx file:<tarball> --no-open` and check the health route, the page, its script,
-//    the project API and a document; then check the folder was not written to.
+//    the project API and a document; then check that the only files written are the
+//    implementation logs of changes with tasks already complete (their catch-up entries).
 // 3. In an empty folder, check the command reports that there is no OpenSpec project,
 //    exits with code 1 and creates nothing.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -155,7 +156,23 @@ try {
     await stop(project, child);
   }
   const after = listFiles(project);
-  check(JSON.stringify(after) === JSON.stringify(before), 'nothing was written to the project');
+  const added = after.filter((path) => !before.includes(path));
+  check(
+    before.every((path) => after.includes(path)) &&
+      added.length > 0 &&
+      added.every((path) => /^openspec\/changes\/[^/]+\/\.stargaze\/log\.jsonl$/.test(path)),
+    `only catch-up implementation logs were written to the project (${added.join(', ') || 'none'})`,
+  );
+  for (const path of added) {
+    const types = readFileSync(join(project, path), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => (JSON.parse(line) as { type: string }).type);
+    check(
+      types.length > 0 && types.every((type) => type === 'reconciled'),
+      `${path} holds only reconciled entries`,
+    );
+  }
 
   // 3. A folder without an OpenSpec project.
   const empty = mkdtempSync(join(work, 'empty-'));

@@ -7,7 +7,8 @@ import { OPENSPEC_DIR } from '../core/root.js';
  * Which part of the model a changed file affects. Paths are relative to `openspec/`
  * with `/` separators. The first matching row wins. This is the single place that maps
  * files to scopes; follow-up changes add rows here (for example `.stargaze/` files). A
- * review file of an active change affects only its review state, not the change itself.
+ * review file of an active change affects only its review state, and its log file only
+ * its log, not the change itself.
  */
 export const SCOPE_TABLE: { pattern: RegExp; scopes: (match: RegExpExecArray) => Scope[] }[] = [
   { pattern: /^config\.ya?ml$/, scopes: () => ['*'] },
@@ -15,8 +16,17 @@ export const SCOPE_TABLE: { pattern: RegExp; scopes: (match: RegExpExecArray) =>
   { pattern: /^specs(?:\/|$)/, scopes: () => ['specs'] },
   { pattern: /^changes\/archive(?:\/|$)/, scopes: () => ['history'] },
   {
-    pattern: /^changes\/([^/]+)\/\.stargaze(?:\/reviews(?:\/|$)|$)/,
+    pattern: /^changes\/([^/]+)\/\.stargaze\/log\.jsonl$/,
+    scopes: (match) => [`log:${match[1]!}`],
+  },
+  {
+    pattern: /^changes\/([^/]+)\/\.stargaze\/reviews(?:\/|$)/,
     scopes: (match) => [`reviews:${match[1]!}`],
+  },
+  // The folder itself (created or deleted) holds both.
+  {
+    pattern: /^changes\/([^/]+)\/\.stargaze$/,
+    scopes: (match) => [`reviews:${match[1]!}`, `log:${match[1]!}`],
   },
   { pattern: /^changes\/([^/]+)(?:\/|$)/, scopes: (match) => [`change:${match[1]!}`] },
 ];

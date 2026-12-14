@@ -4,7 +4,7 @@
 
 Stargaze is a little side project of mine: a live web dashboard for [OpenSpec](https://github.com/Fission-AI/OpenSpec) projects.
 
-> **Heads up:** this is still early. The read-only dashboard works (progress overview, document viewer, live updates), but approvals, implementation logs and the final look are still to come. You can peek at what's built in [`openspec/specs/`](openspec/specs/) and at what's next in [`openspec/changes/`](openspec/changes/).
+> **Heads up:** this is still early. The read-only dashboard works (progress overview, document viewer, live updates), with approvals and implementation logs, but the final look is still to come. You can peek at what's built in [`openspec/specs/`](openspec/specs/) and at what's next in [`openspec/changes/`](openspec/changes/).
 
 ## Why I'm building this
 
@@ -56,7 +56,7 @@ node path/to/stargaze/dist/cli/index.js path/to/your-project
 
 Stargaze looks for an `openspec/` folder in that folder or one of its parents, prints the dashboard's address (`http://127.0.0.1:4747/` unless that port is busy) and opens it in your browser. Press Ctrl+C to stop it. Running it again in the same project while it is open just opens the running dashboard.
 
-> Implementation logs aren't built yet, and the look is a plain placeholder theme until the visual design lands.
+> The look is a plain placeholder theme until the visual design lands.
 
 ### Options
 
@@ -84,10 +84,21 @@ OpenSpec passes it to agents when they implement. Approvals are optional; nothin
 written until you or an agent use them. [`docs/approvals.md`](docs/approvals.md) has the
 whole workflow and the exit codes.
 
+### Implementation logs
+
+Leave the dashboard open while your agent implements a change. Each time a task gets
+checked off, Stargaze records which files changed for it and by how many lines, using git
+without touching your commits, branches or staged files. Open a change and click
+**Implementation log** for its timeline, or search every log from **Logs** in the top bar
+(for example by file name). An agent can add a note to a task with
+`stargaze log <change> <task> "<note>"`, but it never has to.
+[`docs/logs.md`](docs/logs.md) explains what is recorded and how.
+
 ### What it touches
 
-- **Your project: only review files, and only if you use approvals.** Stargaze never changes your plan files, specs or code. Reviews are saved as small JSON files in each change's `.stargaze/reviews/` folder, and `stargaze init` adds one line to `openspec/config.yaml` after you confirm.
-- **Outside your project:** one small file in your system's temp folder (`stargaze/<id>.json`) that remembers the running dashboard, removed when you stop it.
+- **Your project: only its own records, next to your changes.** Stargaze never changes your plan files, specs or code, and never commits, stages or stashes anything. It writes small files in each change's `.stargaze/` folder: implementation logs (`log.jsonl`) while the dashboard runs, and review files (`reviews/`) if you use approvals. `stargaze init` adds one line to `openspec/config.yaml` after you confirm.
+- **Your git folder:** measuring what changed for a task leaves unreferenced objects in `.git/objects`, which git's normal cleanup removes. Without git, logs are kept without file statistics.
+- **Outside your project:** one small file in your system's temp folder (`stargaze/<id>.json`) that remembers the running dashboard, removed when you stop it, and a short-lived copy of git's index there while a log entry is measured.
 
 ### Privacy
 

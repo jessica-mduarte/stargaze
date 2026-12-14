@@ -1,10 +1,8 @@
 import { readFileSync, watch, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { discoverChanges } from '../core/changes.js';
-import { loadProjectConfig } from '../core/config.js';
-import { readChange, type ChangeModel, type ReadOptions } from '../core/project.js';
-import { findOpenSpecRoot } from '../core/root.js';
+import type { ChangeModel } from '../core/project.js';
+import { findActiveChange } from './find-change.js';
 import {
   artifactFiles,
   openRequest,
@@ -97,7 +95,7 @@ export async function approvalCommand(argv: string[], deps: ApprovalDeps): Promi
     timeoutMs = value;
   }
 
-  const found = findChange(deps.cwd, name, deps);
+  const found = findActiveChange(deps.cwd, name, deps, 'reviews apply to active changes.');
   if (typeof found === 'string') {
     deps.err(`stargaze: ${found}\n`);
     return EXIT.error;
@@ -119,25 +117,6 @@ export async function approvalCommand(argv: string[], deps: ApprovalDeps): Promi
     return 0;
   }
   return wait({ dir, change, scope, label, timeoutMs, current, deps });
-}
-
-function findChange(
-  cwd: string,
-  name: string,
-  options: ReadOptions,
-): { root: string; change: ChangeModel } | string {
-  const root = findOpenSpecRoot(cwd);
-  if (!root) return 'no OpenSpec project found here (no openspec/ folder at or above this folder).';
-  const discovered = discoverChanges(root);
-  const location = discovered.active.find((change) => change.id === name);
-  if (!location) {
-    if (discovered.archived.some((change) => change.id === name || change.name === name)) {
-      return `change "${name}" is archived; reviews apply to active changes.`;
-    }
-    return `no active change named "${name}".`;
-  }
-  const change = readChange(location, root, loadProjectConfig(root).config.schema, options);
-  return { root, change };
 }
 
 function currentState(dir: string, change: ChangeModel, scope: ReviewScope): ScopeState {

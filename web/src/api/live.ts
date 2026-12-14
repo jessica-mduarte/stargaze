@@ -42,6 +42,12 @@ export function isAffected(path: string, scopes: readonly Scope[]): boolean {
     const id = decodeURIComponent(reviews[1]!);
     return scopes.includes(`reviews:${id}`) || scopes.includes(`change:${id}`);
   }
+  const log = /^\/api\/changes\/([^/?]+)\/log$/.exec(path);
+  if (log) return scopes.includes(`log:${decodeURIComponent(log[1]!)}`);
+  // The search covers every change's log, archived ones included.
+  if (path === '/api/logs' || path.startsWith('/api/logs?')) {
+    return scopes.some((scope) => scope === 'history' || scope.startsWith('log:'));
+  }
   const change = /^\/api\/changes\/([^/?]+)$/.exec(path);
   if (change) return scopes.includes(`change:${decodeURIComponent(change[1]!)}`);
   if (path.startsWith('/api/documents?')) {

@@ -140,8 +140,9 @@ export interface DocumentResponse {
   modified: string;
 }
 
-/** What a file change affects. `reviews:<id>` is a change's review state only. */
-export type Scope = '*' | 'specs' | 'history' | `change:${string}` | `reviews:${string}`;
+/** What a file change affects. `reviews:<id>` and `log:<id>` are a change's review state and log only. */
+export type Scope =
+  '*' | 'specs' | 'history' | `change:${string}` | `reviews:${string}` | `log:${string}`;
 
 export interface ChangedEvent {
   type: 'changed';
@@ -197,5 +198,61 @@ export interface ReviewsResponse {
   rounds: ReviewRound[];
   change: ScopeSummary;
   artifacts: Record<string, ScopeSummary>;
+  warnings: Warning[];
+}
+
+export type LogEntryType = 'task-complete' | 'reconciled' | 'note';
+export type LogSource = 'watcher' | 'startup' | 'agent';
+export type FileStatus = 'added' | 'modified' | 'deleted' | 'renamed';
+
+export interface LogFile {
+  /** Relative to the project root; the new path for a rename. */
+  path: string;
+  status: FileStatus;
+  from?: string;
+  /** Null for binary files. */
+  added: number | null;
+  removed: number | null;
+}
+
+export interface LogTotals {
+  files: number;
+  added: number;
+  removed: number;
+}
+
+export interface LogEntry {
+  v: 1;
+  type: LogEntryType;
+  source: LogSource;
+  taskId: string | null;
+  taskText: string;
+  section: string | null;
+  at: string;
+  files?: LogFile[];
+  totals?: LogTotals;
+  /** The key of the task checked in the same save that holds the statistics. */
+  sharedWith?: string;
+  noStats?: 'no-git' | 'git-error';
+  note?: string;
+}
+
+/** GET /api/changes/:id/log and /api/history/:id/log. */
+export interface ChangeLogResponse {
+  entries: LogEntry[];
+  warnings: Warning[];
+}
+
+export interface LogChangeRef {
+  id: string;
+  name: string;
+  archived: boolean;
+}
+
+/** GET /api/logs?q=&change= */
+export interface LogSearchResponse {
+  results: { change: LogChangeRef; entry: LogEntry }[];
+  truncated: boolean;
+  changes: LogChangeRef[];
   warnings: Warning[];
 }

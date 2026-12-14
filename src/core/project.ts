@@ -125,8 +125,12 @@ export function readChange(
 }
 
 /** What needs re-reading: everything, the main specs, the archive, or one active change. */
-/** What a file change affects. `reviews:<id>` is review state only: the reader keeps none. */
-export type Scope = '*' | 'specs' | 'history' | `change:${string}` | `reviews:${string}`;
+/**
+ * What a file change affects. `reviews:<id>` and `log:<id>` are a change's review state and
+ * implementation log only: the reader keeps neither.
+ */
+export type Scope =
+  '*' | 'specs' | 'history' | `change:${string}` | `reviews:${string}` | `log:${string}`;
 
 /**
  * Keeps the project model in memory and re-reads only what a file change affects.
@@ -155,7 +159,9 @@ export class ProjectReader {
 
   /** Re-reads what the scopes name, then rebuilds the summary and lists. */
   refresh(scopes: Iterable<Scope>): void {
-    const wanted = new Set([...scopes].filter((scope) => !scope.startsWith('reviews:')));
+    const wanted = new Set(
+      [...scopes].filter((scope) => !scope.startsWith('reviews:') && !scope.startsWith('log:')),
+    );
     if (wanted.size === 0) return;
     if (wanted.has('*')) {
       this.readAll();

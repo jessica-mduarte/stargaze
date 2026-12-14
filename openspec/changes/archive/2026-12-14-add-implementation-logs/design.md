@@ -39,19 +39,20 @@ Only if `git rev-parse --is-inside-work-tree` succeeds:
 
 ### D3. Append-only JSON Lines storage
 - `<change>/.stargaze/log.jsonl`, one entry per line:
-  - `{v:1, type: "task-complete"|"reconciled"|"note", taskId?, taskText, section, at`
-  - `files?: [{path, status, added, removed}], totals?, sharedWith?, note?}`
+  - `{v:1, type: "task-complete"|"reconciled"|"note", source: "watcher"|"startup"|"agent", taskId, taskText, section, at`
+  - `files?: [{path, status, from?, added, removed}], totals?, sharedWith?, noStats?: "no-git"|"git-error", note?}`
+  - `from` is the old path of a renamed file; `added`/`removed` are null for binary files. `noStats` says why an entry that could have had statistics has none.
 - Appends only; a corrupt line is skipped with a warning.
-- **Code location:** `src/stargaze/logs.ts` and `src/stargaze/git-checkpoint.ts`.
+- **Code location:** `src/stargaze/logs.ts` (store), `src/stargaze/git-checkpoint.ts` (checkpoints), and `src/stargaze/log-service.ts` (completion detection, catch-up).
 
 ### D4. Catching up and notes
 - At startup, each completed task with no entry gets a `reconciled` entry without statistics.
 - `stargaze log` appends a `note` line and prints one line. The UI merges a note into the latest entry for that task.
 
 ### D5. Server, watcher, and UI
-- **Endpoints:** `GET /api/changes/:name/log` and `GET /api/logs?q=&change=` (search over task text, notes, and file paths). Read-only, so no POST guard is needed.
-- **Watcher scope:** a new row maps `changes/<name>/.stargaze/log.jsonl` → `log:<name>`.
-- **UI:** a "Log" link on the change page opens the timeline; a "Logs" entry is added to the app navigation for the project-wide page. Archived changes show their log read-only.
+- **Endpoints:** `GET /api/changes/:name/log`, `GET /api/history/:name/log` (archived changes), and `GET /api/logs?q=&change=` (search over task text, notes, and file paths, across active and archived changes). Read-only, so no POST guard is needed.
+- **Watcher scope:** a new row maps `changes/<name>/.stargaze/log.jsonl` → `log:<name>`. The `.stargaze/` folder itself (created or deleted) maps to both `reviews:<name>` and `log:<name>`.
+- **UI:** an "Implementation log" link on the change page opens the timeline; a "Logs" entry is added to the app navigation for the project-wide page. Archived changes show their log read-only.
 
 ## Risks / Trade-offs
 

@@ -10,6 +10,8 @@ import { ChangePage } from './pages/change';
 import { ChangeDocumentPage, SpecDocumentPage } from './pages/document';
 import { HistoryPage } from './pages/history';
 import { HomePage } from './pages/home';
+import { ChangeLogPage } from './pages/log';
+import { LogsPage } from './pages/logs';
 import { SpecsPage } from './pages/specs';
 
 export interface AppProps {
@@ -33,6 +35,7 @@ export function App({ live: options }: AppProps) {
               <HomePage />
             </Route>
             <Route path="/changes/:id">{(params) => <ChangePage id={params.id} />}</Route>
+            <Route path="/changes/:id/log">{(params) => <ChangeLogPage id={params.id} />}</Route>
             <Route path="/changes/:id/docs/*">
               {(params) => <ChangeDocumentPage id={params.id} path={params['*']} />}
             </Route>
@@ -43,7 +46,13 @@ export function App({ live: options }: AppProps) {
             <Route path="/history">
               <HistoryPage />
             </Route>
+            <Route path="/logs">
+              <LogsPage />
+            </Route>
             <Route path="/history/:id">{(params) => <ChangePage id={params.id} archived />}</Route>
+            <Route path="/history/:id/log">
+              {(params) => <ChangeLogPage id={params.id} archived />}
+            </Route>
             <Route path="/history/:id/docs/*">
               {(params) => <ChangeDocumentPage id={params.id} path={params['*']} archived />}
             </Route>
@@ -75,6 +84,7 @@ function Shell({ children }: { children: ComponentChildren }) {
             <NavLink href="/">Changes</NavLink>
             <NavLink href="/specs">Specs</NavLink>
             <NavLink href="/history">History</NavLink>
+            <NavLink href="/logs">Logs</NavLink>
             <NotificationToggle />
           </div>
         </nav>

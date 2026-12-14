@@ -29,5 +29,6 @@ When an agent works through a change, the task list shows *that* a task was fini
 - Optional runtime dependency on `git`.
 - **Lightweight impact:**
   - No new npm dependencies.
+  - Web JavaScript budget raised from 40 KB to 50 KB gzip (approved on 2026-12-14). The bundle was at 37.9 KB after `add-artifact-approvals`; this change's views (about 1–1.5 KB estimated, 2.0 KB measured), the groups page and the visual design (about 3–4 KB together) would cross 40 KB. The dashboard is served from the user's own machine, so the extra bytes do not slow loading noticeably. Lazy-loading the markdown renderer was considered and rejected: it lowers only the first load, not the total.
   - Background work: each task completion runs about four short `git` processes. A checkpoint at startup runs `git add -A` on a temporary index; it starts after the server is listening, so it never delays opening the dashboard, and its cost grows with the number of changed files.
   - Disk: each checkpoint stores changed files as loose git objects until `git gc` removes them; `log.jsonl` grows by one line per task.

@@ -1,11 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { APPROVAL_USAGE, EXIT } from '../src/cli/approval.js';
 import { guidanceText } from '../src/cli/init.js';
+import { logCommand } from '../src/cli/log.js';
+import { readLog } from '../src/stargaze/logs.js';
 
 /*
- * The approval docs quote what the code prints and writes. These checks fail when the
+ * The approval and log docs quote what the code prints and writes. These checks fail when the
  * two drift apart.
  */
 
@@ -47,4 +50,54 @@ test('the README points to the approvals guide and the package name it is run wi
   const readme = read('README.md');
   expect(readme).toContain('[`docs/approvals.md`](docs/approvals.md)');
   expect(readme).toContain(`npx ${name}\n`);
+});
+
+test('the stargaze log command in docs/logs.md runs as written and prints the documented line', () => {
+  const docs = read('docs/logs.md');
+  const commands = [...docs.matchAll(/```bash\n([\s\S]*?)\n```/g)].map((match) => match[1]!);
+  expect(commands).toHaveLength(1);
+  // Split the way a shell would: words, with "double-quoted" parts kept whole.
+  const words = [...commands[0]!.matchAll(/"([^"]*)"|(\S+)/g)].map(
+    (match) => match[1] ?? match[2]!,
+  );
+  expect(words.slice(0, 2)).toEqual(['stargaze', 'log']);
+  const printed = /It prints one line \(`([^`]+)`\)/.exec(docs)![1]!;
+
+  const project = mkdtempSync(join(tmpdir(), 'stargaze-docs-log-'));
+  try {
+    cpSync(join(ROOT, 'test', 'fixtures', 'sample'), project, { recursive: true });
+    let out = '';
+    const code = logCommand(words.slice(2), {
+      cwd: project,
+      out: (text) => (out += text),
+      err: (text) => (out += text),
+      userDir: join(ROOT, 'test', 'fixtures', 'empty', 'openspec', 'specs'),
+    });
+    expect([code, out]).toEqual([0, `${printed}\n`]);
+    const [entry] = readLog(join(project, 'openspec', 'changes', words[2]!)).entries;
+    expect(entry).toMatchObject({ type: 'note', taskId: words[3], note: words[4] });
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('the timeline labels described in docs/logs.md are the ones the page shows', () => {
+  const docs = read('docs/logs.md');
+  const page = read('web/src/pages/log.tsx');
+  const labels = [...docs.matchAll(/^\| ([A-Z][^|]*?) +\| /gm)].map((match) =>
+    match[1]!.replace(/ …$/, ''),
+  );
+  // The first row is the table's header.
+  expect(labels.shift()).toBe('Label');
+  expect(labels).toEqual([
+    'Checked in the same save as',
+    'Completed while the dashboard was closed',
+    'Reopened',
+    'Statistics need git',
+  ]);
+  for (const label of labels) expect(page).toContain(label);
+});
+
+test('the README points to the logs guide', () => {
+  expect(read('README.md')).toContain('[`docs/logs.md`](docs/logs.md)');
 });

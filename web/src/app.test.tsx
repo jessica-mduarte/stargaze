@@ -79,6 +79,7 @@ test('the shell shows the project name and the navigation', async () => {
     'Changes',
     'Specs',
     'History',
+    'Logs',
   ]);
   expect(screen.getByRole('heading', { name: 'Changes' })).toBeTruthy();
 });

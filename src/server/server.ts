@@ -21,6 +21,9 @@ import { eventsHandler } from './events.js';
 import { createSessionToken, injectToken, isAllowedHost, isAllowedRequest } from './guard.js';
 import { HttpError, Router, sendJson, type RouteContext } from './router.js';
 import { watchProject, type ProjectWatcher, type WatchOptions } from './watcher.js';
+import { findGitProject } from '../stargaze/git-checkpoint.js';
+import { LogService } from '../stargaze/log-service.js';
+import { readChangeLog, searchLogs } from './logs.js';
 
 /** Loopback only: the dashboard is never reachable from another machine. */
 export const HOST = '127.0.0.1';
@@ -51,6 +54,13 @@ export interface StargazeServer {
   onInvalidate(listener: (scopes: Scope[]) => void): () => void;
   /** Starts listening on 127.0.0.1 and resolves with the port in use. */
   listen(port: number): Promise<number>;
+  /**
+   * Starts implementation logging: catches up on tasks completed while no dashboard ran,
+   * then logs each task completion. The first git checkpoint runs in the background;
+   * the returned promise resolves when it is done. Call it after the address is shown;
+   * calling it again returns the same promise.
+   */
+  startLogs(onError: (error: unknown) => void): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -84,8 +94,13 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
   const reader = new ProjectReader(options.root, options);
   const listeners = new Set<(scopes: Scope[]) => void>();
   let watcher: ProjectWatcher | undefined;
+  let logs: LogService | undefined;
+  let logsStarted: Promise<void> | undefined;
   const refresh = (scopes: Scope[]) => {
     reader.refresh(scopes);
+    if (logs && scopes.some((scope) => scope === '*' || scope.startsWith('change:'))) {
+      void logs.update(reader.model.changes);
+    }
     for (const listener of listeners) listener(scopes);
   };
 
@@ -135,6 +150,21 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       refresh([`reviews:${change.id}`]);
       sendJson(res, 200, reviews);
     })
+    .get('/api/changes/:id/log', ({ res, params }) =>
+      sendJson(res, 200, readChangeLog(options.root, findChange(reader.model.changes, params.id))),
+    )
+    .get('/api/logs', ({ res, url }) =>
+      sendJson(
+        res,
+        200,
+        searchLogs(
+          options.root,
+          [...reader.model.changes, ...reader.model.archived],
+          url.searchParams.get('q') ?? '',
+          url.searchParams.get('change') || null,
+        ),
+      ),
+    )
     .get('/api/specs', ({ res }) => sendJson(res, 200, { specs: reader.model.specs }))
     .get('/api/history', ({ res }) =>
       sendJson(res, 200, { changes: reader.model.archived.map(listItem) }),
@@ -144,6 +174,9 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     )
     .get('/api/history/:id/reviews', ({ res, params }) =>
       sendJson(res, 200, readReviews(options.root, findChange(reader.model.archived, params.id))),
+    )
+    .get('/api/history/:id/log', ({ res, params }) =>
+      sendJson(res, 200, readChangeLog(options.root, findChange(reader.model.archived, params.id))),
     )
     .post('/api/history/:id/reviews/*', ({ params }) => {
       findChange(reader.model.archived, params.id);
@@ -208,8 +241,16 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
           void watcher.ready.then(() => resolve(actual));
         });
       }),
+    startLogs: (onError) => {
+      if (!logs) {
+        logs = new LogService({ root: options.root, git: findGitProject(options.root), onError });
+        logsStarted = logs.start(reader.model.changes);
+      }
+      return logsStarted!;
+    },
     close: async () => {
       await watcher?.close();
+      await logs?.idle();
       listeners.clear();
       await new Promise<void>((resolve) => {
         server.closeAllConnections();

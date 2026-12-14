@@ -30,6 +30,8 @@ export interface LaunchDeps {
   userDir?: string;
   /** Folder for the running-dashboard record (default `<os temp>/stargaze`). */
   recordDir: string;
+  /** Record implementation logs (the real CLI turns this on; tests opt in). */
+  logs?: boolean;
 }
 
 export type LaunchResult =
@@ -123,6 +125,12 @@ export async function launch(options: LaunchOptions, deps: LaunchDeps): Promise<
     );
   }
   deps.out(`Dashboard: ${url}\nPress Ctrl+C to stop.\n`);
+  // After the address is shown, so the first git checkpoint never delays it.
+  if (deps.logs) {
+    void server.startLogs((error) =>
+      deps.err(`stargaze: implementation log: ${(error as Error).message ?? String(error)}\n`),
+    );
+  }
 
   if (options.open) await openOrExplain(url, deps);
   return { code: 0, url, root, reused: false, server, stop };

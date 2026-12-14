@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import open from 'open';
 import { approvalCommand } from './approval.js';
 import { initCommand } from './init.js';
+import { logCommand } from './log.js';
 import { launch, parsePort } from './launch.js';
 import { defaultRecordDir, removeRecord } from './record.js';
 import { installShutdown } from './shutdown.js';
@@ -18,11 +19,13 @@ const { name: packageName, version } = createRequire(import.meta.url)('../../pac
 const USAGE = `Usage: stargaze [path] [options]
        stargaze approval wait|status <change> [options]
        stargaze init [path] [--yes]
+       stargaze log <change> <task> "<note>"
 
 Open a live dashboard for the OpenSpec project at or above [path]
 (default: the current directory). "stargaze approval --help" describes the
-review commands for agents; "stargaze init --help" the optional agent setup.
-To open a project folder named "approval" or "init", give it as ./approval.
+review commands for agents; "stargaze init --help" the optional agent setup;
+"stargaze log --help" the optional task notes. To open a project folder named
+"approval", "init" or "log", give it as ./approval.
 
 Options:
   --port <n>     Use exactly this port instead of picking a free one
@@ -34,6 +37,13 @@ Options:
 async function main(argv: string[]): Promise<number> {
   if (argv[0] === 'approval') {
     return approvalCommand(argv.slice(1), {
+      cwd: process.cwd(),
+      out: (text) => process.stdout.write(text),
+      err: (text) => process.stderr.write(text),
+    });
+  }
+  if (argv[0] === 'log') {
+    return logCommand(argv.slice(1), {
       cwd: process.cwd(),
       out: (text) => process.stdout.write(text),
       err: (text) => process.stderr.write(text),
@@ -99,6 +109,7 @@ async function main(argv: string[]): Promise<number> {
       err: (text) => process.stderr.write(text),
       openBrowser: (url) => open(url),
       recordDir: defaultRecordDir(),
+      logs: true,
     },
   );
   if (result.stop) {
