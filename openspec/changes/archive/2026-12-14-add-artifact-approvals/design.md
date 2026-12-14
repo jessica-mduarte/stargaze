@@ -39,7 +39,7 @@
 - **Exit codes:** `0` approved (and not stale), `3` changes requested, `2` timeout (default 5 minutes, set with `--timeout 90s|10m`), `1` error.
 - **Output:** plain text. Approved prints one line. Changes requested prints a header line, the message, and one line per comment: `path:line — "quote" — text`.
 - **Why not wait for an hour:** agent shells often kill commands after 2–10 minutes. The recommended guidance therefore uses a short timeout and loops on exit code 2; each extra loop costs one short line of output.
-- **Status:** `approval status` prints `<change>: <state>[ (stale: file, …)]`.
+- **Status:** `approval status` prints `<change>: <state>`, and for a stale approval the files that changed: `<change>: stale (changed: file, …)`.
 
 ### D3. `stargaze init` writes agent guidance into OpenSpec's own config
 - **What it adds:** one marked entry under `operations.apply.guidance` in `openspec/config.yaml`:
