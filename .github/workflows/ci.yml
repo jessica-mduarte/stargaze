@@ -32,3 +32,4 @@ jobs:
       - run: npm run size
       # Installs the packed package with npx in a fresh folder and checks it works.
       - run: npm run smoke
+        timeout-minutes: 10

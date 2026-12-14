@@ -38,7 +38,8 @@ describe('scope table', () => {
   test.each([
     ['changes/add-login/tasks.md', ['change:add-login']],
     ['changes/add-login/specs/user-auth/spec.md', ['change:add-login']],
-    ['changes\\add-login\\design.md', ['change:add-login']],
+    // As relative() returns it: `\` on Windows, `/` elsewhere (where `\` is a name character).
+    [join('changes', 'add-login', 'design.md'), ['change:add-login']],
     ['changes/add-login', ['change:add-login']],
     ['changes/archive/2026-11-02-add-signup/tasks.md', ['history']],
     ['changes/archive', ['history']],

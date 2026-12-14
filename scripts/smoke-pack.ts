@@ -73,11 +73,16 @@ async function stop(root: string, child: ChildProcess): Promise<void> {
     for (let i = 0; i < 50 && isProcessAlive(record.pid); i++) await wait(100);
   }
   removeRecord(root, defaultRecordDir());
-  if (child.exitCode === null && child.pid !== undefined) {
-    if (WINDOWS)
+  // npx exits once the server has; stop it if it does not within 10 s.
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  if (child.exitCode === null && (await Promise.race([exited, wait(10_000)])) === undefined) {
+    if (WINDOWS && child.pid !== undefined) {
       spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-    else child.kill('SIGTERM');
+    } else child.kill('SIGKILL');
   }
+  // Leftover processes must not keep this script alive through the pipes.
+  child.stdout?.destroy();
+  child.stderr?.destroy();
 }
 
 try {
