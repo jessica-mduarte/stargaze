@@ -7,9 +7,9 @@ import type {
   GroupsResponse,
   ProjectResponse,
   ProjectSummary,
+  SpecImpact,
 } from '../api/types';
 import {
-  ArtifactChips,
   ProgressBar,
   STATE_LABELS,
   StateBadge,
@@ -48,124 +48,226 @@ export function HomePage() {
   );
 }
 
+/** Order of the state blocks: what is moving now first. */
+const BLOCK_ORDER: ChangeState[] = ['in-progress', 'ready', 'planning', 'complete'];
+
+/** One plain sentence under each block title, for readers new to OpenSpec. */
+const BLOCK_HINTS: Record<ChangeState, string> = {
+  'in-progress': 'Tasks are being done now.',
+  ready: 'Planned and waiting for work to start.',
+  planning: 'The plan is still being written.',
+  complete: 'Every task is done; waiting to be archived.',
+};
+
 function Summary({ summary }: { summary: ProjectSummary }) {
   const active = STATES.reduce((sum, state) => sum + summary.activeByState[state], 0);
-  const byState = STATES.filter((state) => summary.activeByState[state] > 0)
-    .map((state) => `${summary.activeByState[state]} ${STATE_LABELS[state].toLowerCase()}`)
-    .join(', ');
   const { completed, total } = summary.tasks;
-
+  const parts = [
+    `${active} active ${active === 1 ? 'change' : 'changes'}`,
+    total === 0
+      ? 'no tasks yet'
+      : `${completed} of ${total} tasks done (${percent(completed, total)}%)`,
+    `${summary.specs} ${summary.specs === 1 ? 'spec' : 'specs'} with ${summary.requirements} ${summary.requirements === 1 ? 'requirement' : 'requirements'}`,
+    `${summary.archived} archived`,
+  ];
   return (
-    <dl class="grid grid-cols-2 gap-4 sm:grid-cols-4" aria-label="Project summary">
-      <SummaryItem term="Active changes" value={String(active)} detail={byState} />
-      <SummaryItem
-        term="Tasks done"
-        value={total === 0 ? '—' : `${percent(completed, total)}%`}
-        detail={total === 0 ? 'No tasks yet' : `${completed} of ${total}`}
-      />
-      <SummaryItem
-        term="Specs"
-        value={String(summary.specs)}
-        detail={`${summary.requirements} ${summary.requirements === 1 ? 'requirement' : 'requirements'}`}
-      />
-      <SummaryItem term="Archived" value={String(summary.archived)} />
-    </dl>
+    <p class="text-text-muted" aria-label="Project summary">
+      {parts.map((part, index) => (
+        <span key={index}>
+          {index > 0 && <span aria-hidden="true"> · </span>}
+          {part}
+        </span>
+      ))}
+    </p>
   );
 }
 
-function SummaryItem({ term, value, detail }: { term: string; value: string; detail?: string }) {
+type ImpactSize = 'none' | 'small' | 'medium' | 'large';
+
+/** Size of a change's effect on the specs, from the number of requirements it touches. */
+export function impactSize(impact: SpecImpact): ImpactSize {
+  const touched = impact.added + impact.modified + impact.removed + impact.renamed;
+  if (touched === 0) return 'none';
+  if (touched <= 3) return 'small';
+  if (touched <= 9) return 'medium';
+  return 'large';
+}
+
+const IMPACT_LABELS: Record<ImpactSize, string> = {
+  none: 'None',
+  small: 'Small',
+  medium: 'Medium',
+  large: 'Large',
+};
+const IMPACT_LEVEL: Record<ImpactSize, number> = { none: 0, small: 1, medium: 2, large: 3 };
+
+function impactDetail(impact: SpecImpact): string {
+  const parts = [
+    impact.added && `${impact.added} added`,
+    impact.modified && `${impact.modified} changed`,
+    impact.removed && `${impact.removed} removed`,
+    impact.renamed && `${impact.renamed} renamed`,
+  ].filter(Boolean);
+  if (parts.length === 0) return 'No spec changes';
+  return `${parts.join(', ')} in ${impact.specs} ${impact.specs === 1 ? 'spec' : 'specs'}`;
+}
+
+function Impact({ impact }: { impact: SpecImpact }) {
+  const size = impactSize(impact);
+  const level = IMPACT_LEVEL[size];
   return (
-    <div class="rounded-md border border-border p-3">
-      <dt class="text-sm text-text-muted">{term}</dt>
-      <dd class="text-2xl font-semibold tabular-nums">{value}</dd>
-      {detail && <dd class="text-sm text-text-muted">{detail}</dd>}
+    <div class="flex flex-col">
+      <span class="flex items-center gap-2">
+        <span aria-hidden="true" class="font-mono tracking-tighter">
+          {'▮'.repeat(level)}
+          <span class="text-text-muted opacity-50">{'▯'.repeat(3 - level)}</span>
+        </span>
+        <span class={size === 'none' ? 'text-text-muted' : 'font-semibold'}>
+          {IMPACT_LABELS[size]}
+        </span>
+      </span>
+      <span class="text-xs text-text-muted">{impactDetail(impact)}</span>
+    </div>
+  );
+}
+
+function Documents({ change }: { change: ActiveChangeListItem }) {
+  const written = change.artifacts.filter((a) => a.status === 'done' || a.status === 'skipped');
+  const blocked = change.artifacts.filter((a) => a.status === 'blocked');
+  return (
+    <div class="flex flex-col">
+      <span class="tabular-nums">
+        {written.length} of {change.artifacts.length} written
+      </span>
+      {blocked.length > 0 && (
+        <span class="text-xs text-text-muted">Waiting: {blocked.map((a) => a.id).join(', ')}</span>
+      )}
     </div>
   );
 }
 
 function ChangeList({ changes }: { changes: ActiveChangeListItem[] }) {
   const [text, setText] = useState('');
-  const [state, setState] = useState<ChangeState | 'all'>('all');
   const query = text.trim().toLowerCase();
   const shown = changes.filter(
-    (change) =>
-      (state === 'all' || change.state === state) &&
-      (query === '' || change.name.toLowerCase().includes(query)),
+    (change) => query === '' || change.name.toLowerCase().includes(query),
   );
-  const count = (filter: ChangeState | 'all') =>
-    filter === 'all' ? changes.length : changes.filter((c) => c.state === filter).length;
 
   return (
-    <section class="flex flex-col gap-3" aria-label="Active changes">
-      <div class="flex flex-wrap items-center gap-3">
-        <input
-          type="search"
-          placeholder="Filter by name"
-          aria-label="Filter by name"
-          value={text}
-          onInput={(event) => setText(event.currentTarget.value)}
-          class="rounded-md border border-border bg-surface px-2 py-1 text-sm"
-        />
-        <div role="group" aria-label="Filter by state" class="flex flex-wrap gap-1">
-          {(['all', ...STATES] as const).map((filter) => (
-            <button
-              key={filter}
-              type="button"
-              aria-pressed={state === filter}
-              onClick={() => setState(filter)}
-              class={`rounded-md border px-2 py-1 text-sm ${
-                state === filter
-                  ? 'border-accent bg-accent text-accent-contrast'
-                  : 'border-border text-text-muted'
-              }`}
-            >
-              {filter === 'all' ? 'All' : STATE_LABELS[filter]} ({count(filter)})
-            </button>
-          ))}
-        </div>
-      </div>
-
+    <section class="flex flex-col gap-6" aria-label="Active changes">
+      <input
+        type="search"
+        placeholder="Filter by name"
+        aria-label="Filter by name"
+        value={text}
+        onInput={(event) => setText(event.currentTarget.value)}
+        class="w-64 rounded-md border border-border bg-surface px-2 py-1 text-sm"
+      />
       {shown.length === 0 ? (
-        <p class="text-text-muted">No changes match these filters.</p>
+        <p class="text-text-muted">No changes match this filter.</p>
       ) : (
-        <ul class="flex flex-col gap-2">
-          {shown.map((change) => (
-            <ChangeRow key={change.id} change={change} />
-          ))}
-        </ul>
+        BLOCK_ORDER.map((state) => {
+          const rows = shown.filter((change) => change.state === state);
+          return rows.length === 0 ? null : <StateBlock key={state} state={state} changes={rows} />;
+        })
       )}
     </section>
   );
 }
 
-function ChangeRow({ change }: { change: ActiveChangeListItem }) {
+function StateBlock({ state, changes }: { state: ChangeState; changes: ActiveChangeListItem[] }) {
+  const headingId = `block-${state}`;
   return (
-    <li class="flex flex-col gap-2 rounded-md border border-border p-3" data-change={change.id}>
-      <div class="flex flex-wrap items-center gap-3">
-        <Link href={`/changes/${encodeURIComponent(change.id)}`} class="font-semibold">
-          {change.name}
-        </Link>
-        <StateBadge state={change.state} />
-        {change.review !== 'none' && (
-          <ReviewBadge state={change.review} href={reviewHref(change)} />
-        )}
-        <GroupTags groups={change.groups} />
-        {change.currentSection && (
-          <span class="text-sm text-text-muted" title="Current section">
-            {change.currentSection}
-          </span>
-        )}
-        <div class="ml-auto">
-          <ArtifactChips artifacts={change.artifacts} />
-        </div>
+    <section class="flex flex-col gap-2" aria-labelledby={headingId}>
+      <div class="flex items-baseline gap-3">
+        <h2 id={headingId} class="flex items-center gap-2 text-lg font-semibold">
+          <StateBadge state={state} />
+          <span class="tabular-nums text-text-muted">{changes.length}</span>
+        </h2>
+        <p class="text-sm text-text-muted">{BLOCK_HINTS[state]}</p>
       </div>
-      <ProgressBar
-        completed={change.progress.completed}
-        total={change.progress.total}
-        label={`${change.name} tasks`}
-      />
-      <WarningList warnings={change.warnings} />
-    </li>
+      <div class="overflow-x-auto rounded-md border border-border">
+        <table class="w-full min-w-[44rem] table-fixed border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-border text-left text-xs uppercase tracking-wide text-text-muted">
+              <th scope="col" class="px-3 py-2 font-medium">
+                Change
+              </th>
+              <th scope="col" class="w-44 px-3 py-2 font-medium">
+                Now working on
+              </th>
+              <th scope="col" class="w-48 px-3 py-2 font-medium">
+                Tasks
+              </th>
+              <th scope="col" class="w-44 px-3 py-2 font-medium">
+                Impact on specs
+              </th>
+              <th scope="col" class="w-32 px-3 py-2 font-medium">
+                Documents
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {changes.map((change) => (
+              <ChangeRow key={change.id} change={change} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function ChangeRow({ change }: { change: ActiveChangeListItem }) {
+  const [open, setOpen] = useState(false);
+  const problems = change.warnings.length;
+  return (
+    <>
+      <tr class="border-b border-border-subtle align-top last:border-b-0" data-change={change.id}>
+        <td class="px-3 py-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <Link href={`/changes/${encodeURIComponent(change.id)}`} class="font-semibold">
+              {change.name}
+            </Link>
+            {change.review !== 'none' && (
+              <ReviewBadge state={change.review} href={reviewHref(change)} />
+            )}
+            <GroupTags groups={change.groups} />
+            {problems > 0 && (
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+                class="rounded-sm border border-border px-1 text-xs"
+              >
+                ⚠ {problems} {problems === 1 ? 'problem' : 'problems'}
+              </button>
+            )}
+          </div>
+        </td>
+        <td class="px-3 py-2 text-text-muted">{change.currentSection ?? '—'}</td>
+        <td class="px-3 py-2">
+          <ProgressBar
+            completed={change.progress.completed}
+            total={change.progress.total}
+            label={`${change.name} tasks`}
+          />
+        </td>
+        <td class="px-3 py-2">
+          <Impact impact={change.impact} />
+        </td>
+        <td class="px-3 py-2">
+          <Documents change={change} />
+        </td>
+      </tr>
+      {open && (
+        <tr class="border-b border-border-subtle">
+          <td colSpan={5} class="bg-surface-muted px-3 py-2">
+            <WarningList warnings={change.warnings} />
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 

@@ -91,6 +91,19 @@ export function listItem(change: ChangeModel) {
   return { ...item, currentSection: change.currentTask?.section ?? null };
 }
 
+/** How many requirements a change adds, modifies, removes and renames, and in how many specs. */
+export function specImpact(change: ChangeModel) {
+  const sum = (count: (delta: ChangeModel['deltas'][number]) => number) =>
+    change.deltas.reduce((total, delta) => total + count(delta), 0);
+  return {
+    specs: change.deltas.length,
+    added: sum((delta) => delta.added.length),
+    modified: sum((delta) => delta.modified.length),
+    removed: sum((delta) => delta.removed.length),
+    renamed: sum((delta) => delta.renamed.length),
+  };
+}
+
 export function createStargazeServer(options: ServerOptions): StargazeServer {
   const reader = new ProjectReader(options.root, options);
   const listeners = new Set<(scopes: Scope[]) => void>();
@@ -139,6 +152,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
           ...listItem(change),
           ...changeReview(options.root, change),
           groups: groupsOf(all, change.id),
+          impact: specImpact(change),
         })),
         warnings: reader.model.warnings,
       });

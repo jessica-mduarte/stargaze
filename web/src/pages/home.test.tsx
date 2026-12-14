@@ -47,6 +47,7 @@ function change(
     review: 'none',
     reviewRequest: null,
     groups: [],
+    impact: { specs: 0, added: 0, modified: 0, removed: 0, renamed: 0 },
     ...overrides,
   };
 }

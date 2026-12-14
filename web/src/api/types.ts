@@ -108,7 +108,17 @@ export type ActiveChangeListItem = ChangeListItem & {
   reviewRequest: string | null;
   /** Ids of the groups the change belongs to. */
   groups: string[];
+  /** How many requirements the change's spec deltas touch, and in how many specs. */
+  impact: SpecImpact;
 };
+
+export interface SpecImpact {
+  specs: number;
+  added: number;
+  modified: number;
+  removed: number;
+  renamed: number;
+}
 
 /** A change as `/api/changes/:id` and `/api/history/:id` send it, with its group ids. */
 export type ChangeResponse = Change & { groups: string[] };

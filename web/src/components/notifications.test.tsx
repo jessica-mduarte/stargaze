@@ -47,6 +47,7 @@ function change(id: string, reviewRequest: string | null): ActiveChangeListItem 
     review: reviewRequest ? 'pending' : 'none',
     reviewRequest,
     groups: [],
+    impact: { specs: 0, added: 0, modified: 0, removed: 0, renamed: 0 },
   };
 }
 
