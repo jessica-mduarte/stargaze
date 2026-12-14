@@ -38,17 +38,17 @@
 ## 4. Progress overview UI
 
 - [x] 4.1 Build the app shell (wouter with hash location, basic nav, SSE-aware data hook that re-fetches on invalidation and on reconnect); verify a component test that a simulated event triggers a re-fetch
-- [ ] 4.2 Build the home page (summary, active change list with progress bars, current section name, artifact chips, filters, empty-state guidance, warnings); verify component tests for populated, filtered, and empty projects
-- [ ] 4.3 Build the change page (artifact pipeline with blocked reasons, tasks grouped by section with a progress bar per section and complete/current section marks, in-progress markers, current-task highlight, delta summary, document links); verify component tests for a blocked change and an in-progress change whose first section is complete
-- [ ] 4.4 Build the specs page (purpose, requirement counts, in-flight changes); verify a component test with the nested-capability fixture
-- [ ] 4.5 Build the history page and read-only archived change view; verify a component test lists archives newest first
-- [ ] 4.6 Manually verify live progress end to end: run the dashboard on a fixture copy, tick a task in an editor, and confirm the bar updates without reload
+- [x] 4.2 Build the home page (summary, active change list with progress bars, current section name, artifact chips, filters, empty-state guidance, warnings); verify component tests for populated, filtered, and empty projects
+- [x] 4.3 Build the change page (artifact pipeline with blocked reasons, tasks grouped by section with a progress bar per section and complete/current section marks, in-progress markers, current-task highlight, delta summary, document links); verify component tests for a blocked change and an in-progress change whose first section is complete
+- [x] 4.4 Build the specs page (purpose, requirement counts, in-flight changes); verify a component test with the nested-capability fixture
+- [x] 4.5 Build the history page and read-only archived change view; verify a component test lists archives newest first
+- [x] 4.6 Manually verify live progress end to end: run the dashboard on a fixture copy, tick a task in an editor, and confirm the bar updates without reload
 
 ## 5. Document viewer
 
-- [ ] 5.1 Render markdown from `marked`'s lexer with our own token → Preact renderer (GFM elements, read-only checkboxes, raw HTML as text, source line range per block), plus the document list in schema order and heading TOC; verify component tests for headings, lists, task checkboxes, tables, code blocks, links, line ranges, and that `<script>` content renders as text
-- [ ] 5.2 Add spec structure highlighting for requirements, scenarios, and delta operation sections using the theme's semantic colors; verify a component test on a delta spec fixture
-- [ ] 5.3 Add live refresh preserving scroll by heading, raw-markdown toggle, and copy-relative-path; verify component tests for each
+- [x] 5.1 Render markdown from `marked`'s lexer with our own token → Preact renderer (GFM elements, read-only checkboxes, raw HTML as text, source line range per block), plus the document list in schema order and heading TOC; verify component tests for headings, lists, task checkboxes, tables, code blocks, links, line ranges, and that `<script>` content renders as text
+- [x] 5.2 Add spec structure highlighting for requirements, scenarios, and delta operation sections using the theme's semantic colors; verify a component test on a delta spec fixture
+- [x] 5.3 Add live refresh preserving scroll by heading, raw-markdown toggle, and copy-relative-path; verify component tests for each
 
 ## 6. Integration checks
 

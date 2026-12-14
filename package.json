@@ -22,7 +22,7 @@
     "build:web": "tsc -p web/tsconfig.json && vite build",
     "lint:colors": "node scripts/check-colors.ts",
     "size": "node scripts/check-size.ts",
-    "typecheck": "tsc -p tsconfig.check.json && tsc -p web/tsconfig.json"
+    "typecheck": "tsc -p tsconfig.check.json && tsc -p web/tsconfig.json && tsc -p test/web/tsconfig.json"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -30,6 +30,7 @@
     "@types/node": "^22.20.8",
     "eslint": "^10.16.0",
     "happy-dom": "^21.0.4",
+    "marked": "^18.4.1",
     "preact": "^11.3.0",
     "prettier": "^3.10.2",
     "tailwindcss": "^4.3.5",

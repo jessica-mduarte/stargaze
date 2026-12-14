@@ -5,6 +5,11 @@ import { useHashLocation } from 'wouter-preact/use-hash-location';
 import { LiveContext, useApi, useConnection } from './api/hooks';
 import { LiveData, type LiveOptions } from './api/live';
 import type { ProjectResponse } from './api/types';
+import { ChangePage } from './pages/change';
+import { ChangeDocumentPage, SpecDocumentPage } from './pages/document';
+import { HistoryPage } from './pages/history';
+import { HomePage } from './pages/home';
+import { SpecsPage } from './pages/specs';
 
 export interface AppProps {
   /** Overrides for tests: a fake event stream and fetch. */
@@ -24,19 +29,22 @@ export function App({ live: options }: AppProps) {
         <Shell>
           <Switch>
             <Route path="/">
-              <Placeholder title="Changes" />
+              <HomePage />
             </Route>
-            <Route path="/changes/:id">
-              {(params) => <Placeholder title={`Change ${params.id}`} />}
+            <Route path="/changes/:id">{(params) => <ChangePage id={params.id} />}</Route>
+            <Route path="/changes/:id/docs/*">
+              {(params) => <ChangeDocumentPage id={params.id} path={params['*']} />}
             </Route>
             <Route path="/specs">
-              <Placeholder title="Specs" />
+              <SpecsPage />
             </Route>
+            <Route path="/specs/*">{(params) => <SpecDocumentPage id={params['*']} />}</Route>
             <Route path="/history">
-              <Placeholder title="History" />
+              <HistoryPage />
             </Route>
-            <Route path="/history/:id">
-              {(params) => <Placeholder title={`Archived change ${params.id}`} />}
+            <Route path="/history/:id">{(params) => <ChangePage id={params.id} archived />}</Route>
+            <Route path="/history/:id/docs/*">
+              {(params) => <ChangeDocumentPage id={params.id} path={params['*']} archived />}
             </Route>
             <Route>
               <Placeholder title="Page not found" />
@@ -110,7 +118,7 @@ function Notice({ children }: { children: ComponentChildren }) {
   );
 }
 
-/** Stands in for the pages built in tasks 4.2 to 4.5. */
+/** A plain heading for unknown routes. */
 function Placeholder({ title }: { title: string }) {
   return <h1 class="text-2xl font-semibold">{title}</h1>;
 }

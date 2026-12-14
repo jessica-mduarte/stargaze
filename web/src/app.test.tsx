@@ -53,7 +53,7 @@ async function renderApp() {
         connect: () => source,
         fetchJson: async (path) => {
           calls.push(path);
-          return response;
+          return path === '/api/specs' ? { specs: [] } : response;
         },
       }}
     />,

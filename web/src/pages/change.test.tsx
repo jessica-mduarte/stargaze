@@ -1,0 +1,263 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen, within } from '@testing-library/preact';
+import { afterEach, expect, test } from 'vitest';
+import { LiveContext } from '../api/hooks';
+import { LiveData } from '../api/live';
+import type { ArtifactStatus, Change, Task } from '../api/types';
+import { ChangePage } from './change';
+
+function artifact(
+  id: string,
+  status: ArtifactStatus['status'],
+  requires: string[] = [],
+  missing: string[] = [],
+): ArtifactStatus {
+  const generates = id === 'specs' ? 'specs/**/*.md' : `${id}.md`;
+  return { id, generates, status, requires, missing };
+}
+
+function task(
+  id: string,
+  section: string,
+  line: number,
+  done: boolean,
+  overrides: Partial<Task> = {},
+): Task {
+  return {
+    file: 'tasks.md',
+    line,
+    marker: done ? 'x' : '',
+    done,
+    inProgress: false,
+    id,
+    text: `Task ${id}`,
+    level: 0,
+    section,
+    ...overrides,
+  };
+}
+
+function change(overrides: Partial<Change>): Change {
+  return {
+    id: 'add-login',
+    name: 'add-login',
+    archived: false,
+    archivedOn: null,
+    path: 'openspec/changes/add-login',
+    lastModified: '2026-12-01T00:00:00.000Z',
+    schema: { name: 'spec-driven', from: 'default', source: 'builtin' },
+    artifacts: [],
+    state: 'planning',
+    progress: { completed: 0, total: 0, inProgress: 0 },
+    tasks: [],
+    sections: [],
+    currentTask: null,
+    deltas: [],
+    warnings: [],
+    ...overrides,
+  };
+}
+
+/** The "Change in its second section" scenario: `1. Setup` 3/3, `2. Server` 1/4, 2.2 unchecked. */
+const tasks = [
+  task('1.1', '1. Setup', 3, true),
+  task('1.2', '1. Setup', 4, true),
+  task('1.3', '1. Setup', 5, true),
+  task('2.1', '2. Server', 9, true),
+  task('2.2', '2. Server', 10, false),
+  task('2.3', '2. Server', 11, false, { inProgress: false }),
+  task('2.4', '2. Server', 12, false),
+  task('2.4.1', '2. Server', 13, false, { level: 1, inProgress: true, marker: '~' }),
+];
+const inProgress = change({
+  state: 'in-progress',
+  artifacts: [
+    artifact('proposal', 'done'),
+    artifact('specs', 'done', ['proposal']),
+    artifact('design', 'done', ['proposal']),
+    artifact('tasks', 'done', ['specs', 'design']),
+  ],
+  progress: { completed: 4, total: 8, inProgress: 1 },
+  tasks,
+  sections: [
+    {
+      file: 'tasks.md',
+      heading: '1. Setup',
+      completed: 3,
+      total: 3,
+      inProgress: false,
+      complete: true,
+    },
+    {
+      file: 'tasks.md',
+      heading: '2. Server',
+      completed: 1,
+      total: 5,
+      inProgress: true,
+      complete: false,
+    },
+  ],
+  currentTask: tasks[7]!,
+  deltas: [
+    {
+      id: 'user-auth',
+      path: 'openspec/changes/add-login/specs/user-auth/spec.md',
+      added: [{ name: 'Login form', line: 5, scenarios: [] }],
+      modified: [],
+      removed: ['Basic auth'],
+      renamed: [{ from: 'Session', to: 'Login session' }],
+    },
+  ],
+});
+
+/** The "Blocked artifact" scenario: tasks is blocked by design. */
+const blocked = change({
+  artifacts: [
+    artifact('proposal', 'done'),
+    artifact('specs', 'skipped', ['proposal']),
+    artifact('design', 'ready', ['proposal']),
+    artifact('tasks', 'blocked', ['specs', 'design'], ['design']),
+  ],
+});
+
+let requested: string[];
+
+function renderChange(response: Change | Error, archived = false) {
+  requested = [];
+  const live = new LiveData({
+    connect: () => ({ onopen: null, onmessage: null, onerror: null, close() {} }),
+    fetchJson: async (path) => {
+      requested.push(path);
+      if (response instanceof Error) throw response;
+      return response;
+    },
+  });
+  return render(
+    <LiveContext.Provider value={live}>
+      <ChangePage id={archived ? '2026-11-02-add-login' : 'add-login'} archived={archived} />
+    </LiveContext.Provider>,
+  );
+}
+
+afterEach(cleanup);
+
+test('spec scenario: a blocked artifact names the missing dependency', async () => {
+  renderChange(blocked);
+  const pipeline = await screen.findByRole('list', { name: 'Artifact pipeline' });
+  const steps = [...pipeline.querySelectorAll('[data-artifact]')];
+  expect(steps.map((step) => step.getAttribute('data-artifact'))).toEqual([
+    'proposal',
+    'specs',
+    'design',
+    'tasks',
+  ]);
+  const tasksStep = within(pipeline.querySelector('[data-artifact="tasks"]') as HTMLElement);
+  expect(tasksStep.getByText('Blocked')).toBeTruthy();
+  expect(tasksStep.getByText('Waiting for design')).toBeTruthy();
+  expect(within(steps[1] as HTMLElement).getByText('Skipped')).toBeTruthy();
+  expect(within(steps[2] as HTMLElement).getByText('Ready')).toBeTruthy();
+  expect(screen.getByText('This change has no tasks yet.')).toBeTruthy();
+  // Only the proposal exists so far.
+  const documents = screen.getByRole('list', { name: 'Documents' });
+  expect([...documents.querySelectorAll('a')].map((link) => link.textContent)).toEqual([
+    'proposal',
+  ]);
+});
+
+test('spec scenario: the first section is complete and the second is current', async () => {
+  renderChange(inProgress);
+  const setup = await screen.findByRole('region', { name: '1. Setup' });
+  const server = screen.getByRole('region', { name: '2. Server' });
+
+  expect(within(setup).getByText('Complete')).toBeTruthy();
+  expect(within(setup).queryByText('Current')).toBeNull();
+  expect(within(setup).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100');
+  expect(within(setup).getByText('3/3')).toBeTruthy();
+
+  expect(server.getAttribute('aria-current')).toBe('step');
+  expect(within(server).getByText('Current')).toBeTruthy();
+  expect(within(server).queryByText('Complete')).toBeNull();
+  expect(within(server).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('20');
+  expect(within(server).getByText('1/5')).toBeTruthy();
+});
+
+test('tasks show done, in-progress and open states, with the current task highlighted', async () => {
+  renderChange(inProgress);
+  await screen.findByRole('region', { name: '2. Server' });
+  const status = (id: string) =>
+    document.querySelector(`[data-task="${id}"]`)?.getAttribute('data-status');
+  expect(status('1.1')).toBe('done');
+  expect(status('2.2')).toBe('not done');
+  expect(status('2.4.1')).toBe('in progress');
+
+  const current = document.querySelectorAll('[aria-current="true"]');
+  expect(current).toHaveLength(1);
+  expect(current[0]!.getAttribute('data-task')).toBe('2.4.1');
+  expect(current[0]!.textContent).toContain('Current task');
+  expect((current[0] as HTMLElement).style.marginLeft).toBe('1.5rem');
+});
+
+test('the current task is the first unchecked one when none is in progress', async () => {
+  const next = change({
+    ...inProgress,
+    tasks: tasks.slice(0, 7),
+    currentTask: tasks[4]!,
+  });
+  renderChange(next);
+  await screen.findByRole('region', { name: '2. Server' });
+  const current = document.querySelectorAll('[aria-current="true"]');
+  expect(current).toHaveLength(1);
+  expect(current[0]!.getAttribute('data-task')).toBe('2.2');
+});
+
+test('the delta summary lists requirements by operation', async () => {
+  renderChange(inProgress);
+  const delta = within(
+    (await screen.findByText('user-auth', { selector: '[data-delta] a' })).closest(
+      '[data-delta]',
+    ) as HTMLElement,
+  );
+  expect(delta.getByText('Added (1)')).toBeTruthy();
+  expect(delta.getByText('Login form')).toBeTruthy();
+  expect(delta.getByText('Removed (1)')).toBeTruthy();
+  expect(delta.getByText('Basic auth')).toBeTruthy();
+  expect(delta.getByText('Session → Login session')).toBeTruthy();
+  expect(delta.queryByText(/Modified/)).toBeNull();
+  expect(delta.getByRole('link').getAttribute('href')).toContain(
+    '/changes/add-login/docs/specs/user-auth/spec.md',
+  );
+});
+
+test('documents are linked in schema order, delta specs where the specs artifact is', async () => {
+  renderChange(inProgress);
+  const documents = await screen.findByRole('list', { name: 'Documents' });
+  const links = [...documents.querySelectorAll('a')];
+  expect(links.map((link) => link.textContent)).toEqual([
+    'proposal',
+    'spec: user-auth',
+    'design',
+    'tasks',
+  ]);
+  expect(links[3]!.getAttribute('href')).toContain('/changes/add-login/docs/tasks.md');
+  expect(links[3]!.getAttribute('title')).toBe('openspec/changes/add-login/tasks.md');
+});
+
+test('an archived change is read from history and marked read-only', async () => {
+  renderChange(
+    change({ ...inProgress, id: '2026-11-02-add-login', archived: true, archivedOn: '2026-11-02' }),
+    true,
+  );
+  expect(await screen.findByText('Archived on 2026-11-02 (read-only)')).toBeTruthy();
+  expect(requested).toEqual(['/api/history/2026-11-02-add-login']);
+  expect(screen.getByRole('link', { name: 'Back to history' }).getAttribute('href')).toContain(
+    '/history',
+  );
+  const link = screen.getByRole('link', { name: 'design' });
+  expect(link.getAttribute('href')).toContain('/history/2026-11-02-add-login/docs/design.md');
+});
+
+test('an unknown change shows the error', async () => {
+  renderChange(new Error('Change "add-login" not found'));
+  expect(await screen.findByText(/Could not load this change/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Back to changes' })).toBeTruthy();
+});

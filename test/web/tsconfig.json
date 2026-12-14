@@ -1,0 +1,9 @@
+{
+  // Tests that render web pages with data from the real reader (src/core): web settings
+  // for the page code, plus Node types for the reader and the fixture paths.
+  "extends": "../../web/tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"]
+  },
+  "include": ["."]
+}

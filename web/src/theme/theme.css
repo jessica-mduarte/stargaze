@@ -49,6 +49,10 @@
   --color-delta-removed: #b3261e;
   --color-delta-renamed: #3f51b5;
 
+  /* Spec structure */
+  --color-spec-requirement: #3f51b5;
+  --color-spec-scenario: #5f5f66;
+
   /* Fonts */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;

@@ -64,8 +64,8 @@ const CONTENT_TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
 };
 
-/** A change for lists: everything except the full task list and the deltas. */
-function listItem(change: ChangeModel) {
+/** A change as the list endpoints send it: without tasks and deltas, plus its current section. */
+export function listItem(change: ChangeModel) {
   const item: Partial<ChangeModel> = { ...change };
   delete item.tasks;
   delete item.deltas;

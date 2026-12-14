@@ -9,5 +9,5 @@
     "lib": ["ES2023", "DOM"]
   },
   "include": ["src", "test", "scripts", "vite.config.ts", "vitest.config.ts"],
-  "exclude": ["test/fixtures"]
+  "exclude": ["test/fixtures", "test/web"]
 }

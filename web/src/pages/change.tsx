@@ -1,0 +1,310 @@
+import { Link } from 'wouter-preact';
+import { useApi } from '../api/hooks';
+import type {
+  ArtifactState,
+  ArtifactStatus,
+  Change,
+  DeltaSpec,
+  SectionProgress,
+  Task,
+} from '../api/types';
+import { docHref, documentList } from '../components/documents';
+import { ARTIFACT_CLASSES, ProgressBar, StateBadge, WarningList } from '../components/progress';
+
+/*
+ * One change: its artifact pipeline, tasks grouped by section, delta specs and documents.
+ * Archived changes (task 4.5) use the same page with `archived`, read from `/api/history/:id`.
+ */
+
+export interface ChangePageProps {
+  id: string;
+  archived?: boolean;
+}
+
+export function ChangePage({ id, archived = false }: ChangePageProps) {
+  const base = `${archived ? '/history' : '/changes'}/${encodeURIComponent(id)}`;
+  const change = useApi<Change>(`/api${base}`);
+  if (!change.data) {
+    if (change.loading || !change.error) return <p class="text-text-muted">Loading…</p>;
+    return (
+      <div class="flex flex-col gap-2">
+        <h1 class="text-2xl font-semibold">{id}</h1>
+        <p class="text-warning">Could not load this change: {change.error}</p>
+        <Link href={archived ? '/history' : '/'}>Back to {archived ? 'history' : 'changes'}</Link>
+      </div>
+    );
+  }
+  const data = change.data;
+
+  return (
+    <div class="flex flex-col gap-8">
+      <Header change={data} />
+      <Pipeline artifacts={data.artifacts} schema={data.schema.name} />
+      <Tasks change={data} />
+      <Deltas deltas={data.deltas} change={data} docsBase={`${base}/docs`} />
+      <Documents change={data} docsBase={`${base}/docs`} />
+    </div>
+  );
+}
+
+function Header({ change }: { change: Change }) {
+  return (
+    <header class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <h1 class="text-2xl font-semibold">{change.name}</h1>
+        <StateBadge state={change.state} />
+        {change.archived && (
+          <>
+            <span class="text-sm text-text-muted">
+              Archived{change.archivedOn ? ` on ${change.archivedOn}` : ''} (read-only)
+            </span>
+            <Link href="/history" class="ml-auto text-sm">
+              Back to history
+            </Link>
+          </>
+        )}
+      </div>
+      <p class="text-sm text-text-muted">
+        <code class="font-mono">{change.path}</code> · schema {change.schema.name}
+      </p>
+      <ProgressBar
+        completed={change.progress.completed}
+        total={change.progress.total}
+        label={`${change.name} tasks`}
+      />
+      <WarningList warnings={change.warnings} />
+    </header>
+  );
+}
+
+const ARTIFACT_LABELS: Record<ArtifactState, string> = {
+  done: 'Done',
+  ready: 'Ready',
+  blocked: 'Blocked',
+  skipped: 'Skipped',
+};
+
+function Pipeline({ artifacts, schema }: { artifacts: ArtifactStatus[]; schema: string }) {
+  return (
+    <section class="flex flex-col gap-3" aria-labelledby="pipeline-heading">
+      <h2 id="pipeline-heading" class="text-lg font-semibold">
+        Artifacts
+      </h2>
+      {artifacts.length === 0 ? (
+        <p class="text-text-muted">
+          The schema "{schema}" was not found, so artifact status is unknown.
+        </p>
+      ) : (
+        <ol class="flex flex-wrap gap-2" aria-label="Artifact pipeline">
+          {artifacts.map((artifact) => (
+            <li
+              key={artifact.id}
+              data-artifact={artifact.id}
+              class={`flex min-w-36 flex-col rounded-md border p-2 ${ARTIFACT_CLASSES[artifact.status]}`}
+            >
+              <span class="font-semibold">{artifact.id}</span>
+              <span class="text-sm">{ARTIFACT_LABELS[artifact.status]}</span>
+              {artifact.status === 'blocked' && artifact.missing.length > 0 && (
+                <span class="text-sm">Waiting for {artifact.missing.join(', ')}</span>
+              )}
+              {artifact.status !== 'blocked' && artifact.requires.length > 0 && (
+                <span class="text-xs text-text-muted">Needs {artifact.requires.join(', ')}</span>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function sameSection(task: Task | null, section: SectionProgress): boolean {
+  return task !== null && task.file === section.file && task.section === section.heading;
+}
+
+function Tasks({ change }: { change: Change }) {
+  const files = new Set(change.sections.map((section) => section.file));
+  return (
+    <section class="flex flex-col gap-4" aria-labelledby="tasks-heading">
+      <h2 id="tasks-heading" class="text-lg font-semibold">
+        Tasks
+      </h2>
+      {change.sections.length === 0 ? (
+        <p class="text-text-muted">This change has no tasks yet.</p>
+      ) : (
+        change.sections.map((section) => (
+          <Section
+            key={`${section.file}#${section.heading ?? ''}`}
+            section={section}
+            tasks={change.tasks.filter(
+              (task) => task.file === section.file && task.section === section.heading,
+            )}
+            current={change.currentTask}
+            showFile={files.size > 1}
+          />
+        ))
+      )}
+    </section>
+  );
+}
+
+function Section({
+  section,
+  tasks,
+  current,
+  showFile,
+}: {
+  section: SectionProgress;
+  tasks: Task[];
+  current: Task | null;
+  showFile: boolean;
+}) {
+  const isCurrent = sameSection(current, section);
+  const title = section.heading ?? 'Tasks';
+  return (
+    <section
+      class={`flex flex-col gap-2 rounded-md border p-3 ${isCurrent ? 'border-accent' : 'border-border'}`}
+      aria-label={title}
+      aria-current={isCurrent ? 'step' : undefined}
+      data-section={title}
+    >
+      <div class="flex flex-wrap items-center gap-3">
+        <h3 class="font-semibold">{title}</h3>
+        {showFile && <code class="font-mono text-sm text-text-muted">{section.file}</code>}
+        {section.complete && (
+          <span class="rounded-sm border border-state-complete px-2 text-xs text-state-complete">
+            Complete
+          </span>
+        )}
+        {isCurrent && (
+          <span class="rounded-sm border border-accent px-2 text-xs text-accent">Current</span>
+        )}
+      </div>
+      <ProgressBar completed={section.completed} total={section.total} label={`${title} tasks`} />
+      <ul class="flex flex-col gap-1">
+        {tasks.map((task) => (
+          <TaskRow
+            key={task.line}
+            task={task}
+            current={current !== null && current.file === task.file && current.line === task.line}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function TaskRow({ task, current }: { task: Task; current: boolean }) {
+  const status = task.done ? 'done' : task.inProgress ? 'in progress' : 'not done';
+  const mark = task.done ? '☑' : task.inProgress ? '◐' : '☐';
+  const markClass = task.done
+    ? 'text-state-complete'
+    : task.inProgress
+      ? 'text-state-in-progress'
+      : 'text-text-muted';
+  return (
+    <li
+      class={`flex gap-2 rounded-sm px-2 py-1 ${current ? 'bg-surface-muted font-semibold' : ''}`}
+      style={{ marginLeft: `${task.level * 1.5}rem` }}
+      aria-current={current ? 'true' : undefined}
+      data-task={task.id ?? `line-${task.line}`}
+      data-status={status}
+    >
+      <span class={markClass} aria-hidden="true">
+        {mark}
+      </span>
+      <span class="sr-only">{status}: </span>
+      <span class={task.done ? 'text-text-muted' : ''}>
+        {task.id && <span class="tabular-nums">{task.id} </span>}
+        {task.text}
+      </span>
+      {current && <span class="ml-auto text-xs text-accent">Current task</span>}
+    </li>
+  );
+}
+
+const DELTA_GROUPS = [
+  { key: 'added', label: 'Added', class: 'text-delta-added' },
+  { key: 'modified', label: 'Modified', class: 'text-delta-modified' },
+  { key: 'removed', label: 'Removed', class: 'text-delta-removed' },
+  { key: 'renamed', label: 'Renamed', class: 'text-delta-renamed' },
+] as const;
+
+function deltaNames(delta: DeltaSpec, key: (typeof DELTA_GROUPS)[number]['key']): string[] {
+  if (key === 'removed') return delta.removed;
+  if (key === 'renamed') return delta.renamed.map((rename) => `${rename.from} → ${rename.to}`);
+  return delta[key].map((requirement) => requirement.name);
+}
+
+function Deltas({
+  deltas,
+  change,
+  docsBase,
+}: {
+  deltas: DeltaSpec[];
+  change: Change;
+  docsBase: string;
+}) {
+  return (
+    <section class="flex flex-col gap-3" aria-labelledby="deltas-heading">
+      <h2 id="deltas-heading" class="text-lg font-semibold">
+        Spec changes
+      </h2>
+      {deltas.length === 0 ? (
+        <p class="text-text-muted">This change has no delta specs.</p>
+      ) : (
+        <ul class="flex flex-col gap-2">
+          {deltas.map((delta) => (
+            <li key={delta.id} class="rounded-md border border-border p-3" data-delta={delta.id}>
+              <Link href={docHref(docsBase, change, delta.path)} class="font-semibold">
+                {delta.id}
+              </Link>
+              <dl class="mt-1 flex flex-col gap-1 text-sm">
+                {DELTA_GROUPS.map(({ key, label, class: color }) => {
+                  const names = deltaNames(delta, key);
+                  if (names.length === 0) return null;
+                  return (
+                    <div key={key} class="flex gap-2">
+                      <dt class={`w-20 shrink-0 ${color}`}>
+                        {label} ({names.length})
+                      </dt>
+                      <dd>{names.join(', ')}</dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Documents({ change, docsBase }: { change: Change; docsBase: string }) {
+  const documents = documentList(change);
+  return (
+    <section class="flex flex-col gap-3" aria-labelledby="documents-heading">
+      <h2 id="documents-heading" class="text-lg font-semibold">
+        Documents
+      </h2>
+      {documents.length === 0 ? (
+        <p class="text-text-muted">No documents written yet.</p>
+      ) : (
+        <ul class="flex flex-wrap gap-2" aria-label="Documents">
+          {documents.map((document) => (
+            <li key={document.path}>
+              <Link
+                href={docHref(docsBase, change, document.path)}
+                class="rounded-md border border-border px-2 py-1 text-sm"
+                title={document.path}
+              >
+                {document.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
