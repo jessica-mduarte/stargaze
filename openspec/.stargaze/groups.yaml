@@ -1,0 +1,11 @@
+# Change groups for the Stargaze dashboard (see docs/groups.md).
+groups:
+  - id: v1
+    title: Stargaze v1
+    description: The first public version, planned as five changes
+    changes:
+      - add-stargaze-dashboard
+      - add-artifact-approvals
+      - add-implementation-logs
+      - add-change-groups
+      - add-visual-design

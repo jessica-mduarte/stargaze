@@ -1,0 +1,20 @@
+# One valid group, then one of each problem.
+groups:
+  - id: v1
+    title: Valid group
+    changes:
+      - add-login
+  - id: v1
+    title: Same id again
+    changes: []
+  - id: no-title
+    changes:
+      - add-login
+  - title: No id
+    changes: []
+  - id: bad-names
+    title: Some names are not strings
+    changes:
+      - add-login
+      - 42
+      - name: add-search

@@ -39,6 +39,18 @@ describe('isAffected', () => {
     ['/api/documents?path=openspec/specs/user-auth/spec.md', ['specs'], true],
     ['/api/documents?path=openspec/config.yaml', ['specs'], true],
     ['/api/health', ['specs'], false],
+    ['/api/groups', ['groups'], true],
+    ['/api/groups/v1', ['groups'], true],
+    ['/api/groups', ['change:add-login'], false],
+    ['/api/groups', ['history'], false],
+    ['/api/groups/v1', ['specs'], false],
+    ['/api/project', ['groups'], true],
+    ['/api/changes/add-login', ['groups'], true],
+    ['/api/history/2026-11-02-add-signup', ['groups'], true],
+    ['/api/history', ['groups'], false],
+    ['/api/history/2026-11-02-add-signup/reviews', ['groups'], false],
+    ['/api/changes/add-login/reviews', ['groups'], false],
+    ['/api/changes/add-login/log', ['groups'], false],
   ])('%s with %j → %s', (path, scopes, expected) => {
     expect(isAffected(path, scopes)).toBe(expected);
   });

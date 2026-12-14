@@ -8,6 +8,7 @@ import type { ProjectResponse } from './api/types';
 import { NotificationToggle, useReviewNotifications } from './components/notifications';
 import { ChangePage } from './pages/change';
 import { ChangeDocumentPage, SpecDocumentPage } from './pages/document';
+import { GroupPage } from './pages/group';
 import { HistoryPage } from './pages/history';
 import { HomePage } from './pages/home';
 import { ChangeLogPage } from './pages/log';
@@ -39,6 +40,7 @@ export function App({ live: options }: AppProps) {
             <Route path="/changes/:id/docs/*">
               {(params) => <ChangeDocumentPage id={params.id} path={params['*']} />}
             </Route>
+            <Route path="/groups/:id">{(params) => <GroupPage id={params.id} />}</Route>
             <Route path="/specs">
               <SpecsPage />
             </Route>

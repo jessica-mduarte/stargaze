@@ -5,6 +5,7 @@ import type {
   ArtifactState,
   ArtifactStatus,
   Change,
+  ChangeResponse,
   DeltaSpec,
   ReviewRound,
   ReviewsResponse,
@@ -13,6 +14,7 @@ import type {
 } from '../api/types';
 import { docHref, documentList, encodePath, type DocumentEntry } from '../components/documents';
 import { ARTIFACT_CLASSES, ProgressBar, StateBadge, WarningList } from '../components/progress';
+import { GroupTags } from '../components/groups';
 import { ReviewBadge } from '../components/review';
 
 /*
@@ -27,7 +29,7 @@ export interface ChangePageProps {
 
 export function ChangePage({ id, archived = false }: ChangePageProps) {
   const base = `${archived ? '/history' : '/changes'}/${encodeURIComponent(id)}`;
-  const change = useApi<Change>(`/api${base}`);
+  const change = useApi<ChangeResponse>(`/api${base}`);
   const reviews = useApi<ReviewsResponse>(`/api${base}/reviews`);
   if (!change.data) {
     if (change.loading || !change.error) return <p class="text-text-muted">Loading…</p>;
@@ -51,7 +53,7 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
 
   return (
     <div class="flex flex-col gap-8">
-      <Header change={data} review={review} logHref={`${base}/log`} />
+      <Header change={data} review={review} logHref={`${base}/log`} groups={data.groups} />
       <Pipeline artifacts={data.artifacts} schema={data.schema.name} />
       <Tasks change={data} />
       <Deltas deltas={data.deltas} change={data} docsBase={`${base}/docs`} />
@@ -67,10 +69,12 @@ function Header({
   change,
   review,
   logHref,
+  groups,
 }: {
   change: Change;
   review: ComponentChildren;
   logHref: string;
+  groups: string[];
 }) {
   return (
     <header class="flex flex-col gap-3">
@@ -78,6 +82,7 @@ function Header({
         <h1 class="text-2xl font-semibold">{change.name}</h1>
         <StateBadge state={change.state} />
         {review}
+        <GroupTags groups={groups} />
         {change.archived && (
           <>
             <span class="text-sm text-text-muted">

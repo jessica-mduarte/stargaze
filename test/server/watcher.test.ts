@@ -46,13 +46,13 @@ function nextBatch(subscribe: (listener: (scopes: Scope[]) => void) => void, ms 
 
 describe('scope table', () => {
   test.each([
-    ['changes/add-login/tasks.md', ['change:add-login']],
-    ['changes/add-login/specs/user-auth/spec.md', ['change:add-login']],
+    ['changes/add-login/tasks.md', ['change:add-login', 'groups']],
+    ['changes/add-login/specs/user-auth/spec.md', ['change:add-login', 'groups']],
     // As relative() returns it: `\` on Windows, `/` elsewhere (where `\` is a name character).
-    [join('changes', 'add-login', 'design.md'), ['change:add-login']],
-    ['changes/add-login', ['change:add-login']],
-    ['changes/archive/2026-11-02-add-signup/tasks.md', ['history']],
-    ['changes/archive', ['history']],
+    [join('changes', 'add-login', 'design.md'), ['change:add-login', 'groups']],
+    ['changes/add-login', ['change:add-login', 'groups']],
+    ['changes/archive/2026-11-02-add-signup/tasks.md', ['history', 'groups']],
+    ['changes/archive', ['history', 'groups']],
     [
       'changes/add-login/.stargaze/reviews/2026-12-14T10-00-00-000Z-abc123.json',
       ['reviews:add-login'],
@@ -60,10 +60,15 @@ describe('scope table', () => {
     ['changes/add-login/.stargaze/reviews', ['reviews:add-login']],
     ['changes/add-login/.stargaze', ['reviews:add-login', 'log:add-login']],
     [join('changes', 'add-login', '.stargaze', 'reviews', 'x.json'), ['reviews:add-login']],
-    ['changes/archive/2026-11-02-add-signup/.stargaze/reviews/x.json', ['history']],
+    ['changes/archive/2026-11-02-add-signup/.stargaze/reviews/x.json', ['history', 'groups']],
     ['changes/add-login/.stargaze/log.jsonl', ['log:add-login']],
     [join('changes', 'add-login', '.stargaze', 'log.jsonl'), ['log:add-login']],
-    ['changes/archive/2026-11-02-add-signup/.stargaze/log.jsonl', ['history']],
+    ['changes/archive/2026-11-02-add-signup/.stargaze/log.jsonl', ['history', 'groups']],
+    ['.stargaze/groups.yaml', ['groups']],
+    [join('.stargaze', 'groups.yaml'), ['groups']],
+    ['.stargaze', ['groups']],
+    ['.stargaze/groups.yml', []],
+    ['.stargaze/other.yaml', []],
     ['specs/identity/sessions/spec.md', ['specs']],
     ['config.yaml', ['*']],
     ['config.yml', ['*']],
@@ -135,7 +140,7 @@ describe('watching files', () => {
     const tasks = join(root, 'openspec', 'changes', 'add-login', 'tasks.md');
     writeFileSync(tasks, readFileSync(tasks, 'utf8').replace('- [ ] 2.1', '- [x] 2.1'));
 
-    expect(await batch).toEqual(['change:add-login']);
+    expect(await batch).toEqual(['change:add-login', 'groups']);
     const login = stargaze.model().changes.find((c) => c.id === 'add-login');
     expect(login?.progress).toEqual({ completed: 5, total: 11, inProgress: 2 });
     for (const change of others) {
@@ -161,7 +166,7 @@ describe('watching files', () => {
     mkdirSync(folder);
     writeFileSync(join(folder, 'proposal.md'), '# Proposal\n');
 
-    expect(await batch).toEqual(['change:add-search-v2']);
+    expect(await batch).toEqual(['change:add-search-v2', 'groups']);
     const added = stargaze.model().changes.find((c) => c.id === 'add-search-v2');
     expect(added?.state).toBe('planning');
     expect(added?.files).toEqual(['proposal.md']);
@@ -275,7 +280,7 @@ describe('watching files', () => {
     writeFileSync(join(openspec, 'changes', 'add-search', 'notes.md'), 'b');
     writeFileSync(join(openspec, 'specs', 'user-auth', 'notes.md'), 'c');
 
-    expect(await first).toEqual(['change:add-export', 'change:add-search', 'specs']);
+    expect(await first).toEqual(['change:add-export', 'change:add-search', 'groups', 'specs']);
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(batches).toHaveLength(1);
   });
@@ -296,4 +301,84 @@ describe('watching files', () => {
     await new Promise((resolve) => setTimeout(resolve, 800));
     expect(batches).toEqual([]);
   });
+});
+
+describe('groups', () => {
+  /** A watched server on a throwaway copy of the groups fixture. */
+  async function groupsServer() {
+    const root = mkdtempSync(join(tmpdir(), 'stargaze-groups-'));
+    cpSync(join(FIXTURES, 'groups'), root, { recursive: true });
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    const stargaze = createStargazeServer({
+      root,
+      webDir: join(root, 'no-web'),
+      version: '0',
+      userDir: NO_USER_DIR,
+      watch: FAST,
+    });
+    const base = `http://127.0.0.1:${await stargaze.listen(0)}`;
+    cleanups.push(() => stargaze.close());
+    const v1 = async () => {
+      const response = await fetch(`${base}/api/groups/v1`);
+      return (await response.json()) as {
+        done: number;
+        current: string | null;
+        members: { name: string; state: string }[];
+      };
+    };
+    return { root, stargaze, v1 };
+  }
+
+  test('spec scenario: editing groups.yaml emits a groups event and the group shows the extra member', async () => {
+    const { root, stargaze, v1 } = await groupsServer();
+    const model = stargaze.model();
+    const batch = nextBatch((listener) => stargaze.onInvalidate(listener));
+    const file = join(root, 'openspec', '.stargaze', 'groups.yaml');
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace(
+        '      - add-search # does',
+        '      - add-profile\n      - add-search # does',
+      ),
+    );
+
+    expect(await batch).toEqual(['groups']);
+    expect(stargaze.model()).toBe(model); // The project model is not re-read.
+    const group = await v1();
+    expect(group.members.map((member) => member.name)).toEqual([
+      'add-signup',
+      'add-login',
+      'add-profile',
+      'add-search',
+    ]);
+    expect(group.done).toBe(2);
+  });
+
+  test('spec scenario: archiving a member emits a groups event and counts it as done', async () => {
+    const { root, stargaze, v1 } = await groupsServer();
+    expect((await v1()).done).toBe(1);
+    const scopes = new Set<Scope>();
+    const archived = new Promise<void>((resolve) => {
+      stargaze.onInvalidate((batch) => {
+        for (const scope of batch) scopes.add(scope);
+        if (stargaze.model().archived.some((change) => change.id === '2026-12-14-add-login')) {
+          resolve();
+        }
+      });
+    });
+    // What `openspec archive` does to the change folder.
+    const changes = join(root, 'openspec', 'changes');
+    renameSync(join(changes, 'add-login'), join(changes, 'archive', '2026-12-14-add-login'));
+
+    await archived;
+    expect(scopes).toContain('groups');
+    expect(scopes).toContain('history');
+    const group = await v1();
+    expect(group.members.map((member) => [member.name, member.state])).toEqual([
+      ['add-signup', 'archived'],
+      ['add-login', 'archived'],
+      ['add-search', 'planned'],
+    ]);
+    expect(group).toMatchObject({ done: 2, current: 'add-search' });
+  }, 15000);
 });

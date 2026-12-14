@@ -7,6 +7,7 @@ import type {
   ActiveChangeListItem,
   ArtifactStatus,
   ChangeState,
+  GroupsResponse,
   ProjectResponse,
 } from '../api/types';
 import { HomePage } from './home';
@@ -45,6 +46,7 @@ function change(
     currentSection: null,
     review: 'none',
     reviewRequest: null,
+    groups: [],
     ...overrides,
   };
 }
@@ -96,10 +98,12 @@ const populated = project(
   { warnings: [{ path: 'openspec/config.yaml', message: 'Unknown key "foo"' }] },
 );
 
-function renderHome(response: ProjectResponse) {
+const NO_GROUPS: GroupsResponse = { exists: false, groups: [], warnings: [] };
+
+function renderHome(response: ProjectResponse, groups: GroupsResponse = NO_GROUPS) {
   const live = new LiveData({
     connect: () => ({ onopen: null, onmessage: null, onerror: null, close() {} }),
-    fetchJson: async () => response,
+    fetchJson: async (path) => (path === '/api/groups' ? groups : response),
   });
   return render(
     <LiveContext.Provider value={live}>
@@ -255,4 +259,113 @@ test('the review badge links to the change page when no single-file artifact is 
       /\/changes\/add-x$/,
     ),
   );
+});
+
+/** The groups fixture as `/api/groups` resolves it: v1 (archived, in progress, planned) and accounts. */
+const GROUPS: GroupsResponse = {
+  exists: true,
+  warnings: [],
+  groups: [
+    {
+      id: 'v1',
+      title: 'Stargaze v1',
+      description: 'First public version',
+      changes: ['add-signup', 'add-login', 'add-search'],
+      members: [
+        member('add-signup', 'archived', '2026-11-02-add-signup', 10, 10),
+        { ...member('add-login', 'in-progress', 'add-login', 2, 8), current: true },
+        member('add-search', 'planned', null),
+      ],
+      done: 1,
+      tasks: { completed: 12, total: 18 },
+      current: 'add-login',
+    },
+    {
+      id: 'later',
+      title: 'Later',
+      description: null,
+      changes: ['add-x'],
+      members: [{ ...member('add-x', 'planned', null), current: true }],
+      done: 0,
+      tasks: { completed: 0, total: 0 },
+      current: 'add-x',
+    },
+  ],
+};
+
+function member(
+  name: string,
+  state: GroupsResponse['groups'][number]['members'][number]['state'],
+  changeId: string | null,
+  completed?: number,
+  total?: number,
+) {
+  return {
+    name,
+    state,
+    changeId,
+    progress: total === undefined ? null : { completed: completed ?? 0, total },
+    currentSection: null,
+    current: false,
+  };
+}
+
+test('spec scenario: no groups file, no groups section', async () => {
+  renderHome(populated);
+  await screen.findByLabelText('Project summary');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.queryByRole('heading', { name: 'Groups' })).toBeNull();
+  expect(document.querySelector('[data-group]')).toBeNull();
+});
+
+test('spec scenario: one group defined, listed with progress and its current change', async () => {
+  renderHome(populated, GROUPS);
+  const section = (await screen.findByRole('heading', { name: 'Groups' })).closest('section')!;
+  // Above the active change list.
+  const list = screen.getByRole('region', { name: 'Active changes' });
+  expect(section.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  const v1 = section.querySelector<HTMLElement>('[data-group="v1"]')!;
+  expect(within(v1).getByRole('link', { name: 'Stargaze v1' }).getAttribute('href')).toMatch(
+    /\/groups\/v1$/,
+  );
+  expect(v1.textContent).toContain('1 of 3 changes done');
+  expect(
+    within(v1)
+      .getByRole('progressbar', { name: 'Stargaze v1 tasks' })
+      .getAttribute('aria-valuenow'),
+  ).toBe('66');
+  expect(v1.textContent).toContain('12/18');
+  expect(v1.textContent).toContain('Current: add-login');
+  expect(within(v1).getByRole('link', { name: 'add-login' }).getAttribute('href')).toMatch(
+    /\/changes\/add-login$/,
+  );
+
+  // A planned current change has no link; a group without tasks says so.
+  const later = section.querySelector<HTMLElement>('[data-group="later"]')!;
+  expect(later.textContent).toContain('0 of 1 change done');
+  expect(later.textContent).toContain('Current: add-x (planned)');
+  expect(within(later).queryByRole('link', { name: /add-x/ })).toBeNull();
+  expect(later.textContent).toContain('No tasks');
+});
+
+test('spec scenario: a broken groups file shows a warning and no groups; the rest still works', async () => {
+  renderHome(populated, {
+    exists: true,
+    groups: [],
+    warnings: [
+      {
+        path: 'openspec/.stargaze/groups.yaml',
+        message: 'Invalid YAML (line 3), so no groups are shown: Unexpected flow-seq-end',
+      },
+    ],
+  });
+  const section = (await screen.findByRole('heading', { name: 'Groups' })).closest('section')!;
+  expect(within(section).getByRole('list', { name: 'Warnings' }).textContent).toContain(
+    'openspec/.stargaze/groups.yaml: Invalid YAML (line 3)',
+  );
+  expect(section.querySelector('[data-group]')).toBeNull();
+  // Every other part of the page works.
+  expect(rowNames()).toEqual(['add-login', 'add-export', 'add-search']);
+  expect(screen.getByLabelText('Project summary')).toBeTruthy();
 });

@@ -62,7 +62,15 @@ test('a config file alone makes a root, with .yaml or .yml', () => {
 });
 
 test('every fixture project is a root', () => {
-  for (const name of ['empty', 'sample', 'store', 'broken-config']) {
+  for (const name of [
+    'empty',
+    'sample',
+    'store',
+    'broken-config',
+    'groups',
+    'groups-broken',
+    'groups-invalid',
+  ]) {
     expect(isOpenSpecRoot(join(FIXTURES, name))).toBe(true);
   }
 });

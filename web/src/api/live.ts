@@ -33,8 +33,11 @@ export function isAffected(path: string, scopes: readonly Scope[]): boolean {
   if (path === '/api/specs') {
     return scopes.some((scope) => scope === 'specs' || scope.startsWith('change:'));
   }
+  // Groups, and the group tags in change responses, follow the groups file and its members.
+  if (path === '/api/groups' || path.startsWith('/api/groups/')) return scopes.includes('groups');
   if (path === '/api/history' || path.startsWith('/api/history/')) {
-    return scopes.includes('history');
+    const archivedChange = /^\/api\/history\/[^/?]+$/.test(path);
+    return scopes.includes('history') || (archivedChange && scopes.includes('groups'));
   }
   // Review state changes with review files and with the plan files it covers.
   const reviews = /^\/api\/changes\/([^/?]+)\/reviews$/.exec(path);
@@ -49,7 +52,9 @@ export function isAffected(path: string, scopes: readonly Scope[]): boolean {
     return scopes.some((scope) => scope === 'history' || scope.startsWith('log:'));
   }
   const change = /^\/api\/changes\/([^/?]+)$/.exec(path);
-  if (change) return scopes.includes(`change:${decodeURIComponent(change[1]!)}`);
+  if (change) {
+    return scopes.includes(`change:${decodeURIComponent(change[1]!)}`) || scopes.includes('groups');
+  }
   if (path.startsWith('/api/documents?')) {
     const file = new URLSearchParams(path.slice(path.indexOf('?'))).get('path') ?? '';
     if (/^openspec\/changes\/archive\//.test(file)) return scopes.includes('history');

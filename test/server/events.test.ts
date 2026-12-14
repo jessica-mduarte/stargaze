@@ -73,7 +73,7 @@ test('spec scenario: a client receives an invalidation after a file edit', async
   writeFileSync(tasks, readFileSync(tasks, 'utf8').replace('- [ ] 2.1', '- [x] 2.1'));
 
   await client.waitFor((t) => t.includes('data: '));
-  expect(client.events()).toEqual([{ type: 'changed', scopes: ['change:add-login'] }]);
+  expect(client.events()).toEqual([{ type: 'changed', scopes: ['change:add-login', 'groups'] }]);
 
   // By the time the event arrives, the API already serves the new state.
   const login = await (await fetch(`${base}/api/changes/add-login`)).json();

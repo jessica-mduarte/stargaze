@@ -35,6 +35,9 @@
   --color-state-ready: #3f51b5;
   --color-state-in-progress: #8a5a00;
   --color-state-complete: #2e7d32;
+  /* Group members only: archived changes, and planned ones that do not exist yet */
+  --color-state-archived: #455a64;
+  --color-state-planned: #5f5f66;
 
   /* Artifact status */
   --color-artifact-done: #2e7d32;

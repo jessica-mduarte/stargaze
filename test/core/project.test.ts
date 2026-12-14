@@ -32,7 +32,15 @@ function snapshot(dir: string): Record<string, string> {
 
 test('spec scenario: reading every fixture project leaves its files unchanged', () => {
   const before = snapshot(FIXTURES);
-  for (const project of ['sample', 'empty', 'store', 'broken-config'])
+  for (const project of [
+    'sample',
+    'empty',
+    'store',
+    'broken-config',
+    'groups',
+    'groups-broken',
+    'groups-invalid',
+  ])
     read(join(FIXTURES, project));
   expect(snapshot(FIXTURES)).toEqual(before);
 });

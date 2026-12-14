@@ -9,6 +9,7 @@ import {
   type ReadOptions,
   type Scope,
 } from '../core/project.js';
+import { groupsOf, readGroups } from '../core/groups.js';
 import { readDocument } from './documents.js';
 import {
   changeReview,
@@ -104,6 +105,14 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     for (const listener of listeners) listener(scopes);
   };
 
+  /** The groups file, read on each request: one small file, so it is always current. */
+  const groups = () => readGroups(options.root, reader.model);
+  /** A change with the ids of the groups it belongs to, for its group tags. */
+  const withGroups = (change: ChangeModel) => ({
+    ...change,
+    groups: groupsOf(groups().groups, change.id),
+  });
+
   const findChange = (list: ChangeModel[], id: string | undefined) => {
     const change = list.find((candidate) => candidate.id === id);
     if (!change) throw new HttpError(404, `No change named "${id}"`);
@@ -120,7 +129,8 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     .get('/api/health', ({ res }) =>
       sendJson(res, 200, { ok: true, root: options.root, version: options.version }),
     )
-    .get('/api/project', ({ res }) =>
+    .get('/api/project', ({ res }) => {
+      const all = groups().groups;
       sendJson(res, 200, {
         name: reader.model.name,
         store: reader.model.store,
@@ -128,12 +138,19 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         changes: reader.model.changes.map((change) => ({
           ...listItem(change),
           ...changeReview(options.root, change),
+          groups: groupsOf(all, change.id),
         })),
         warnings: reader.model.warnings,
-      }),
-    )
+      });
+    })
+    .get('/api/groups', ({ res }) => sendJson(res, 200, groups()))
+    .get('/api/groups/:id', ({ res, params }) => {
+      const group = groups().groups.find((candidate) => candidate.id === params.id);
+      if (!group) throw new HttpError(404, `No group named "${params.id}"`);
+      sendJson(res, 200, group);
+    })
     .get('/api/changes/:id', ({ res, params }) =>
-      sendJson(res, 200, findChange(reader.model.changes, params.id)),
+      sendJson(res, 200, withGroups(findChange(reader.model.changes, params.id))),
     )
     .get('/api/changes/:id/reviews', ({ res, params }) =>
       sendJson(res, 200, readReviews(options.root, findChange(reader.model.changes, params.id))),
@@ -170,7 +187,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       sendJson(res, 200, { changes: reader.model.archived.map(listItem) }),
     )
     .get('/api/history/:id', ({ res, params }) =>
-      sendJson(res, 200, findChange(reader.model.archived, params.id)),
+      sendJson(res, 200, withGroups(findChange(reader.model.archived, params.id))),
     )
     .get('/api/history/:id/reviews', ({ res, params }) =>
       sendJson(res, 200, readReviews(options.root, findChange(reader.model.archived, params.id))),

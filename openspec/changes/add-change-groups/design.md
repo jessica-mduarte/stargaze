@@ -37,18 +37,18 @@
 - **Alternative: groups by name prefix.** No file needed, but forces naming conventions on users and gives no order or title.
 
 ### D2. Resolution and progress in `src/core/groups.ts`
-- Pure function from (groups file, project model) to resolved groups: member lookup active → archived (latest archive date wins if several) → planned.
+- Pure function from (groups file, project model) to resolved groups: member lookup active → archived (latest archive date wins if several) → planned. A name that includes the date prefix (`2026-02-01-add-b`) picks that exact archive.
 - Done = state `complete` or archived. Task totals sum members that have a tasks file; archived members use the counts from their archived `tasks.md`.
-- Validation collects warnings (invalid YAML, missing id/title, duplicate id, non-string change names) and keeps every valid group.
+- Validation collects warnings (invalid YAML, missing id/title, duplicate id, non-string change names), each with the line it refers to, and keeps every valid group. A non-string change name is skipped; the rest of its group is kept.
 
 ### D3. Server and watcher
-- **Endpoints:** `GET /api/groups` (all groups with progress) and `GET /api/groups/:id`. The project and change endpoints include `groups: [id]` for tag display.
+- **Endpoints:** `GET /api/groups` (all groups with progress) and `GET /api/groups/:id`. The project, change, and archived change (`/api/history/:id`) endpoints include `groups: [id]` for tag display.
 - **Watcher scope:** a new row maps `.stargaze/groups.yaml` → `groups`; any `change:<name>` or `history` event also invalidates `groups`, since member progress depends on them.
 
 ### D4. UI
 - **Home page:** a groups section above the active change list, one row per group with title, changes done, task progress bar, and current change.
-- **Group page:** route `#/groups/:id`, members in file order with state badges (adding a `planned` state to the theme's semantic state tokens) and links.
-- **Tags:** small group tags on home rows and change pages.
+- **Group page:** route `#/groups/:id`, members in file order with state badges (adding `planned` and `archived` states to the theme's semantic state tokens; the `planned` badge also has a dashed border) and links.
+- **Tags:** small group tags on home rows and change pages, archived ones included.
 
 ## Risks / Trade-offs
 

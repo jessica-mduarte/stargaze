@@ -5,10 +5,11 @@ import { expect, test } from 'vitest';
 import { APPROVAL_USAGE, EXIT } from '../src/cli/approval.js';
 import { guidanceText } from '../src/cli/init.js';
 import { logCommand } from '../src/cli/log.js';
+import { GROUPS_FILE, parseGroups, resolveGroups } from '../src/core/groups.js';
 import { readLog } from '../src/stargaze/logs.js';
 
 /*
- * The approval and log docs quote what the code prints and writes. These checks fail when the
+ * The approval, log and groups docs quote what the code prints, writes and reads. These checks fail when the
  * two drift apart.
  */
 
@@ -100,4 +101,39 @@ test('the timeline labels described in docs/logs.md are the ones the page shows'
 
 test('the README points to the logs guide', () => {
   expect(read('README.md')).toContain('[`docs/logs.md`](docs/logs.md)');
+});
+
+test('the example in docs/groups.md loads without warnings and matches as the guide says', () => {
+  const docs = read('docs/groups.md');
+  const examples = [...docs.matchAll(/```yaml\n([\s\S]*?)\n```/g)].map((match) => match[1]!);
+  expect(examples).toHaveLength(1);
+  const { groups, warnings } = parseGroups(examples[0]!);
+  expect(warnings).toEqual([]);
+  expect(groups.map((group) => group.id)).toEqual(['v1', 'accounts']);
+  // The documented keys are the ones the reader uses.
+  const keys = [...docs.matchAll(/^\| `(\w+)` +\|/gm)].map((match) => match[1]);
+  expect(keys).toEqual(['id', 'title', 'description', 'changes']);
+  expect(Object.keys(groups[0]!).sort()).toEqual([...keys].sort());
+  // "add-login matches 2026-11-02-add-login", as the guide says.
+  const [v1] = resolveGroups(groups, {
+    changes: [],
+    archived: [
+      {
+        id: '2026-11-02-add-login',
+        name: 'add-login',
+        archived: true,
+        archivedOn: '2026-11-02',
+        state: 'complete',
+        progress: { completed: 1, total: 1, inProgress: 0 },
+        currentTask: null,
+      },
+    ],
+  });
+  expect(v1!.members.map((member) => [member.name, member.state])).toEqual([
+    ['add-login', 'archived'],
+    ['add-profile', 'planned'],
+    ['add-search', 'planned'],
+  ]);
+  expect(docs).toContain('`add-login` matches `openspec/changes/archive/2026-11-02-add-login/`');
+  expect(docs).toContain(`\`${GROUPS_FILE}\``);
 });

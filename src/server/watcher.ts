@@ -13,6 +13,8 @@ import { OPENSPEC_DIR } from '../core/root.js';
 export const SCOPE_TABLE: { pattern: RegExp; scopes: (match: RegExpExecArray) => Scope[] }[] = [
   { pattern: /^config\.ya?ml$/, scopes: () => ['*'] },
   { pattern: /^schemas(?:\/|$)/, scopes: () => ['*'] },
+  // The groups file, or its folder created or deleted.
+  { pattern: /^\.stargaze(?:\/groups\.yaml)?$/, scopes: () => ['groups'] },
   { pattern: /^specs(?:\/|$)/, scopes: () => ['specs'] },
   { pattern: /^changes\/archive(?:\/|$)/, scopes: () => ['history'] },
   {
@@ -36,7 +38,11 @@ export function scopesForPath(path: string): Scope[] {
   const normalized = path.split(sep).join('/');
   for (const row of SCOPE_TABLE) {
     const match = row.pattern.exec(normalized);
-    if (match) return row.scopes(match);
+    if (!match) continue;
+    const scopes = row.scopes(match);
+    // Group progress depends on its members, active and archived.
+    const member = scopes.some((scope) => scope === 'history' || scope.startsWith('change:'));
+    return member ? [...scopes, 'groups'] : scopes;
   }
   return [];
 }

@@ -34,7 +34,8 @@ const installed = version.status === 0 ? version.stdout.trim() : null;
 
 // The broken-config fixture is left out on purpose: OpenSpec refuses a config.yaml that
 // is not valid YAML, while Stargaze reads the project with default settings and a warning.
-const PROJECTS = ['sample', 'empty', 'store'];
+// `groups` checks that OpenSpec ignores the Stargaze groups file.
+const PROJECTS = ['sample', 'empty', 'store', 'groups'];
 
 describe.skipIf(!installed)(`parity with openspec ${installed ?? '(not installed)'}`, () => {
   test.each(PROJECTS)(

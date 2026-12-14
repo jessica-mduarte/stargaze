@@ -1,0 +1,5 @@
+groups:
+  - id: v1
+    title: [Stargaze v1
+    changes:
+      - add-login

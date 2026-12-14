@@ -4,7 +4,7 @@
 
 Stargaze is a little side project of mine: a live web dashboard for [OpenSpec](https://github.com/Fission-AI/OpenSpec) projects.
 
-> **Heads up:** this is still early. The read-only dashboard works (progress overview, document viewer, live updates), with approvals and implementation logs, but the final look is still to come. You can peek at what's built in [`openspec/specs/`](openspec/specs/) and at what's next in [`openspec/changes/`](openspec/changes/).
+> **Heads up:** this is still early. The read-only dashboard works (progress overview, document viewer, live updates), with approvals, implementation logs and change groups, but the final look is still to come. You can peek at what's built in [`openspec/specs/`](openspec/specs/) and at what's next in [`openspec/changes/`](openspec/changes/).
 
 ## Why I'm building this
 
@@ -28,6 +28,7 @@ Stargaze is being built around the following rules:
 - **Document viewer:** proposals, designs, tasks and specs as nice readable pages.
 - **Approvals:** review a plan in the browser, leave comments, approve it or ask for changes. Your agent waits for your answer with one short command.
 - **Implementation logs:** a record of what changed for each task, built automatically from git when a task gets checked off.
+- **Change groups:** put related changes together (a release, a milestone) and see how far along the whole thing is and which change comes next.
 
 The plan is that using it will look like this:
 
@@ -94,9 +95,29 @@ without touching your commits, branches or staged files. Open a change and click
 `stargaze log <change> <task> "<note>"`, but it never has to.
 [`docs/logs.md`](docs/logs.md) explains what is recorded and how.
 
+### Change groups
+
+When one piece of work needs several OpenSpec changes, list them in
+`openspec/.stargaze/groups.yaml`:
+
+```yaml
+groups:
+  - id: v1
+    title: First release
+    changes:
+      - add-login
+      - add-profile
+      - add-search
+```
+
+The home page then shows each group with how many of its changes are done, its combined
+task progress, and the change to work on next. Groups keep counting changes after they
+are archived, and can list changes that don't exist yet. You (or your agent) write the
+file; Stargaze only reads it. [`docs/groups.md`](docs/groups.md) has the details.
+
 ### What it touches
 
-- **Your project: only its own records, next to your changes.** Stargaze never changes your plan files, specs or code, and never commits, stages or stashes anything. It writes small files in each change's `.stargaze/` folder: implementation logs (`log.jsonl`) while the dashboard runs, and review files (`reviews/`) if you use approvals. `stargaze init` adds one line to `openspec/config.yaml` after you confirm.
+- **Your project: only its own records, next to your changes.** Stargaze never changes your plan files, specs or code, and never commits, stages or stashes anything. It writes small files in each change's `.stargaze/` folder: implementation logs (`log.jsonl`) while the dashboard runs, and review files (`reviews/`) if you use approvals. `stargaze init` adds one line to `openspec/config.yaml` after you confirm. If you use change groups, Stargaze only reads `openspec/.stargaze/groups.yaml`.
 - **Your git folder:** measuring what changed for a task leaves unreferenced objects in `.git/objects`, which git's normal cleanup removes. Without git, logs are kept without file statistics.
 - **Outside your project:** one small file in your system's temp folder (`stargaze/<id>.json`) that remembers the running dashboard, removed when you stop it, and a short-lived copy of git's index there while a log entry is measured.
 

@@ -4,6 +4,7 @@ import { useApi } from '../api/hooks';
 import type {
   ActiveChangeListItem,
   ChangeState,
+  GroupsResponse,
   ProjectResponse,
   ProjectSummary,
 } from '../api/types';
@@ -15,12 +16,14 @@ import {
   WarningList,
   percent,
 } from '../components/progress';
+import { GroupsSection, GroupTags } from '../components/groups';
 import { ReviewBadge, reviewHref } from '../components/review';
 
 const STATES = Object.keys(STATE_LABELS) as ChangeState[];
 
 export function HomePage() {
   const project = useApi<ProjectResponse>('/api/project');
+  const groups = useApi<GroupsResponse>('/api/groups');
   if (!project.data) {
     return project.error ? null : <p class="text-text-muted">Loading…</p>;
   }
@@ -31,6 +34,7 @@ export function HomePage() {
       <h1 class="text-2xl font-semibold">Changes</h1>
       <Summary summary={summary} />
       <WarningList warnings={warnings} />
+      <GroupsSection data={groups.data} />
       {changes.length === 0 ? (
         <EmptyGuidance hasHistory={summary.archived > 0} />
       ) : (
@@ -141,6 +145,7 @@ function ChangeRow({ change }: { change: ActiveChangeListItem }) {
         {change.review !== 'none' && (
           <ReviewBadge state={change.review} href={reviewHref(change)} />
         )}
+        <GroupTags groups={change.groups} />
         {change.currentSection && (
           <span class="text-sm text-text-muted" title="Current section">
             {change.currentSection}

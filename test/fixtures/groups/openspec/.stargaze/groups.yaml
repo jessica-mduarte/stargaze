@@ -1,0 +1,15 @@
+# Groups for the `groups` test fixture.
+groups:
+  - id: v1
+    title: Stargaze v1
+    description: First public version
+    owner: someone # unknown key: ignored
+    changes:
+      - add-signup # archived twice: the 2026-11-02 archive wins
+      - add-login
+      - add-search # does not exist yet: planned
+  - id: accounts
+    title: Accounts
+    changes:
+      - add-login
+      - add-profile

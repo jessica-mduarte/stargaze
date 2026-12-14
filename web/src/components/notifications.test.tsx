@@ -46,6 +46,7 @@ function change(id: string, reviewRequest: string | null): ActiveChangeListItem 
     currentSection: null,
     review: reviewRequest ? 'pending' : 'none',
     reviewRequest,
+    groups: [],
   };
 }
 
@@ -78,6 +79,7 @@ async function renderApp() {
         connect: () => source,
         fetchJson: async (path) => {
           if (path === '/api/project') fetches++;
+          if (path === '/api/groups') return { exists: false, groups: [], warnings: [] };
           return path === '/api/specs' ? { specs: [] } : response;
         },
       }}

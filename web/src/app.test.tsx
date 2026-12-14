@@ -52,6 +52,8 @@ async function renderApp() {
       live={{
         connect: () => source,
         fetchJson: async (path) => {
+          // The home page also asks for groups; this project has none.
+          if (path === '/api/groups') return { exists: false, groups: [], warnings: [] };
           calls.push(path);
           return path === '/api/specs' ? { specs: [] } : response;
         },

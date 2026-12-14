@@ -7,6 +7,9 @@ Small OpenSpec projects used by the tests. Each folder is a project root that co
 | `empty/` | An OpenSpec root with no changes and no specs |
 | `store/` | `config.yaml` declares `store: team-plans`; one local change |
 | `broken-config/` | `config.yaml` is not valid YAML |
+| `groups/` | `.stargaze/groups.yaml` with two groups: `v1` (archived `add-signup` 10/10, active `add-login` 2/8, planned `add-search`; `add-signup` is archived twice, the later one wins) and `accounts` (`add-login`, complete `add-profile`); an unknown key |
+| `groups-broken/` | `.stargaze/groups.yaml` is not valid YAML |
+| `groups-invalid/` | `.stargaze/groups.yaml` with one valid group, a duplicate id, a missing title, a missing id, and non-string change names |
 | `sample/` | Every artifact stage, task-line edge cases, `skip_specs`, a project schema (`lean`), an unknown schema, broken `.openspec.yaml`, archived changes with and without a date prefix, and a nested capability spec |
 
 Changes in `sample/openspec/changes/`:

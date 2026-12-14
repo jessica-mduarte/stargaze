@@ -106,7 +106,12 @@ export type ActiveChangeListItem = ChangeListItem & {
   review: ReviewState;
   /** Id of the newest open review request an agent made (any scope), for notifications. */
   reviewRequest: string | null;
+  /** Ids of the groups the change belongs to. */
+  groups: string[];
 };
+
+/** A change as `/api/changes/:id` and `/api/history/:id` send it, with its group ids. */
+export type ChangeResponse = Change & { groups: string[] };
 
 export interface ProjectResponse {
   name: string;
@@ -142,7 +147,7 @@ export interface DocumentResponse {
 
 /** What a file change affects. `reviews:<id>` and `log:<id>` are a change's review state and log only. */
 export type Scope =
-  '*' | 'specs' | 'history' | `change:${string}` | `reviews:${string}` | `log:${string}`;
+  '*' | 'specs' | 'history' | 'groups' | `change:${string}` | `reviews:${string}` | `log:${string}`;
 
 export interface ChangedEvent {
   type: 'changed';
@@ -254,5 +259,39 @@ export interface LogSearchResponse {
   results: { change: LogChangeRef; entry: LogEntry }[];
   truncated: boolean;
   changes: LogChangeRef[];
+  warnings: Warning[];
+}
+
+/** A group member's state: the change's state, `archived`, or `planned` when it does not exist yet. */
+export type MemberState = ChangeState | 'archived' | 'planned';
+
+export interface GroupMember {
+  /** The name as the groups file lists it. */
+  name: string;
+  state: MemberState;
+  /** Id of the change it resolved to (the archive folder name for an archived one), or null when planned. */
+  changeId: string | null;
+  progress: { completed: number; total: number } | null;
+  currentSection: string | null;
+  current: boolean;
+}
+
+export interface Group {
+  id: string;
+  title: string;
+  description: string | null;
+  changes: string[];
+  members: GroupMember[];
+  /** Members that are complete or archived. */
+  done: number;
+  tasks: { completed: number; total: number };
+  /** Name of the current member, or null when every member is done. */
+  current: string | null;
+}
+
+export interface GroupsResponse {
+  /** False when the project has no groups file. */
+  exists: boolean;
+  groups: Group[];
   warnings: Warning[];
 }

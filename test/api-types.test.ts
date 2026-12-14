@@ -1,4 +1,5 @@
 import { expectTypeOf, test } from 'vitest';
+import type { GroupsOverview, ResolvedGroup } from '../src/core/groups.js';
 import type { ChangeModel, ProjectSummary, SpecModel } from '../src/core/project.js';
 import type { ChangedEvent as ServerChangedEvent } from '../src/server/events.js';
 import type { DocumentFile } from '../src/server/documents.js';
@@ -9,6 +10,8 @@ import type {
   ChangedEvent,
   ChangeLogResponse,
   DocumentResponse,
+  Group,
+  GroupsResponse,
   LogSearchResponse,
   ProjectSummary as WebProjectSummary,
   ReviewsResponse,
@@ -28,4 +31,6 @@ test('web API types match what the server sends', () => {
   expectTypeOf<ReviewOverview>().toEqualTypeOf<ReviewsResponse>();
   expectTypeOf<ChangeLog>().toEqualTypeOf<ChangeLogResponse>();
   expectTypeOf<LogSearch>().toEqualTypeOf<LogSearchResponse>();
+  expectTypeOf<ResolvedGroup>().toEqualTypeOf<Group>();
+  expectTypeOf<GroupsOverview>().toEqualTypeOf<GroupsResponse>();
 });
