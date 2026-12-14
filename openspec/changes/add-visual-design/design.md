@@ -122,7 +122,7 @@ Chosen 2026-12-14. Every pair below was checked with the WCAG formula: text at l
 
 ### Star field
 
-Chosen 2026-12-14, to live up to the name. Text characters scattered in both side margins, outside the content column: mostly four-pointed stars (`✦` `✧` `⊹` `✢`) plus `+` and `·` specks, never five-pointed ones. 18 per side, from about 7 to 36 px (mostly small, a few large) and with varied opacity for depth, in the text color (dark in light mode, light in dark mode). Fixed while the page scrolls, same layout on every visit (seeded), no animation, hidden from assistive technology and from pointer events. Shown only when the window is at least 1280 px wide, so it never overlaps content.
+Chosen 2026-12-14, to live up to the name. Text characters scattered in both side margins, outside the content column: mostly four-pointed stars (`✦` `✧` `⊹` `✢`) plus `+` and `·` specks, never five-pointed ones. 18 per side, from about 7 to 36 px (mostly small, a few large) and with varied opacity for depth, in the text color (dark in light mode, light in dark mode). Fixed while the page scrolls, same layout on every visit (seeded), no animation, hidden from assistive technology and from pointer events. Shown only when the window is at least 1120 px wide (changed from 1280 px on 2026-12-14 so it shows on common laptop windows), so it never overlaps content. Margin stars keep 4 rem clear under the top of the window, and the header sits above them on an opaque background, so no star crosses the header. Small clusters (6 or 7 stars, up to 18 px) also fill the empty right half of the home page's "Changes" and "Groups" heading lines and the gap above them.
 
 ## Risks / Trade-offs
 

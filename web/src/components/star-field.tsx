@@ -1,16 +1,19 @@
 /*
- * Decorative text stars in the side margins, outside the content column. Four-pointed
- * shapes first, plus small specks. They take the text color (dark in light mode, light in
- * dark mode), stay put while the page scrolls, and are hidden from assistive technology.
- * The layout comes from a fixed seed, so it is the same on every visit.
+ * Decorative text stars: in the side margins outside the content column, and in small
+ * clusters in empty space beside headings. Four-pointed shapes first, plus small specks.
+ * They take the text color (dark in light mode, light in dark mode), are hidden from
+ * assistive technology and pointer events, and never cross the header. Layouts come from
+ * fixed seeds, so they are the same on every visit.
  */
 
 const GLYPHS = ['✦', '✦', '✧', '✧', '⊹', '⊹', '✢', '+', '·', '·'];
 const PER_SIDE = 18;
+/** Room kept free under the top of the window, so no margin star sits by the header. */
+const HEADER_CLEARANCE = '4rem';
 
 interface Star {
   glyph: string;
-  /** Percent of the margin's width and of the window's height. */
+  /** Fractions (0–1) of the box's width and height. */
   x: number;
   y: number;
   size: number;
@@ -28,28 +31,56 @@ function random(seed: number): () => number {
   };
 }
 
-function layout(seed: number): Star[] {
+/**
+ * `count` stars spread over a box: one per band along `spread` ('y' down the box, 'x'
+ * across it), jittered. Sizes are mostly small with a few large ones, up to `maxSize` px.
+ */
+function layout(seed: number, count: number, spread: 'x' | 'y', maxSize: number): Star[] {
   const next = random(seed);
-  return Array.from({ length: PER_SIDE }, (_, index) => {
+  return Array.from({ length: count }, (_, index) => {
     const glyph = GLYPHS[Math.floor(next() * GLYPHS.length)]!;
     const speck = glyph === '·' || glyph === '+';
+    const band = (index + 0.15 + next() * 0.7) / count;
+    const free = 0.1 + next() * 0.75;
     return {
       glyph,
-      x: 10 + next() * 75,
-      // One star per band of height, jittered, so they spread down the whole margin.
-      y: ((index + 0.15 + next() * 0.7) / PER_SIDE) * 100,
-      // Mostly small, a few large: squaring the random value skews it toward small.
-      size: speck ? 8 + next() * 8 : 9 + next() ** 2 * 27,
+      x: spread === 'y' ? free : band,
+      y: spread === 'y' ? band : free,
+      // Squaring the random value skews sizes toward small.
+      size: speck ? 8 + next() * 8 : 9 + next() ** 2 * (maxSize - 9),
       opacity: 0.3 + next() * 0.6,
     };
   });
 }
 
+function Stars({ stars, top = '0px' }: { stars: Star[]; top?: string }) {
+  return (
+    <>
+      {stars.map((star, index) => (
+        <span
+          key={index}
+          class="absolute leading-none"
+          style={{
+            left: `${(star.x * 100).toFixed(1)}%`,
+            // Kept inside the box: the star's own size is taken off the free height.
+            top: `calc(${top} + (100% - ${top} - ${star.size.toFixed(1)}px) * ${star.y.toFixed(3)})`,
+            fontSize: `${star.size.toFixed(1)}px`,
+            opacity: star.opacity.toFixed(2),
+          }}
+        >
+          {star.glyph}
+        </span>
+      ))}
+    </>
+  );
+}
+
 const SIDES = [
-  { side: 'left', stars: layout(7) },
-  { side: 'right', stars: layout(42) },
+  { side: 'left', stars: layout(7, PER_SIDE, 'y', 36) },
+  { side: 'right', stars: layout(42, PER_SIDE, 'y', 36) },
 ] as const;
 
+/** Stars in both side margins, when the window is wide enough to have them. */
 export function StarField() {
   return (
     <>
@@ -57,25 +88,29 @@ export function StarField() {
         <div
           key={side}
           aria-hidden="true"
-          class="pointer-events-none fixed inset-y-0 hidden select-none overflow-hidden text-text xl:block"
+          class="pointer-events-none fixed inset-y-0 hidden select-none overflow-hidden text-text min-[1120px]:block"
           style={{ [side]: 0, width: 'calc((100vw - 64rem) / 2)' }}
         >
-          {stars.map((star, index) => (
-            <span
-              key={index}
-              class="absolute leading-none"
-              style={{
-                left: `${star.x}%`,
-                top: `${star.y}%`,
-                fontSize: `${star.size.toFixed(1)}px`,
-                opacity: star.opacity.toFixed(2),
-              }}
-            >
-              {star.glyph}
-            </span>
-          ))}
+          <Stars stars={stars} top={HEADER_CLEARANCE} />
         </div>
       ))}
     </>
+  );
+}
+
+/**
+ * A few small stars in the empty right part of a heading's line and the gap above it.
+ * Put it inside a `relative` element that holds the heading; it covers the right half of
+ * that element plus the 20 px above it (inside the page's own spacing, below the header).
+ */
+export function StarCluster({ seed, count = 7 }: { seed: number; count?: number }) {
+  const stars = layout(seed, count, 'x', 18);
+  return (
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute right-0 bottom-0 -top-5 w-1/2 select-none text-text"
+    >
+      <Stars stars={stars} />
+    </div>
   );
 }

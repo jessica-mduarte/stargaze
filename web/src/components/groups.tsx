@@ -1,6 +1,7 @@
 import { Link } from 'wouter-preact';
 import type { Group, GroupMember, GroupsResponse, MemberState } from '../api/types';
 import { ProgressBar, STATE_LABELS, WarningList } from './progress';
+import { StarCluster } from './star-field';
 
 /*
  * Change groups, from the optional `openspec/.stargaze/groups.yaml` file. Without the
@@ -53,9 +54,12 @@ export function GroupsSection({ data }: { data: GroupsResponse | undefined }) {
   if (!data || (data.groups.length === 0 && data.warnings.length === 0)) return null;
   return (
     <section class="flex flex-col gap-2" aria-labelledby="groups-heading">
-      <h2 id="groups-heading" class="text-lg font-semibold">
-        Groups
-      </h2>
+      <div class="relative">
+        <h2 id="groups-heading" class="text-lg font-semibold">
+          Groups
+        </h2>
+        <StarCluster seed={23} count={6} />
+      </div>
       <WarningList warnings={data.warnings} />
       {data.groups.length > 0 && (
         <ul class="flex flex-col gap-2">

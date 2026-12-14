@@ -80,7 +80,7 @@ function Shell({ children }: { children: ComponentChildren }) {
   return (
     <div class="min-h-screen bg-surface text-text">
       <StarField />
-      <header class="border-b border-border">
+      <header class="relative z-10 border-b border-border bg-surface">
         <nav class="mx-auto flex max-w-5xl items-center gap-6 px-6 py-3" aria-label="Main">
           <Link href="/" class="flex items-center gap-2">
             <StarMark size={22} />

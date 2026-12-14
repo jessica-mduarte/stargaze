@@ -17,6 +17,7 @@ import {
   percent,
 } from '../components/progress';
 import { GroupsSection, GroupTags } from '../components/groups';
+import { StarCluster } from '../components/star-field';
 import { ReviewBadge, reviewHref } from '../components/review';
 
 const STATES = Object.keys(STATE_LABELS) as ChangeState[];
@@ -31,7 +32,10 @@ export function HomePage() {
 
   return (
     <div class="flex flex-col gap-6">
-      <h1 class="text-2xl font-semibold">Changes</h1>
+      <div class="relative">
+        <h1 class="text-2xl font-semibold">Changes</h1>
+        <StarCluster seed={11} />
+      </div>
       <Summary summary={summary} />
       <WarningList warnings={warnings} />
       <GroupsSection data={groups.data} />
