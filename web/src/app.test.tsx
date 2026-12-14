@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { EventSourceLike } from './api/live';
 import type { ChangedEvent, ProjectResponse } from './api/types';
@@ -76,8 +76,10 @@ test('the shell shows the project name and the navigation', async () => {
   await renderApp();
   expect(await screen.findByText('sample')).toBeTruthy();
   const nav = screen.getByRole('navigation', { name: 'Main' });
+  // The first link is the logo: its name comes from the wordmark's label.
+  expect(within(nav).getByRole('link', { name: 'Stargaze' }).getAttribute('href')).toMatch(/\/$/);
   expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
-    'Stargaze',
+    '',
     'Changes',
     'Specs',
     'History',

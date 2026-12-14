@@ -13,17 +13,17 @@ export const STATE_LABELS: Record<ChangeState, string> = {
 };
 
 const STATE_CLASSES: Record<ChangeState, string> = {
-  planning: 'text-state-planning border-state-planning',
-  ready: 'text-state-ready border-state-ready',
-  'in-progress': 'text-state-in-progress border-state-in-progress',
-  complete: 'text-state-complete border-state-complete',
+  planning: 'bg-state-planning border-state-planning text-badge-text font-semibold',
+  ready: 'bg-state-ready border-state-ready text-badge-text font-semibold',
+  'in-progress': 'bg-state-in-progress border-state-in-progress text-badge-text font-semibold',
+  complete: 'bg-state-complete border-state-complete text-badge-text font-semibold',
 };
 
 export const ARTIFACT_CLASSES: Record<ArtifactState, string> = {
-  done: 'text-artifact-done border-artifact-done',
-  ready: 'text-artifact-ready border-artifact-ready',
-  blocked: 'text-artifact-blocked border-artifact-blocked',
-  skipped: 'text-artifact-skipped border-artifact-skipped',
+  done: 'bg-artifact-done border-artifact-done text-badge-text font-semibold',
+  ready: 'bg-artifact-ready border-artifact-ready text-badge-text font-semibold',
+  blocked: 'bg-artifact-blocked border-artifact-blocked text-badge-text font-semibold',
+  skipped: 'bg-artifact-skipped border-artifact-skipped text-badge-text font-semibold',
 };
 
 /** Whole percent, rounded down so an unfinished list never shows 100%. */

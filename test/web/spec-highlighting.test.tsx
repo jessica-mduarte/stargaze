@@ -26,11 +26,11 @@ test('spec scenario: ADDED and REMOVED sections are labeled and colored by opera
   const added = screen.getByRole('region', { name: 'Added requirements' });
   const removed = screen.getByRole('region', { name: 'Removed requirements' });
 
-  expect(within(added).getByText('Added').className).toContain('text-delta-added');
-  expect(added.className).toContain('border-delta-added');
+  expect(within(added).getByText('Added').className).toContain('bg-delta-added');
+  expect(added.className).not.toContain('delta-'); // Only the label has color.
   expect(within(added).getByText('2 requirements')).toBeTruthy();
-  expect(within(removed).getByText('Removed').className).toContain('text-delta-removed');
-  expect(removed.className).toContain('border-delta-removed');
+  expect(within(removed).getByText('Removed').className).toContain('bg-delta-removed');
+  expect(removed.className).not.toContain('delta-');
   expect(within(removed).getByText('1 requirement')).toBeTruthy();
 
   // The Purpose section is not part of any operation.
@@ -78,7 +78,7 @@ test('the grouping finds the same requirements and scenarios as the reader', () 
 test('MODIFIED and RENAMED sections, with the rename list kept as content', () => {
   render(<Markdown source={login} spec />);
   const renamed = screen.getByRole('region', { name: 'Renamed requirements' });
-  expect(within(renamed).getByText('Renamed').className).toContain('text-delta-renamed');
+  expect(within(renamed).getByText('Renamed').className).toContain('bg-delta-renamed');
   expect(renamed.textContent).toContain('### Requirement: Sign out');
   expect(
     within(screen.getByRole('region', { name: 'Modified requirements' })).getByRole('region', {

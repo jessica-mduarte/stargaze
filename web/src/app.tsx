@@ -5,6 +5,9 @@ import { useHashLocation } from 'wouter-preact/use-hash-location';
 import { LiveContext, useApi, useConnection } from './api/hooks';
 import { LiveData, type LiveOptions } from './api/live';
 import type { ProjectResponse } from './api/types';
+import { ColorModeToggle } from './components/color-mode';
+import { StarMark, Wordmark } from './components/logo';
+import { StarField } from './components/star-field';
 import { NotificationToggle, useReviewNotifications } from './components/notifications';
 import { ChangePage } from './pages/change';
 import { ChangeDocumentPage, SpecDocumentPage } from './pages/document';
@@ -76,10 +79,12 @@ function Shell({ children }: { children: ComponentChildren }) {
 
   return (
     <div class="min-h-screen bg-surface text-text">
+      <StarField />
       <header class="border-b border-border">
         <nav class="mx-auto flex max-w-5xl items-center gap-6 px-6 py-3" aria-label="Main">
-          <Link href="/" class="font-semibold">
-            Stargaze
+          <Link href="/" class="flex items-center gap-2">
+            <StarMark size={22} />
+            <Wordmark height={20} />
           </Link>
           {project.data && <span class="text-text-muted">{project.data.name}</span>}
           <div class="ml-auto flex gap-4">
@@ -88,6 +93,7 @@ function Shell({ children }: { children: ComponentChildren }) {
             <NavLink href="/history">History</NavLink>
             <NavLink href="/logs">Logs</NavLink>
             <NotificationToggle />
+            <ColorModeToggle />
           </div>
         </nav>
       </header>

@@ -14,13 +14,13 @@ export const MEMBER_LABELS: Record<MemberState, string> = {
 };
 
 const MEMBER_CLASSES: Record<MemberState, string> = {
-  planning: 'text-state-planning border-state-planning',
-  ready: 'text-state-ready border-state-ready',
-  'in-progress': 'text-state-in-progress border-state-in-progress',
-  complete: 'text-state-complete border-state-complete',
-  archived: 'text-state-archived border-state-archived',
+  planning: 'bg-state-planning border-state-planning text-badge-text font-semibold',
+  ready: 'bg-state-ready border-state-ready text-badge-text font-semibold',
+  'in-progress': 'bg-state-in-progress border-state-in-progress text-badge-text font-semibold',
+  complete: 'bg-state-complete border-state-complete text-badge-text font-semibold',
+  archived: 'bg-state-archived border-state-archived text-badge-text font-semibold',
   // Dashed: the change does not exist yet.
-  planned: 'text-state-planned border-state-planned border-dashed',
+  planned: 'border-state-planned border-dashed text-text',
 };
 
 export function MemberBadge({ state }: { state: MemberState }) {

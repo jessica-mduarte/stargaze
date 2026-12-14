@@ -29,7 +29,7 @@
 ### D2. Two token sets, switched by an attribute
 - The theme defines base colors once and semantic tokens (`surface`, `text`, `muted`, `border`, `accent`, `focus`, state tokens) twice: under `:root` (light) and `[data-theme="dark"]`.
 - **System mode:** `prefers-color-scheme` decides which set applies, and a `matchMedia` listener switches live.
-- **Manual choice:** stored in `localStorage` (`stargaze.colorMode` = `system|light|dark`), so nothing is written to the project.
+- **Manual choice:** one button toggles Light and Dark (decided 2026-12-14: no separate System option; the system setting applies until the first switch). Stored in `localStorage` (`stargaze.colorMode` = `light|dark`), so nothing is written to the project.
 - **No flash:** a tiny script file (`theme-init.js`, served from the same origin, so it passes the CSP) runs in `<head>` before the app and sets `data-theme` from the stored choice.
 - **Alternative: Tailwind's `dark:` variant on every element.** Doubles class names on every component; switching values in one place is simpler.
 
@@ -55,6 +55,28 @@
 - **No external hosts:** a test scans the built `dist/web` files for URLs to other hosts; plus a manual offline check.
 - **Visual review:** screenshots of every route in light, dark and at 640 px, compared against the Decision record.
 
+## Screen inventory
+
+Taken from the router in `web/src/app.tsx` on 2026-12-14 (task 1.1), with screenshots at 1280 px of a demo project: the `sample` fixture plus a groups file, a pending review on `add-login`, and a stale approval on `add-export`'s proposal. Every screen sits inside the shared shell (top bar with the project name, navigation to Changes, Specs, History and Logs, and the notifications button).
+
+| Route | Screen | Main elements |
+|---|---|---|
+| `/` | Home | Project summary cards, groups section, name and state filters, change rows (state and review badges, group tags, current section, artifact chips, progress bar, warnings), empty-project guidance |
+| `/changes/:id` | Change | Header (state, review and group badges, path, schema, log link, progress), artifact pipeline, tasks by section, delta specs, documents, review history |
+| `/changes/:id/log` | Change log | Totals, task blocks with completions, labels, file lists with line counts, notes, warnings |
+| `/changes/:id/docs/*` | Document | Document list and table of contents, path and actions (raw markdown, changes since review, copy path), review panel (state, scope, message, approve or request changes, line comments), rendered markdown with spec structure highlighting |
+| `/changes/:id/docs/*`, diff on | Diff view | Change summary line and a line diff with unchanged lines folded |
+| `/changes/:id/docs/*`, raw on | Raw view | The file as plain text |
+| `/groups/:id` | Group | Title, description, progress line and bar, numbered members with state badges (including archived and planned), current marker, sections, progress |
+| `/specs` | Specs | Main specs with requirement counts |
+| `/specs/*` | Spec document | Rendered spec with requirements and scenarios |
+| `/history` | History | Archived changes, newest first, with archive dates |
+| `/history/:id` | Archived change | The change screen, read-only, with its archive date |
+| `/history/:id/log` | Archived change log | The change log, read-only |
+| `/history/:id/docs/*` | Archived document | The document screen without the review panel |
+| `/logs` | Logs | Search box, change filter, matching entries with their change, task and files |
+| any other | Page not found | Heading only |
+
 ## Decision record
 
 Filled in by the tasks in section 1. Each row is completed with the option chosen and the date before implementation uses it.
@@ -62,11 +84,45 @@ Filled in by the tasks in section 1. Each row is completed with the option chose
 | Topic | Options considered | Chosen | Date |
 |---|---|---|---|
 | Layout and navigation (sidebar or top bar, content width, density, narrow-window behavior) | to explore | pending | |
-| Color palette (base, accent, state colors, light and dark) | to explore | pending | |
-| Typography (text font, monospace font, type scale) | to explore | pending | |
+| Color palette (base, accent, state colors, light and dark) | Neutral placeholder colors; black and white with color only in badges | Black and white everywhere, color only inside badges (see Palette below). Light: maximum contrast. Dark: soft graphite, not pure black and white | 2026-12-14 |
+| Typography (text font, monospace font, type scale) | Wordmark: JetBrains Mono Bold as a font file (20–45 KB) or as outlines | Wordmark only: "Stargaze" in JetBrains Mono Bold (SIL OFL 1.1) converted to one SVG path, about 2.5 KB, no font file shipped. Text font, monospace font and type scale still pending | 2026-12-14 (wordmark) |
 | Icon set and state → icon mapping | to explore | pending | |
-| Logo and favicon | to explore | pending | |
-| Placement of the color mode control | to explore | pending | |
+| Logo and favicon | — | A four-pointed star shaped like a diamond (straight edges), next to the wordmark; both use the text color, so black in light mode and light in dark mode. 22 px star, 20 px tall wordmark in the header. Favicon: the same star in `web/public/brand/favicon.svg` (dark on a light system theme, light on a dark one) and `favicon-32.png` (dark star with a thin white outline), checked at 16 and 32 px on light and dark tabs. Star field: text stars in the side margins (see below) | 2026-12-14 |
+| Placement of the color mode control | A System / Light / Dark selector; a two-way button | A button at the right end of the top bar, after the notifications button, labeled with the mode it switches to ("Dark" or "Light") | 2026-12-14 |
+
+### Palette
+
+Chosen 2026-12-14. Every pair below was checked with the WCAG formula: text at least 4.5:1, focus ring and control borders at least 3:1, in both modes.
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `surface` | `#FFFFFF` | `#161616` | Page background |
+| `surface-muted` | `#F0F0F0` | `#212121` | Code, highlighted rows, progress track |
+| `text` | `#0A0A0A` | `#DCDCDC` | Text (13.2:1 in dark, 19.8:1 in light) |
+| `text-muted` | `#595959` | `#9A9A9A` | Secondary text (at least 5.7:1) |
+| `border` | `#0A0A0A` | `#707070` | Cards, buttons, inputs (at least 3.2:1 in dark) |
+| `border-subtle` | `#D9D9D9` | `#2C2C2C` | Inner dividers |
+| `accent` / `accent-contrast` | `#0A0A0A` / `#FFFFFF` | `#CFCFCF` / `#161616` | Progress bars, primary button, active filter, current item |
+
+**Badge fills**, the only hues, the same in both modes, with `#0A0A0A` bold text (at least 7.5:1). One meaning per color everywhere:
+
+| Fill | Meaning |
+|---|---|
+| Violet `#B794F6` | Planning |
+| Blue `#63B3ED` | Ready, artifact ready, requirement renamed |
+| Amber `#F6C343` | In progress, requirement modified |
+| Green `#5FD38D` | Complete, artifact done, approved, requirement added |
+| Cyan `#4FD1C5` | Review pending |
+| Orange `#F6965A` | Stale approval |
+| Red `#F47C7C` | Artifact blocked, changes requested, requirement removed |
+| Gray `#B3B3B3` | Archived, artifact skipped |
+| Outline only, no fill | Planned (dashed), not reviewed, group tags |
+
+**Black and white elsewhere:** links, warnings, task marks and delta counts use the text colors. Diff lines are told apart by gray backgrounds and their `+`/`−` marks. Artifact pipeline steps are black and white cards with a colored badge inside, and spec sections keep a neutral side bar with only their label colored.
+
+### Star field
+
+Chosen 2026-12-14, to live up to the name. Text characters scattered in both side margins, outside the content column: mostly four-pointed stars (`✦` `✧` `⊹` `✢`) plus `+` and `·` specks, never five-pointed ones. 18 per side, from about 7 to 36 px (mostly small, a few large) and with varied opacity for depth, in the text color (dark in light mode, light in dark mode). Fixed while the page scrolls, same layout on every visit (seeded), no animation, hidden from assistive technology and from pointer events. Shown only when the window is at least 1280 px wide, so it never overlaps content.
 
 ## Risks / Trade-offs
 

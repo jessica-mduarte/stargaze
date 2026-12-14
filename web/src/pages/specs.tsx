@@ -61,7 +61,7 @@ function SpecRow({ spec }: { spec: Spec }) {
       {spec.purpose && <p class="text-text-muted">{spec.purpose}</p>}
       {spec.changes.length > 0 && (
         <div class="flex flex-wrap items-center gap-2 text-sm">
-          <span class="text-state-in-progress">Changing in</span>
+          <span class="font-semibold">Changing in</span>
           <ul class="flex flex-wrap gap-2" aria-label="In-flight changes">
             {spec.changes.map((id) => (
               <li key={id}>

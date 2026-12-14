@@ -12,11 +12,12 @@ export const REVIEW_LABELS: Record<ReviewState, string> = {
 };
 
 const REVIEW_CLASSES: Record<ReviewState, string> = {
-  none: 'border-review-none text-review-none',
-  pending: 'border-review-pending text-review-pending',
-  approved: 'border-review-approved text-review-approved',
-  stale: 'border-review-stale text-review-stale',
-  'changes-requested': 'border-review-changes-requested text-review-changes-requested',
+  none: 'border-review-none text-text',
+  pending: 'bg-review-pending border-review-pending text-badge-text font-semibold',
+  approved: 'bg-review-approved border-review-approved text-badge-text font-semibold',
+  stale: 'bg-review-stale border-review-stale text-badge-text font-semibold',
+  'changes-requested':
+    'bg-review-changes-requested border-review-changes-requested text-badge-text font-semibold',
 };
 
 /**

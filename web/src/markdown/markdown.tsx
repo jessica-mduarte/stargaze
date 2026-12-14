@@ -190,10 +190,22 @@ function itemRanges(items: Tokens.ListItem[], start: number): LineRange[] {
 }
 
 const OPERATION_STYLES: Record<Operation, { label: string; color: string }> = {
-  added: { label: 'Added', color: 'border-delta-added text-delta-added' },
-  modified: { label: 'Modified', color: 'border-delta-modified text-delta-modified' },
-  removed: { label: 'Removed', color: 'border-delta-removed text-delta-removed' },
-  renamed: { label: 'Renamed', color: 'border-delta-renamed text-delta-renamed' },
+  added: {
+    label: 'Added',
+    color: 'bg-delta-added border-delta-added text-badge-text font-semibold',
+  },
+  modified: {
+    label: 'Modified',
+    color: 'bg-delta-modified border-delta-modified text-badge-text font-semibold',
+  },
+  removed: {
+    label: 'Removed',
+    color: 'bg-delta-removed border-delta-removed text-badge-text font-semibold',
+  },
+  renamed: {
+    label: 'Renamed',
+    color: 'bg-delta-renamed border-delta-renamed text-badge-text font-semibold',
+  },
 };
 
 function SpecGroup({
@@ -210,7 +222,7 @@ function SpecGroup({
     const requirements = node.children.filter((child) => child.kind === 'requirement').length;
     return (
       <section
-        class={`flex flex-col gap-4 border-l-4 pl-4 ${style.color}`}
+        class="flex flex-col gap-4 border-l-4 border-border pl-4"
         aria-label={`${style.label} requirements`}
         data-operation={node.operation}
       >

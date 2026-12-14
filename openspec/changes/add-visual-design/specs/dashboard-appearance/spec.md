@@ -18,15 +18,15 @@ The dashboard SHALL offer a light and a dark color mode and SHALL, by default, f
 - **THEN** the dashboard switches to dark mode without a reload
 
 ### Requirement: Manual color mode choice
-The user SHALL be able to choose System, Light, or Dark from any page. The choice SHALL be remembered by the browser for the same dashboard address and SHALL NOT be written into the project.
+The user SHALL be able to switch between Light and Dark with one control on every page. Until the user switches, the operating system setting applies. The choice SHALL be remembered by the browser for the same dashboard address and SHALL NOT be written into the project.
 
 #### Scenario: Prefer dark on a light OS
 - **WHEN** the user chooses Dark while the operating system uses light, then closes and reopens the dashboard at the same address
 - **THEN** the dashboard opens in dark mode
 
-#### Scenario: Back to system
-- **WHEN** the user chooses System
-- **THEN** the dashboard follows the operating system setting again
+#### Scenario: Switch from any page
+- **WHEN** the dashboard is in light mode and the user activates the color mode control
+- **THEN** the page switches to dark mode without a reload, and the control then offers Light
 
 #### Scenario: No flash of the wrong mode
 - **WHEN** the dashboard loads with Dark chosen

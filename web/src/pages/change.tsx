@@ -131,10 +131,12 @@ function Pipeline({ artifacts, schema }: { artifacts: ArtifactStatus[]; schema: 
             <li
               key={artifact.id}
               data-artifact={artifact.id}
-              class={`flex min-w-36 flex-col rounded-md border p-2 ${ARTIFACT_CLASSES[artifact.status]}`}
+              class="flex min-w-36 flex-col items-start gap-1 rounded-md border border-border p-2"
             >
               <span class="font-semibold">{artifact.id}</span>
-              <span class="text-sm">{ARTIFACT_LABELS[artifact.status]}</span>
+              <span class={`rounded-sm border px-1.5 text-xs ${ARTIFACT_CLASSES[artifact.status]}`}>
+                {ARTIFACT_LABELS[artifact.status]}
+              </span>
               {artifact.status === 'blocked' && artifact.missing.length > 0 && (
                 <span class="text-sm">Waiting for {artifact.missing.join(', ')}</span>
               )}
@@ -203,7 +205,7 @@ function Section({
         <h3 class="font-semibold">{title}</h3>
         {showFile && <code class="font-mono text-sm text-text-muted">{section.file}</code>}
         {section.complete && (
-          <span class="rounded-sm border border-state-complete px-2 text-xs text-state-complete">
+          <span class="rounded-sm border px-2 text-xs bg-state-complete border-state-complete text-badge-text font-semibold">
             Complete
           </span>
         )}
@@ -228,11 +230,7 @@ function Section({
 function TaskRow({ task, current }: { task: Task; current: boolean }) {
   const status = task.done ? 'done' : task.inProgress ? 'in progress' : 'not done';
   const mark = task.done ? '☑' : task.inProgress ? '◐' : '☐';
-  const markClass = task.done
-    ? 'text-state-complete'
-    : task.inProgress
-      ? 'text-state-in-progress'
-      : 'text-text-muted';
+  const markClass = task.done || task.inProgress ? 'text-text' : 'text-text-muted';
   return (
     <li
       class={`flex gap-2 rounded-sm px-2 py-1 ${current ? 'bg-surface-muted font-semibold' : ''}`}
@@ -255,10 +253,10 @@ function TaskRow({ task, current }: { task: Task; current: boolean }) {
 }
 
 const DELTA_GROUPS = [
-  { key: 'added', label: 'Added', class: 'text-delta-added' },
-  { key: 'modified', label: 'Modified', class: 'text-delta-modified' },
-  { key: 'removed', label: 'Removed', class: 'text-delta-removed' },
-  { key: 'renamed', label: 'Renamed', class: 'text-delta-renamed' },
+  { key: 'added', label: 'Added', class: 'text-text' },
+  { key: 'modified', label: 'Modified', class: 'text-text' },
+  { key: 'removed', label: 'Removed', class: 'text-text' },
+  { key: 'renamed', label: 'Renamed', class: 'text-text' },
 ] as const;
 
 function deltaNames(delta: DeltaSpec, key: (typeof DELTA_GROUPS)[number]['key']): string[] {

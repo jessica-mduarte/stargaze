@@ -2,13 +2,13 @@
 
 ## 1. Visual decisions
 
-- [ ] 1.1 Take a screen inventory: list every route from the router and capture a screenshot of each with a fixture project, and verify the inventory in `design.md` covers every route
+- [x] 1.1 Take a screen inventory: list every route from the router and capture a screenshot of each with a fixture project, and verify the inventory in `design.md` covers every route
 - [ ] 1.2 Decide the layout and navigation structure (sidebar or top bar, content width, density, breadcrumb format, behavior at 640 px) by comparing sketches on real screens, and verify the choice is recorded in the Decision record
-- [ ] 1.3 Decide the color palette (base colors, accent, one color per state) for light and dark, and verify all text/background pairs pass the contrast ratios with a contrast checker before recording it
+- [x] 1.3 Decide the color palette (base colors, accent, one color per state) for light and dark, and verify all text/background pairs pass the contrast ratios with a contrast checker before recording it
 - [ ] 1.4 Decide the typography (text font, monospace font, type scale) among open-license, self-hostable fonts, and verify the choice, license, and size are recorded and fit the 100 KB fonts-and-icons budget
 - [ ] 1.5 Decide the icon set and the state → icon mapping for every state, and verify the license and the full mapping table are recorded
-- [ ] 1.6 Create the original logo and favicon as SVG (plus a 32 px PNG fallback) in `web/public/brand/`, and verify they are legible at 16 px and 32 px on light and dark backgrounds and recorded
-- [ ] 1.7 Decide where the System / Light / Dark control sits, and verify the choice is recorded
+- [x] 1.6 Create the original logo and favicon as SVG (plus a 32 px PNG fallback) in `web/public/brand/`, and verify they are legible at 16 px and 32 px on light and dark backgrounds and recorded
+- [x] 1.7 Decide where the System / Light / Dark control sits, and verify the choice is recorded
 
 ## 2. Theme foundation
 
