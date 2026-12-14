@@ -22,6 +22,7 @@
     "build:web": "tsc -p web/tsconfig.json && vite build",
     "lint:colors": "node scripts/check-colors.ts",
     "size": "node scripts/check-size.ts",
+    "smoke": "node scripts/smoke-pack.ts",
     "typecheck": "tsc -p tsconfig.check.json && tsc -p web/tsconfig.json && tsc -p test/web/tsconfig.json"
   },
   "devDependencies": {
