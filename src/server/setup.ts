@@ -8,7 +8,17 @@ import { cliOutput, runCli } from './run-cli.js';
  */
 
 export const INIT_TIMEOUT_MS = 2 * 60_000;
-export const INIT_ARGS = ['init', '--tools', 'claude', '--scope', 'project', '--no-animation'];
+
+/** `openspec init` for one agent's `--tools` value (add-agent-choice design D4). */
+export const initArgs = (tool: string) => [
+  'init',
+  '--tools',
+  tool,
+  '--scope',
+  'project',
+  '--no-animation',
+];
+export const INIT_ARGS = initArgs('claude');
 
 export type InitResult =
   { ok: true; output: string } | { ok: false; error: string; output: string };
@@ -17,8 +27,9 @@ export async function runInit(
   folder: string,
   cli: OpenSpecCli,
   timeoutMs = INIT_TIMEOUT_MS,
+  tool = 'claude',
 ): Promise<InitResult> {
-  const run = await runCli(folder, cli, INIT_ARGS, timeoutMs);
+  const run = await runCli(folder, cli, initArgs(tool), timeoutMs);
   const output = cliOutput(run);
   if (!run.ended) return { ok: false, error: run.error, output };
   if (run.code === 0) return { ok: true, output };

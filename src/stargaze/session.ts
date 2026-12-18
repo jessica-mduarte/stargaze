@@ -1,33 +1,31 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
-import type { Command } from './command.js';
-import { permissionSummary, suggestionLabel, toolLine } from './tool-summary.js';
+import { AGENTS, type AgentId } from './agents.js';
+import { type Command, spawnArgs } from './command.js';
+import { AcpDriver } from './drivers/acp.js';
+import { ClaudeDriver } from './drivers/claude.js';
+import { CodexDriver } from './drivers/codex.js';
+import type {
+  AgentDriver,
+  DriverIO,
+  OpenPrompt,
+  PromptEntry,
+  SessionInfo,
+} from './drivers/driver.js';
 
 /*
- * The dashboard's Claude Code session (design D1–D3, D6): one long-lived `claude` process in
- * stream-json mode, started only when the user asks. Messages go in as the user's own
- * prompts; the stream comes back as a capped transcript of short entries; permission and
- * question prompts wait for the user's answer. The protocol shapes were verified against
- * Claude Code 2.1.352 (design, "Spike, task 1.2").
+ * The dashboard's agent session (add-dashboard-session D1–D3, D6; add-agent-choice D1): one
+ * long-lived agent process, started only when the user asks. Messages go in as the user's
+ * own prompts; the agent's output comes back as a capped transcript of short entries;
+ * permission and question prompts wait for the user's answer. This core owns the process,
+ * the states, the queue and the timers; a driver per protocol speaks to the agent.
  */
 
-export const SESSION_ARGS = [
-  '-p',
-  '--input-format',
-  'stream-json',
-  '--output-format',
-  'stream-json',
-  '--verbose',
-  '--permission-prompt-tool',
-  'stdio',
-];
+export { DENY_MESSAGE, MCP_POLL_MS, MCP_WAIT_MS, SESSION_ARGS } from './drivers/claude.js';
 
 export const IDLE_STOP_MS = 60 * 60 * 1000;
-export const MCP_WAIT_MS = 15_000;
-export const MCP_POLL_MS = 1000;
 export const STOP_GRACE_MS = 5000;
 export const MAX_ENTRIES = 2000;
 export const STDERR_LINES = 20;
-export const DENY_MESSAGE = 'The user denied this in the Stargaze dashboard.';
 
 export type SessionState = 'none' | 'starting' | 'ready' | 'busy' | 'waiting' | 'stopped' | 'ended';
 export type StopReason = 'user' | 'idle' | 'shutdown';
@@ -66,7 +64,7 @@ export type Entry = EntryBase &
         tool: string;
         summary: string;
         input: Record<string, unknown>;
-        /** What each of Claude Code's broader choices would do, in words. */
+        /** What each of the agent's broader choices would do, in words. */
         suggestions: string[];
         questions?: Question[];
         status: 'open' | 'allowed' | 'denied' | 'answered' | 'cancelled';
@@ -84,12 +82,19 @@ export type Entry = EntryBase &
   );
 
 /** An entry before the session gives it a number and a time. */
-type NewEntry = Entry extends infer E ? (E extends Entry ? Omit<E, 'seq' | 'at'> : never) : never;
+export type NewEntry = Entry extends infer E
+  ? E extends Entry
+    ? Omit<E, 'seq' | 'at'>
+    : never
+  : never;
 
 export interface SessionSnapshot {
   state: SessionState;
+  /** The agent of the current or last session. */
+  agent: AgentId | null;
   sessionId: string | null;
-  claudeVersion: string | null;
+  /** The agent's version, when its protocol reports it. */
+  agentVersion: string | null;
   permissionMode: string | null;
   startedAt: string | null;
   cost: number | null;
@@ -107,7 +112,12 @@ export type SessionEvent =
 
 export interface SessionOptions {
   root: string;
+  /** The agent's program; `start` may give another agent and program. */
   command: Command;
+  /** The agent (default Claude Code). */
+  agent?: AgentId;
+  /** The Stargaze version, sent as client info where a protocol asks for it. */
+  clientVersion?: string;
   idleMs?: number;
   mcpWaitMs?: number;
   mcpPollMs?: number;
@@ -117,59 +127,26 @@ export interface SessionOptions {
   spawnProcess?: typeof spawn;
 }
 
-/** A content block of an assistant or user line: only the fields Stargaze reads. */
-interface Block {
-  type?: string;
-  text?: unknown;
-  id?: unknown;
-  name?: unknown;
-  input?: Record<string, unknown>;
-  is_error?: unknown;
-  content?: unknown;
-}
-
-/** One stream-json line from Claude Code: only the fields Stargaze reads. */
-interface Line {
-  type?: string;
-  subtype?: string;
-  session_id?: string;
-  permissionMode?: unknown;
-  message?: { content?: unknown };
-  request_id?: unknown;
-  request?: {
-    subtype?: string;
-    tool_name?: unknown;
-    input?: Record<string, unknown>;
-    permission_suggestions?: unknown;
-    tool_use_id?: unknown;
-  };
-  response?: { subtype?: string; request_id?: string; response?: Record<string, unknown> };
-  total_cost_usd?: unknown;
-  is_error?: unknown;
-  result?: unknown;
-}
-
-const blocks = (content: unknown): Block[] => (Array.isArray(content) ? (content as Block[]) : []);
-
 interface Outgoing {
   text: string;
   requestId?: number;
 }
 
-interface Pending {
-  entry: Extract<Entry, { kind: 'prompt' }>;
-  input: Record<string, unknown>;
-  suggestions: unknown[];
+export interface StartOptions {
+  agent: AgentId;
+  command: Command;
 }
 
 /** One dashboard session. A stopped or ended session keeps its transcript; start() resets it. */
 export class AgentSession {
   private child: ChildProcessWithoutNullStreams | null = null;
+  private driver: AgentDriver | null = null;
+  private agent: AgentId | null = null;
   private state: SessionState = 'none';
   private entries: Entry[] = [];
   private seq = 0;
   private sessionId: string | null = null;
-  private claudeVersion: string | null = null;
+  private agentVersion: string | null = null;
   private permissionMode: string | null = null;
   private startedAt: string | null = null;
   private cost: number | null = null;
@@ -177,16 +154,14 @@ export class AgentSession {
   private outbox: Outgoing[] = [];
   private currentRequest: number | undefined;
   private interrupted = false;
-  private prompts = new Map<string, Pending>();
-  /** This turn's tool lines by tool call id, so a permission prompt can replace its line. */
-  private toolLines = new Map<string, Entry>();
+  private prompts = new Map<string, OpenPrompt>();
   private stderr: string[] = [];
   private lastError: string | null = null;
+  /** Why the agent refused the session, when it did. */
+  private failure: string | null = null;
   private stopping: StopReason | null = null;
   private idleTimer: NodeJS.Timeout | undefined;
-  private mcpTimer: NodeJS.Timeout | undefined;
   private killTimer: NodeJS.Timeout | undefined;
-  private controlSeq = 0;
   private listeners = new Set<(event: SessionEvent) => void>();
   private exited: Promise<void> = Promise.resolve();
 
@@ -221,8 +196,9 @@ export class AgentSession {
   private status(): Omit<SessionSnapshot, 'entries'> {
     return {
       state: this.state,
+      agent: this.agent,
       sessionId: this.sessionId,
-      claudeVersion: this.claudeVersion,
+      agentVersion: this.agentVersion,
       permissionMode: this.permissionMode,
       startedAt: this.startedAt,
       cost: this.cost,
@@ -249,19 +225,62 @@ export class AgentSession {
     this.emit({ type: 'update', entry });
   }
 
-  /** Starts Claude Code. Throws when a session is already running. */
-  start(): void {
+  /** What the driver may do to the session. */
+  private io(): DriverIO {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const session = this;
+    return {
+      root: this.options.root,
+      clientVersion: this.options.clientVersion ?? '0.0.0',
+      get state() {
+        return session.state;
+      },
+      get interrupted() {
+        return session.interrupted;
+      },
+      add: (entry) => this.add(entry),
+      update: (entry) => this.update(entry),
+      write: (message) => this.write(message),
+      ready: () => this.becomeReady(),
+      fail: (message) => this.fail(message),
+      info: (info) => this.setInfo(info),
+      prompt: (entry, data) => this.openPrompt(entry, data),
+      turnEnded: (error) => this.turnEnded(error),
+    };
+  }
+
+  private createDriver(agent: AgentId): AgentDriver {
+    const spec = AGENTS[agent];
+    const io = this.io();
+    switch (spec.protocol) {
+      case 'claude':
+        return new ClaudeDriver(io, this.options);
+      case 'acp':
+        return new AcpDriver(io, spec.args);
+      case 'codex':
+        return new CodexDriver(io, spec.args);
+    }
+  }
+
+  /** Starts the agent (Claude Code unless another is given). Throws when one is running. */
+  start(with_?: StartOptions): void {
     if (this.running) throw new Error('A session is already running.');
     this.reset();
-    const { command, root } = this.options;
+    const agent = with_?.agent ?? this.options.agent ?? 'claude';
+    const command = with_?.command ?? this.options.command;
+    const driver = this.createDriver(agent);
     const spawnProcess = this.options.spawnProcess ?? spawn;
-    const child = spawnProcess(command.file, [...command.prefix, ...SESSION_ARGS], {
-      cwd: root,
+    const run = spawnArgs(command, driver.args);
+    const child = spawnProcess(run.file, run.args, {
+      cwd: this.options.root,
       shell: false,
       windowsHide: true,
+      windowsVerbatimArguments: run.windowsVerbatimArguments,
       stdio: ['pipe', 'pipe', 'pipe'],
     }) as ChildProcessWithoutNullStreams;
     this.child = child;
+    this.driver = driver;
+    this.agent = agent;
     this.startedAt = this.now.toISOString();
     this.setState('starting');
     this.add({ kind: 'notice', text: 'Session started.' });
@@ -276,7 +295,7 @@ export class AgentSession {
       while ((index = buffer.indexOf('\n')) >= 0) {
         const line = buffer.slice(0, index).trim();
         buffer = buffer.slice(index + 1);
-        if (line) this.handleLine(line);
+        if (line && this.child === child) driver.line(line);
       }
     });
     child.stderr.setEncoding('utf8');
@@ -298,14 +317,14 @@ export class AgentSession {
     });
     child.on('close', exit);
 
-    this.control({ subtype: 'initialize' });
-    this.waitForMcp();
+    driver.open();
   }
 
   private reset(): void {
     this.entries = [];
+    this.agent = null;
     this.sessionId = null;
-    this.claudeVersion = null;
+    this.agentVersion = null;
     this.permissionMode = null;
     this.cost = null;
     this.reason = null;
@@ -313,32 +332,33 @@ export class AgentSession {
     this.currentRequest = undefined;
     this.interrupted = false;
     this.prompts.clear();
-    this.toolLines.clear();
     this.stderr = [];
     this.lastError = null;
+    this.failure = null;
     this.stopping = null;
   }
 
-  /** Polls `mcp_status` until no server is pending, for at most mcpWaitMs (design D1). */
-  private waitForMcp(): void {
-    const deadline = Date.now() + (this.options.mcpWaitMs ?? MCP_WAIT_MS);
-    const poll = () => {
-      if (this.state !== 'starting') return;
-      if (Date.now() >= deadline) return this.becomeReady();
-      this.control({ subtype: 'mcp_status' }, (response) => {
-        const servers = (response?.mcpServers ?? []) as { status?: string }[];
-        if (servers.every((server) => server.status !== 'pending')) this.becomeReady();
-        else this.mcpTimer = setTimeout(poll, this.options.mcpPollMs ?? MCP_POLL_MS);
-      });
-    };
-    poll();
+  private setInfo(info: SessionInfo): void {
+    if (info.sessionId !== undefined) this.sessionId = info.sessionId;
+    if (info.version !== undefined) this.agentVersion = info.version;
+    if (info.cost !== undefined) this.cost = info.cost;
+    if (info.permissionMode !== undefined && info.permissionMode !== this.permissionMode) {
+      this.permissionMode = info.permissionMode;
+      this.emit({ type: 'state', snapshot: this.status() });
+    }
   }
 
   private becomeReady(): void {
-    clearTimeout(this.mcpTimer);
     if (this.state !== 'starting') return;
     this.setState('ready');
     this.flush();
+  }
+
+  /** The agent refused the session: end it with the agent's message. */
+  private fail(message: string): void {
+    if (!this.child || this.failure) return;
+    this.failure = message;
+    this.child.kill();
   }
 
   /** Sends a message, or queues it until the session is ready or the turn ends. */
@@ -362,7 +382,7 @@ export class AgentSession {
       text: next.text,
       ...(next.requestId !== undefined ? { requestId: next.requestId } : {}),
     });
-    this.write({ type: 'user', message: { role: 'user', content: next.text } });
+    this.driver?.send(next.text);
     this.setState('busy');
   }
 
@@ -373,33 +393,29 @@ export class AgentSession {
     }, this.options.idleMs ?? IDLE_STOP_MS);
   }
 
+  private openPrompt(
+    fields: Omit<PromptEntry, 'kind' | 'seq' | 'at' | 'status'>,
+    data: unknown,
+  ): PromptEntry {
+    const entry = this.add({ kind: 'prompt', ...fields, status: 'open' }) as PromptEntry;
+    this.prompts.set(entry.id, { entry, data });
+    if (this.state === 'busy') this.setState('waiting');
+    return entry;
+  }
+
   /** Answers an open prompt. The first answer wins. */
   answer(id: string, answer: PromptAnswer): 'ok' | 'not-found' | 'answered' {
-    const pending = this.prompts.get(id);
-    if (!pending) {
+    const open = this.prompts.get(id);
+    if (!open || !this.driver) {
       return this.entries.some((entry) => entry.kind === 'prompt' && entry.id === id)
         ? 'answered'
         : 'not-found';
     }
     this.prompts.delete(id);
-    const { entry, input, suggestions } = pending;
-    if (answer.kind === 'deny') {
-      this.respond(id, { behavior: 'deny', message: DENY_MESSAGE });
-      entry.status = 'denied';
-    } else if (answer.kind === 'answers') {
-      this.respond(id, { behavior: 'allow', updatedInput: { ...input, answers: answer.answers } });
-      entry.status = 'answered';
-    } else {
-      const chosen = answer.suggestion === undefined ? undefined : suggestions[answer.suggestion];
-      this.respond(id, {
-        behavior: 'allow',
-        updatedInput: input,
-        ...(chosen !== undefined ? { updatedPermissions: [chosen] } : {}),
-      });
-      entry.status = 'allowed';
-      if (chosen !== undefined) entry.applied = entry.suggestions[answer.suggestion!];
-    }
-    this.update(entry);
+    const result = this.driver.answer(open, answer);
+    open.entry.status = result.status;
+    if (result.applied !== undefined) open.entry.applied = result.applied;
+    this.update(open.entry);
     if (this.state === 'waiting' && this.prompts.size === 0) this.setState('busy');
     return 'ok';
   }
@@ -408,7 +424,7 @@ export class AgentSession {
   interrupt(): boolean {
     if (this.state !== 'busy' && this.state !== 'waiting') return false;
     this.interrupted = true;
-    this.control({ subtype: 'interrupt' });
+    this.driver?.interrupt([...this.prompts.values()]);
     this.cancelPrompts();
     if (this.state === 'waiting') this.setState('busy');
     return true;
@@ -422,13 +438,33 @@ export class AgentSession {
     this.prompts.clear();
   }
 
+  private turnEnded(error?: string): void {
+    const requestId = this.currentRequest;
+    this.currentRequest = undefined;
+    const outcome = this.interrupted ? 'stopped' : error !== undefined ? 'error' : 'done';
+    if (outcome === 'error') this.lastError = error!;
+    this.add({
+      kind: 'turn',
+      outcome,
+      ...(outcome === 'error' ? { error } : {}),
+      ...(this.cost !== null ? { cost: this.cost } : {}),
+      ...(requestId !== undefined ? { requestId } : {}),
+    });
+    this.interrupted = false;
+    this.cancelPrompts();
+    if (this.state === 'busy' || this.state === 'waiting') {
+      this.setState('ready');
+      this.flush();
+    }
+  }
+
   /** Stops the process: close its input, then kill it after a grace period. */
   async stop(reason: StopReason = 'user'): Promise<void> {
     const child = this.child;
     if (!child || !this.running) return;
     this.stopping = reason;
     clearTimeout(this.idleTimer);
-    clearTimeout(this.mcpTimer);
+    this.driver?.close();
     child.stdin.end();
     this.killTimer = setTimeout(() => child.kill(), this.options.stopGraceMs ?? STOP_GRACE_MS);
     await this.exited;
@@ -442,7 +478,7 @@ export class AgentSession {
   private onExit(code: number | null): void {
     clearTimeout(this.killTimer);
     clearTimeout(this.idleTimer);
-    clearTimeout(this.mcpTimer);
+    this.driver?.close();
     this.child = null;
     this.cancelPrompts();
     this.outbox = [];
@@ -458,7 +494,7 @@ export class AgentSession {
       this.setState('stopped');
       return;
     }
-    const detail = this.stderr.join('\n') || this.lastError;
+    const detail = this.failure ?? (this.stderr.join('\n') || this.lastError);
     this.reason = detail || `The agent exited with code ${code ?? 'unknown'}.`;
     this.add({ kind: 'notice', text: `Session ended: ${this.reason}` });
     this.setState('ended');
@@ -466,163 +502,5 @@ export class AgentSession {
 
   private write(message: unknown): void {
     this.child?.stdin.write(`${JSON.stringify(message)}\n`);
-  }
-
-  private respond(requestId: string, response: unknown): void {
-    this.write({
-      type: 'control_response',
-      response: { subtype: 'success', request_id: requestId, response },
-    });
-  }
-
-  private controlCallbacks = new Map<
-    string,
-    (response: Record<string, unknown> | undefined) => void
-  >();
-
-  private control(
-    request: Record<string, unknown>,
-    callback?: (response: Record<string, unknown> | undefined) => void,
-  ): void {
-    const id = `stargaze-${++this.controlSeq}`;
-    if (callback) this.controlCallbacks.set(id, callback);
-    this.write({ type: 'control_request', request_id: id, request });
-  }
-
-  private handleLine(line: string): void {
-    let message: Line;
-    try {
-      message = JSON.parse(line) as Line;
-    } catch {
-      return; // Not a protocol line; ignored (design D2).
-    }
-    switch (message.type) {
-      case 'system':
-        if (message.subtype === 'init') this.sessionId = message.session_id ?? this.sessionId;
-        if (message.subtype === 'status' && typeof message.permissionMode === 'string') {
-          this.permissionMode = message.permissionMode;
-          this.emit({ type: 'state', snapshot: this.status() });
-        }
-        return;
-      case 'assistant':
-        return this.onAssistant(blocks(message.message?.content));
-      case 'user':
-        return this.onToolResults(blocks(message.message?.content));
-      case 'control_request':
-        return this.onControlRequest(message);
-      case 'control_response': {
-        const response = message.response ?? {};
-        const id = response.request_id ?? '';
-        const callback = this.controlCallbacks.get(id);
-        this.controlCallbacks.delete(id);
-        if (response.subtype === 'success' && response.response?.claude_code_version) {
-          this.claudeVersion = String(response.response.claude_code_version);
-          if (typeof response.response.current_permission_mode === 'string')
-            this.permissionMode = response.response.current_permission_mode;
-        }
-        callback?.(response.subtype === 'success' ? response.response : undefined);
-        return;
-      }
-      case 'result':
-        return this.onResult(message);
-      default:
-        return;
-    }
-  }
-
-  private onAssistant(content: Block[]): void {
-    for (const block of content) {
-      if (block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
-        this.add({ kind: 'assistant', text: block.text });
-      } else if (block.type === 'tool_use' && typeof block.name === 'string') {
-        if (block.name === 'AskUserQuestion') continue; // Shown as its prompt instead.
-        const line = this.add({
-          kind: 'tool',
-          text: toolLine(this.options.root, block.name, block.input),
-        });
-        if (typeof block.id === 'string') this.toolLines.set(block.id, line);
-      }
-    }
-  }
-
-  private onToolResults(content: Block[]): void {
-    for (const block of content) {
-      if (block.type !== 'tool_result' || block.is_error !== true) continue;
-      const text = Array.isArray(block.content)
-        ? (block.content as { text?: string }[]).map((part) => part.text ?? '').join(' ')
-        : String(block.content ?? '');
-      if (this.interrupted || text === DENY_MESSAGE) continue; // Already shown.
-      this.add({ kind: 'tool', text: text.split('\n')[0]!.slice(0, 200), error: true });
-    }
-  }
-
-  private onControlRequest(message: Line): void {
-    const request = message.request ?? {};
-    const id = String(message.request_id);
-    if (request.subtype !== 'can_use_tool') {
-      // Hooks and other host features are not offered; answer so the turn never blocks.
-      this.write({
-        type: 'control_response',
-        response: { subtype: 'error', request_id: id, error: 'Not supported by Stargaze.' },
-      });
-      return;
-    }
-    const tool = String(request.tool_name ?? 'tool');
-    const input = request.input ?? {};
-    const suggestions = Array.isArray(request.permission_suggestions)
-      ? (request.permission_suggestions as unknown[])
-      : [];
-    const questions =
-      tool === 'AskUserQuestion' && Array.isArray(input.questions)
-        ? (input.questions as Question[])
-        : undefined;
-    const entry = this.add({
-      kind: 'prompt',
-      id,
-      tool,
-      summary: permissionSummary(this.options.root, tool, input),
-      input,
-      suggestions: suggestions.map(suggestionLabel),
-      ...(questions ? { questions } : {}),
-      status: 'open',
-    }) as Extract<Entry, { kind: 'prompt' }>;
-    this.prompts.set(id, { entry, input, suggestions });
-    // Claude Code names the tool before asking; the card now says it, so the line would
-    // read as if the tool had already run.
-    const line = this.toolLines.get(String(request.tool_use_id));
-    if (line?.kind === 'tool') {
-      line.replaced = true;
-      this.update(line);
-    }
-    if (this.state === 'busy') this.setState('waiting');
-  }
-
-  private onResult(message: Line): void {
-    this.toolLines.clear();
-    if (typeof message.total_cost_usd === 'number') this.cost = message.total_cost_usd;
-    this.sessionId = message.session_id ?? this.sessionId;
-    const requestId = this.currentRequest;
-    this.currentRequest = undefined;
-    const outcome = this.interrupted
-      ? 'stopped'
-      : message.is_error === true || message.subtype !== 'success'
-        ? 'error'
-        : 'done';
-    const error =
-      outcome === 'error' ? String(message.result ?? message.subtype ?? 'error') : undefined;
-    if (error) this.lastError = error;
-    this.add({
-      kind: 'turn',
-      outcome,
-      ...(error ? { error } : {}),
-      ...(this.cost !== null ? { cost: this.cost } : {}),
-      ...(requestId !== undefined ? { requestId } : {}),
-    });
-    this.interrupted = false;
-    this.cancelPrompts();
-    if (this.state === 'busy' || this.state === 'waiting') {
-      this.setState('ready');
-      this.flush();
-    }
   }
 }

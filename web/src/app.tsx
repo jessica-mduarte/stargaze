@@ -9,8 +9,10 @@ import { ColorModeToggle } from './components/color-mode';
 import { StarMark, Wordmark } from './components/logo';
 import { StarField } from './components/star-field';
 import { Tutorial, tutorialDismissed } from './components/tutorial';
+import { GuidedSetup, GuidedSetupContext } from './components/guided-setup';
 import { NotificationToggle, useReviewNotifications } from './components/notifications';
 import { AgentStatusLine } from './components/requests';
+import { AgentChoiceProvider } from './components/agent-choice';
 import { SessionPanel, SessionPanelProvider } from './components/session';
 import { ChangePage } from './pages/change';
 import { ChangeDocumentPage, SpecDocumentPage } from './pages/document';
@@ -93,10 +95,15 @@ function SetupGate({ children }: { children: ComponentChildren }) {
   if (!setup.data) {
     return setup.error ? <Notice>Could not reach Stargaze: {setup.error}</Notice> : null;
   }
-  if (setup.data.setup) {
-    return <SetupPage setup={setup.data} onDone={() => navigate('/onboarding')} />;
-  }
-  return <>{children}</>;
+  return (
+    <AgentChoiceProvider folder={setup.data.folder}>
+      {setup.data.setup ? (
+        <SetupPage setup={setup.data} onDone={() => navigate('/onboarding')} />
+      ) : (
+        children
+      )}
+    </AgentChoiceProvider>
+  );
 }
 
 function Shell({ children }: { children: ComponentChildren }) {
@@ -106,53 +113,73 @@ function Shell({ children }: { children: ComponentChildren }) {
   useReviewNotifications(project.data?.changes, navigate);
   // Opens once per page load on the home page until dismissed for good.
   const [guide, setGuide] = useState(() => location === '/' && !tutorialDismissed());
+  const [setupOpen, setSetupOpen] = useState(false);
+  // The guided setup is offered only in an empty project: no steering, no active or archived
+  // change, no spec (add-guided-setup D1).
+  const data = project.data;
+  const empty = Boolean(
+    data &&
+    !data.steering &&
+    data.changes.length === 0 &&
+    data.summary.specs === 0 &&
+    data.summary.archived === 0,
+  );
+  const openSetup = () => {
+    setGuide(false);
+    setSetupOpen(true);
+  };
 
   return (
-    <SessionPanelProvider>
-      <div class="min-h-screen bg-surface text-text">
-        <StarField />
-        <header class="relative z-10 border-b border-border bg-surface">
-          <nav class="mx-auto flex max-w-5xl items-center gap-6 px-6 py-3" aria-label="Main">
-            <Link href="/" class="flex items-center gap-2">
-              <StarMark size={22} />
-              <Wordmark height={20} />
-            </Link>
-            {project.data && <span class="text-text-muted">{project.data.name}</span>}
-            <div class="ml-auto flex gap-4">
-              <NavLink href="/">Changes</NavLink>
-              <NavLink href="/specs">Specs</NavLink>
-              <NavLink href="/history">History</NavLink>
-              <NavLink href="/logs">Logs</NavLink>
-              <button type="button" class="text-text-muted" onClick={() => setGuide(true)}>
-                Guide
-              </button>
-              <NotificationToggle />
-              <ColorModeToggle />
+    <GuidedSetupContext.Provider value={{ available: empty, open: openSetup }}>
+      <SessionPanelProvider>
+        <div class="min-h-screen bg-surface text-text">
+          <StarField />
+          <header class="relative z-10 border-b border-border bg-surface">
+            <nav class="mx-auto flex max-w-5xl items-center gap-6 px-6 py-3" aria-label="Main">
+              <Link href="/" class="flex items-center gap-2">
+                <StarMark size={22} />
+                <Wordmark height={20} />
+              </Link>
+              {project.data && <span class="text-text-muted">{project.data.name}</span>}
+              <div class="ml-auto flex gap-4">
+                <NavLink href="/">Changes</NavLink>
+                <NavLink href="/specs">Specs</NavLink>
+                <NavLink href="/history">History</NavLink>
+                <NavLink href="/logs">Logs</NavLink>
+                <button type="button" class="text-text-muted" onClick={() => setGuide(true)}>
+                  Guide
+                </button>
+                <NotificationToggle />
+                <ColorModeToggle />
+              </div>
+            </nav>
+            <div class="mx-auto max-w-5xl px-6 pb-2">
+              <AgentStatusLine />
             </div>
-          </nav>
-          <div class="mx-auto max-w-5xl px-6 pb-2">
-            <AgentStatusLine />
-          </div>
-        </header>
+          </header>
 
-        {connection === 'reconnecting' && (
-          <Notice>Lost the connection to Stargaze. Reconnecting…</Notice>
-        )}
-        {project.data?.store && (
-          <Notice>
-            This project's config declares the store "{project.data.store}". Changes kept in an
-            OpenSpec store are not shown in this version; the changes in this folder are.
-          </Notice>
-        )}
-        {project.error && !project.data && (
-          <Notice>Could not load the project: {project.error}</Notice>
-        )}
+          {connection === 'reconnecting' && (
+            <Notice>Lost the connection to Stargaze. Reconnecting…</Notice>
+          )}
+          {project.data?.store && (
+            <Notice>
+              This project's config declares the store "{project.data.store}". Changes kept in an
+              OpenSpec store are not shown in this version; the changes in this folder are.
+            </Notice>
+          )}
+          {project.error && !project.data && (
+            <Notice>Could not load the project: {project.error}</Notice>
+          )}
 
-        <main class="mx-auto max-w-5xl px-6 py-6">{children}</main>
-        <SessionPanel />
-        {guide && <Tutorial onClose={() => setGuide(false)} />}
-      </div>
-    </SessionPanelProvider>
+          <main class="mx-auto max-w-5xl px-6 py-6">{children}</main>
+          <SessionPanel />
+          {guide && (
+            <Tutorial onClose={() => setGuide(false)} onSetUp={empty ? openSetup : undefined} />
+          )}
+          {setupOpen && <GuidedSetup onClose={() => setSetupOpen(false)} />}
+        </div>
+      </SessionPanelProvider>
+    </GuidedSetupContext.Provider>
   );
 }
 

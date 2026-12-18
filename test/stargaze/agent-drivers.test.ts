@@ -1,0 +1,331 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import type { AgentId } from '../../src/stargaze/agents.js';
+import { ALWAYS_LABEL, LOGIN_HINT } from '../../src/stargaze/drivers/acp.js';
+import { CODEX_LOGIN, SESSION_LABEL } from '../../src/stargaze/drivers/codex.js';
+import { AgentSession, type Entry, type SessionState } from '../../src/stargaze/session.js';
+
+/*
+ * The ACP and Codex drivers through the real session core, against fake agents that speak
+ * each protocol (add-agent-choice design D9).
+ */
+
+let dir: string;
+let session: AgentSession;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'stargaze-drivers-'));
+});
+
+afterEach(async () => {
+  await session?.stop('shutdown');
+  delete process.env.FAKE_AGENT_NOLOGIN;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function start(agent: AgentId, fake: string, env: Record<string, string> = {}) {
+  Object.assign(process.env, { FAKE_AGENT_LOG: join(dir, 'received.jsonl'), ...env });
+  session = new AgentSession({
+    root: dir,
+    command: { file: process.execPath, prefix: [] },
+    clientVersion: '0.4.0',
+    stopGraceMs: 500,
+  });
+  session.start({
+    agent,
+    command: { file: process.execPath, prefix: [join(import.meta.dirname, fake)] },
+  });
+}
+
+/** A line the fake received: only the fields the tests read. */
+interface Received {
+  jsonrpc?: string;
+  method?: string;
+  params?: Record<string, unknown>;
+  result?: { outcome?: unknown; decision?: unknown };
+}
+
+const received = (): Received[] =>
+  readFileSync(join(dir, 'received.jsonl'), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+
+async function until(check: () => boolean, ms = 5000) {
+  const deadline = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error('timed out');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+const state = () => session.snapshot().state;
+const waitState = (target: SessionState) => until(() => state() === target);
+const entries = (kind?: Entry['kind']) =>
+  session.snapshot().entries.filter((entry) => !kind || entry.kind === kind);
+const turns = () => entries('turn') as Extract<Entry, { kind: 'turn' }>[];
+const prompts = () => entries('prompt') as Extract<Entry, { kind: 'prompt' }>[];
+const texts = () =>
+  entries()
+    .filter((entry) => entry.kind !== 'turn' && entry.kind !== 'prompt')
+    .map((entry) => [
+      entry.kind,
+      'text' in entry ? entry.text : '',
+      'error' in entry && entry.error ? 'error' : '',
+    ]);
+
+describe('ACP (Cursor, OpenCode)', () => {
+  test('handshake with no file system or terminal, then a turn with streamed text', async () => {
+    start('opencode', 'fake-acp.mjs');
+    await waitState('ready');
+    const [init, created] = received();
+    expect(init).toMatchObject({
+      jsonrpc: '2.0',
+      method: 'initialize',
+      params: {
+        protocolVersion: 1,
+        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        clientInfo: { name: 'stargaze', version: '0.4.0' },
+      },
+    });
+    expect(created).toMatchObject({ method: 'session/new', params: { cwd: dir, mcpServers: [] } });
+    expect(session.snapshot()).toMatchObject({
+      agent: 'opencode',
+      agentVersion: '1.2.3',
+      sessionId: 'acp-session',
+    });
+
+    session.send('say:Hello there');
+    await until(() => turns().length === 1);
+    expect(turns()[0]!.outcome).toBe('done');
+    // Thoughts are not shown; the two chunks are one entry.
+    expect(texts()).toEqual([
+      ['notice', 'Session started.', ''],
+      ['user', 'say:Hello there', ''],
+      ['assistant', 'Hello there', ''],
+    ]);
+    // The text goes in unchanged.
+    expect(received().find((line) => line.method === 'session/prompt')!.params).toEqual({
+      sessionId: 'acp-session',
+      prompt: [{ type: 'text', text: 'say:Hello there' }],
+    });
+  });
+
+  test('a permission prompt: Allow picks allow_once; the tool line is replaced by the card', async () => {
+    start('cursor', 'fake-acp.mjs');
+    await waitState('ready');
+    session.send('edit:design.md');
+    await until(() => prompts().length === 1);
+    expect(state()).toBe('waiting');
+    expect(prompts()[0]).toMatchObject({
+      tool: 'edit',
+      summary: 'Edit design.md',
+      input: { path: 'design.md' },
+      suggestions: [ALWAYS_LABEL],
+      status: 'open',
+    });
+    expect(entries('tool')[0]).toMatchObject({ text: 'Edit design.md', replaced: true });
+    expect(session.answer(prompts()[0]!.id, { kind: 'allow' })).toBe('ok');
+    await until(() => turns().length === 1);
+    expect(entries('assistant').at(-1)).toMatchObject({ text: 'edited with once' });
+    expect(prompts()[0]!.status).toBe('allowed');
+    const answer = received().find((line) => line.result?.outcome);
+    expect(answer!.result).toEqual({ outcome: { outcome: 'selected', optionId: 'once' } });
+  });
+
+  test('the "always" choice and Deny', async () => {
+    start('cursor', 'fake-acp.mjs');
+    await waitState('ready');
+    session.send('edit:a.md');
+    await until(() => prompts().length === 1);
+    session.answer(prompts()[0]!.id, { kind: 'allow', suggestion: 0 });
+    await until(() => turns().length === 1);
+    expect(prompts()[0]).toMatchObject({ status: 'allowed', applied: ALWAYS_LABEL });
+    expect(entries('assistant').at(-1)).toMatchObject({ text: 'edited with always' });
+
+    session.send('edit:b.md');
+    await until(() => prompts().length === 2);
+    session.answer(prompts()[1]!.id, { kind: 'deny' });
+    await until(() => turns().length === 2);
+    expect(prompts()[1]!.status).toBe('denied');
+    expect(entries('assistant').at(-1)).toMatchObject({ text: 'denied' });
+  });
+
+  test('Stop sends session/cancel and answers open permission requests as cancelled', async () => {
+    start('opencode', 'fake-acp.mjs');
+    await waitState('ready');
+    session.send('edit:c.md');
+    await until(() => prompts().length === 1);
+    expect(session.interrupt()).toBe(true);
+    await until(() => turns().length === 1);
+    expect(turns()[0]!.outcome).toBe('stopped');
+    expect(prompts()[0]!.status).toBe('cancelled');
+    const lines = received();
+    expect(lines.find((line) => line.method === 'session/cancel')!.params).toEqual({
+      sessionId: 'acp-session',
+    });
+    expect(lines.find((line) => line.result?.outcome)!.result).toEqual({
+      outcome: { outcome: 'cancelled' },
+    });
+    // The session stays usable.
+    session.send('say:again');
+    await until(() => turns().length === 2);
+    expect(turns()[1]!.outcome).toBe('done');
+  });
+
+  test('a stop during a running tool ends the turn as stopped', async () => {
+    start('opencode', 'fake-acp.mjs');
+    await waitState('ready');
+    session.send('slow');
+    await until(() => entries('tool').length === 1);
+    expect(entries('tool')[0]).toMatchObject({ text: 'Run `npm test`' });
+    session.interrupt();
+    await until(() => turns().length === 1);
+    expect(turns()[0]!.outcome).toBe('stopped');
+  });
+
+  test('a client method Stargaze does not offer gets an error, and the turn goes on', async () => {
+    start('opencode', 'fake-acp.mjs');
+    await waitState('ready');
+    session.send('fs');
+    await until(() => turns().length === 1);
+    expect(entries('assistant').at(-1)).toMatchObject({ text: 'fs error -32601' });
+  });
+
+  test('a refusal ends the turn as an error with its reason; garbage lines are ignored', async () => {
+    start('opencode', 'fake-acp.mjs');
+    await waitState('ready');
+    session.send('refuse');
+    await until(() => turns().length === 1);
+    expect(turns()[0]).toMatchObject({ outcome: 'error', error: 'The agent refused to continue.' });
+    session.send('garbage');
+    await until(() => turns().length === 2);
+    expect(turns()[1]!.outcome).toBe('done');
+  });
+
+  test('auth required ends the session with the agent message and the login hint', async () => {
+    start('opencode', 'fake-acp.mjs', { FAKE_AGENT_NOLOGIN: '1' });
+    await waitState('ended');
+    expect(session.snapshot().reason).toBe(`Authentication required. ${LOGIN_HINT}`);
+  });
+
+  test('an unexpected exit ends the session with the stderr lines', async () => {
+    start('cursor', 'fake-acp.mjs');
+    await waitState('ready');
+    session.send('crash');
+    await waitState('ended');
+    expect(session.snapshot().reason).toBe('agent failure line 1\nagent failure line 2');
+  });
+});
+
+describe('Codex app-server', () => {
+  test('handshake without the jsonrpc field, account check, thread, and a streamed turn', async () => {
+    start('codex', 'fake-codex.mjs');
+    await waitState('ready');
+    const lines = received();
+    expect(lines.map((line) => line.method)).toEqual([
+      'initialize',
+      'initialized',
+      'account/read',
+      'thread/start',
+    ]);
+    expect(lines.every((line) => !('jsonrpc' in line))).toBe(true);
+    expect(lines[0]!.params).toEqual({
+      clientInfo: { name: 'stargaze', title: 'Stargaze', version: '0.4.0' },
+    });
+    expect(lines[3]!.params).toEqual({ cwd: dir });
+    const snapshot = session.snapshot();
+    expect(snapshot).toMatchObject({
+      agent: 'codex',
+      agentVersion: 'codex_fake/0.9.0',
+      sessionId: 'thr_fake',
+    });
+    // The account is never kept.
+    expect(JSON.stringify(snapshot)).not.toContain('secret@example.com');
+
+    session.send('say:Hello Codex');
+    await until(() => turns().length === 1);
+    expect(turns()[0]!.outcome).toBe('done');
+    expect(texts()).toEqual([
+      ['notice', 'Session started.', ''],
+      ['user', 'say:Hello Codex', ''],
+      ['assistant', 'Hello Codex', ''],
+    ]);
+    expect(received().find((line) => line.method === 'turn/start')!.params).toEqual({
+      threadId: 'thr_fake',
+      input: [{ type: 'text', text: 'say:Hello Codex' }],
+    });
+  });
+
+  test('a command approval: Allow is accept, the session choice is acceptForSession', async () => {
+    start('codex', 'fake-codex.mjs');
+    await waitState('ready');
+    session.send('run:npm test');
+    await until(() => prompts().length === 1);
+    expect(prompts()[0]).toMatchObject({
+      tool: 'command',
+      summary: 'Run npm test',
+      suggestions: [SESSION_LABEL],
+    });
+    expect(entries('tool')[0]).toMatchObject({ text: 'Ran npm test', replaced: true });
+    session.answer(prompts()[0]!.id, { kind: 'allow' });
+    await until(() => turns().length === 1);
+    expect(entries('assistant').at(-1)).toMatchObject({ text: 'decision accept' });
+
+    session.send('run:npm run build');
+    await until(() => prompts().length === 2);
+    session.answer(prompts()[1]!.id, { kind: 'allow', suggestion: 0 });
+    await until(() => turns().length === 2);
+    expect(prompts()[1]).toMatchObject({ status: 'allowed', applied: SESSION_LABEL });
+    expect(entries('assistant').at(-1)).toMatchObject({ text: 'decision acceptForSession' });
+  });
+
+  test('a file change approval names the files; Deny is decline', async () => {
+    start('codex', 'fake-codex.mjs');
+    await waitState('ready');
+    session.send(`edit:${join(dir, 'openspec', 'design.md')}`);
+    await until(() => prompts().length === 1);
+    expect(prompts()[0]).toMatchObject({ tool: 'edit', summary: 'Edit openspec/design.md' });
+    session.answer(prompts()[0]!.id, { kind: 'deny' });
+    await until(() => turns().length === 1);
+    expect(entries('assistant').at(-1)).toMatchObject({ text: 'decision decline' });
+    // A declined change is not shown as a failure.
+    expect(entries('tool').every((entry) => !('error' in entry && entry.error))).toBe(true);
+  });
+
+  test('Stop answers open approvals with cancel and sends turn/interrupt', async () => {
+    start('codex', 'fake-codex.mjs');
+    await waitState('ready');
+    session.send('run:rm -rf build');
+    await until(() => prompts().length === 1);
+    session.interrupt();
+    await until(() => turns().length === 1);
+    expect(turns()[0]!.outcome).toBe('stopped');
+    const lines = received();
+    expect(lines.find((line) => line.result?.decision)!.result).toEqual({ decision: 'cancel' });
+    expect(lines.find((line) => line.method === 'turn/interrupt')!.params).toEqual({
+      threadId: 'thr_fake',
+      turnId: 'turn_1',
+    });
+  });
+
+  test('a failed turn shows its error; a crash ends the session with stderr', async () => {
+    start('codex', 'fake-codex.mjs');
+    await waitState('ready');
+    session.send('fail');
+    await until(() => turns().length === 1);
+    expect(turns()[0]).toMatchObject({ outcome: 'error', error: 'Model overloaded.' });
+    session.send('crash');
+    await waitState('ended');
+    expect(session.snapshot().reason).toBe('codex failure line 1\ncodex failure line 2');
+  });
+
+  test('no account ends the session with the login message', async () => {
+    start('codex', 'fake-codex.mjs', { FAKE_AGENT_NOLOGIN: '1' });
+    await waitState('ended');
+    expect(session.snapshot().reason).toBe(CODEX_LOGIN);
+    expect(received().some((line) => line.method === 'thread/start')).toBe(false);
+  });
+});

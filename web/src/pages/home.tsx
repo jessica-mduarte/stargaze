@@ -25,6 +25,7 @@ import { RequestForm, RequestList } from '../components/requests';
 import { HealthList } from '../components/health';
 import { ValidateProject } from '../components/validate';
 import { NextStepLine } from '../components/next-step';
+import { useGuidedSetup } from '../components/guided-setup';
 import { impactSize, type ImpactSize } from '../components/impact';
 
 export { impactSize };
@@ -63,6 +64,7 @@ export function HomePage() {
 
 /** Offered while `config.yaml` has no project context (add-project-onboarding). */
 function SteeringOffer() {
+  const setup = useGuidedSetup();
   return (
     <section
       aria-label="Project steering"
@@ -73,12 +75,27 @@ function SteeringOffer() {
         <code class="font-mono">openspec/config.yaml</code> that every change is planned against.
         Describe the project, and the agent writes it with the first change.
       </p>
-      <Link
-        href="/onboarding"
-        class="self-start rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast"
-      >
-        Set up the project's steering
-      </Link>
+      <div class="flex flex-wrap gap-2">
+        {setup.available && (
+          <button
+            type="button"
+            onClick={setup.open}
+            class="rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast"
+          >
+            Set up step by step
+          </button>
+        )}
+        <Link
+          href="/onboarding"
+          class={
+            setup.available
+              ? 'rounded-md border border-accent px-3 py-1'
+              : 'rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast'
+          }
+        >
+          {setup.available ? 'All questions on one page' : "Set up the project's steering"}
+        </Link>
+      </div>
     </section>
   );
 }

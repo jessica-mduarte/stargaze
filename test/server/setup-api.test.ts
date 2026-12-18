@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createStargazeServer, HOST, type StargazeServer } from '../../src/server/server.js';
 import type { Scope } from '../../src/core/project.js';
-import { INIT_ARGS } from '../../src/server/setup.js';
+import { INIT_ARGS, initArgs } from '../../src/server/setup.js';
 import { findOpenSpecCli } from '../../src/stargaze/openspec-cli.js';
 
 const NO_USER_DIR = join(import.meta.dirname, '..', 'fixtures', 'empty', 'openspec', 'specs');
@@ -58,7 +58,7 @@ function fakeCli(body: string) {
 
 const CREATE = `fs.mkdirSync('openspec/specs', { recursive: true }); fs.writeFileSync('openspec/config.yaml', 'schema: spec-driven\\n'); console.log('OpenSpec Setup Complete');`;
 
-async function post(path: string) {
+async function post(path: string, body: unknown = {}) {
   const response = await fetch(base + path, {
     method: 'POST',
     headers: {
@@ -66,7 +66,7 @@ async function post(path: string) {
       'X-Stargaze-Token': stargaze.token,
       'Content-Type': 'application/json',
     },
-    body: '{}',
+    body: JSON.stringify(body),
   });
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
@@ -130,6 +130,41 @@ test('spec scenario: setting up runs openspec init in the folder and leaves setu
   expect((await getJson('/api/setup')).body).toMatchObject({ setup: false });
   expect((await getJson('/api/project')).status).toBe(200);
   expect((await post('/api/setup/init')).status).toBe(409);
+});
+
+test('spec scenario: setup for the chosen agent passes its --tools value', async () => {
+  await start(fakeCli(CREATE));
+  expect((await post('/api/setup/init', { agent: 'cursor' })).status).toBe(200);
+  expect(JSON.parse(readFileSync(join(scripts, 'args.json'), 'utf8')).args).toEqual([
+    'init',
+    '--tools',
+    'cursor',
+    '--scope',
+    'project',
+    '--no-animation',
+  ]);
+  expect(initArgs('codex')).toContain('codex');
+});
+
+test('the agent list is served in setup mode, for the picker', async () => {
+  await start(fakeCli(CREATE));
+  const agents = await getJson('/api/agents');
+  expect(agents.status).toBe(200);
+  expect((agents.body.agents as { id: string }[]).map((agent) => agent.id)).toEqual([
+    'claude',
+    'cursor',
+    'opencode',
+    'codex',
+  ]);
+});
+
+test('setup refuses an unknown agent and runs nothing', async () => {
+  await start(fakeCli(CREATE));
+  expect(await post('/api/setup/init', { agent: 'gemini' })).toEqual({
+    status: 400,
+    body: { error: 'Unknown agent' },
+  });
+  expect(existsSync(join(scripts, 'args.json'))).toBe(false);
 });
 
 test('spec scenario: a failed init shows its message and stays in setup mode', async () => {

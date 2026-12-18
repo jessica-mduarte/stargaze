@@ -1,7 +1,9 @@
+import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { useLive } from '../api/hooks';
 import { postJson } from '../api/post';
 import type { InitResult, SetupResponse } from '../api/types';
+import { AgentPicker, agentBody, SKILLS_DIRS, useAgentChoice } from '../components/agent-choice';
 import { StarMark, Wordmark } from '../components/logo';
 
 /*
@@ -16,13 +18,18 @@ export function SetupPage({ setup, onDone }: { setup: SetupResponse; onDone: () 
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<InitResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const choice = useAgentChoice();
+  const skills = SKILLS_DIRS[choice.chosen ?? 'claude'];
+  // Several agents are installed and none is chosen yet.
+  const mustChoose =
+    choice.chosen === null && (choice.agents?.some((agent) => agent.installed) ?? false);
 
   const run = async () => {
     setRunning(true);
     setError(null);
     setResult(null);
     try {
-      const answer = await postJson<InitResult>('/api/setup/init', {});
+      const answer = await postJson<InitResult>('/api/setup/init', agentBody(choice));
       setResult(answer);
       if (answer.ok) {
         onDone();
@@ -54,14 +61,21 @@ export function SetupPage({ setup, onDone }: { setup: SetupResponse; onDone: () 
             <p class="text-text-muted">
               Stargaze runs your own <code class="font-mono">openspec init</code> here. It creates{' '}
               <code class="font-mono">openspec/</code> and the OpenSpec skills for the agent in{' '}
-              <code class="font-mono">.claude/skills/</code> and{' '}
-              <code class="font-mono">.agents/skills/</code>. Then you describe the project, and the
-              agent writes its steering and first proposal.
+              {skills.map((dir, index) => (
+                <Fragment key={dir}>
+                  {index > 0 && ' and '}
+                  <code class="font-mono">{dir}</code>
+                </Fragment>
+              ))}
+              . Then you describe the project, and the agent writes its steering and first proposal.
             </p>
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+              <AgentPicker disabled={running} />
+            </div>
             <button
               type="button"
               class="self-start rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast"
-              disabled={running}
+              disabled={running || mustChoose}
               onClick={() => void run()}
             >
               {running ? 'Setting up…' : 'Set up OpenSpec here'}

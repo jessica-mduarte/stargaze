@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { EventSourceLike } from './api/live';
 import type { ChangedEvent, ProjectResponse } from './api/types';
@@ -62,6 +62,9 @@ async function renderApp() {
           if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project-health') return { problems: [] };
           if (path === '/api/cli') return { available: true };
+          if (path === '/api/agents') {
+            return { agents: [{ id: 'claude', name: 'Claude Code', installed: true }] };
+          }
           calls.push(path);
           return path === '/api/specs' ? { specs: [] } : response;
         },
@@ -151,4 +154,37 @@ test('the event stream closes when the app unmounts', async () => {
   unmount();
   // Preact runs effect cleanups right after unmounting, not during it.
   await waitFor(() => expect(source.closed).toBe(true));
+});
+
+// add-guided-setup 2.3: offered from the guide only in an empty project
+
+test('spec scenario: empty project: the guide offers the guided setup, which replaces it', async () => {
+  localStorage.clear();
+  response = project({ steering: false });
+  await renderApp();
+  source.open();
+  const guide = await screen.findByRole('dialog', { name: 'Guide' });
+  fireEvent.click(await within(guide).findByRole('button', { name: 'Set up step by step' }));
+  expect(screen.queryByRole('dialog', { name: 'Guide' })).toBeNull();
+  expect(screen.getByRole('dialog', { name: 'Set up step by step' })).toBeTruthy();
+});
+
+test('with steering, the guide does not offer the guided setup', async () => {
+  localStorage.clear();
+  await renderApp();
+  source.open();
+  const guide = await screen.findByRole('dialog', { name: 'Guide' });
+  await screen.findByText('sample');
+  expect(within(guide).queryByRole('button', { name: 'Set up step by step' })).toBeNull();
+});
+
+test('spec scenario: project with specs: no steering, but specs or archived changes, so no guided setup', async () => {
+  localStorage.clear();
+  const base = project({ steering: false });
+  response = { ...base, summary: { ...base.summary, specs: 3, archived: 1 } };
+  await renderApp();
+  source.open();
+  const guide = await screen.findByRole('dialog', { name: 'Guide' });
+  await screen.findByText('sample');
+  expect(within(guide).queryByRole('button', { name: 'Set up step by step' })).toBeNull();
 });

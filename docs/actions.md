@@ -1,24 +1,40 @@
 # Asking the agent and archiving
 
 Stargaze is a window onto OpenSpec. You can drive the OpenSpec workflow from it without
-spending more tokens than you would typing in a terminal. Your requests go either to a
-Claude Code session the dashboard runs for you, or to one you already run in a terminal.
+spending more tokens than you would typing in a terminal. Your requests go either to an
+agent session the dashboard runs for you, or to one you already run in a terminal.
 
 ## The dashboard session
 
-Click **Start session** in the dashboard. Stargaze runs the Claude Code you already have
+Click **Start session** in the dashboard. Stargaze runs the coding agent you already have
 installed, in your project folder, with your own settings, skills and login. Nothing starts
 until you click.
+
+| Agent       | Program and protocol                                                    | Tested                         |
+| ----------- | ----------------------------------------------------------------------- | ------------------------------ |
+| Claude Code | `claude`, stream-json                                                   | end to end with a real account |
+| Cursor      | `cursor-agent acp`, the Agent Client Protocol (ACP) version 1           | with a fake agent              |
+| OpenCode    | `opencode acp`, ACP version 1                                           | with a fake agent              |
+| Codex       | `codex app-server`, the Codex app-server protocol (JSON-RPC over stdio) | with a fake agent              |
+
+Stargaze speaks these protocols itself: no SDK, no adapter to install. Pick the agent beside
+**Start session**: the list shows the installed ones, and with only one it is chosen
+already. The choice is kept in your browser for the project, and a running session keeps
+its agent until it stops. Each agent uses its own model and settings.
 
 - **Chat:** type a message and press Enter (Shift+Enter for a new line). Answers appear as
   they arrive. Each tool step is one short line, such as "Edited tasks.md". Messages sent
   while the agent works wait for the current turn to end.
 - **Approvals:** when the agent wants to edit a file or run a command that needs your
   permission, the dashboard shows what it wants to do with **Allow** and **Deny**. When
-  Claude Code offers it, you can also accept edits for the rest of the session. Questions
-  the agent asks you (multiple choice) are answered there too. Nothing is answered for you.
+  the agent offers broader choices (Claude Code's "accept edits for the session", ACP's
+  "always allow", Codex's "for the rest of this session"), each one is its own button.
+  Questions with choices (Claude Code only) are answered there too; other agents ask in
+  their reply, and you answer with a message. Nothing is answered for you.
+- **Login:** log in once in a terminal with the agent's own command. When the agent says
+  it needs a login, the session ends with its message.
 - **Stop:** **Stop** ends the current turn and keeps the session. **Stop session** ends
-  Claude Code. A session also stops after an hour with no message (Claude Code's prompt
+  the agent. A session also stops after an hour with no message (the agent's prompt
   cache lasts an hour, so this costs nothing) and when you stop the dashboard.
 - **Requests:** while the session runs, **New change**, **Ask**, **Revise**, **Implement**,
   **Verify** and **Other** go to it, and show as done when the agent finishes that turn.
@@ -28,19 +44,17 @@ it. Slash commands and terminal-only features (`/context`, `/compact`) are not a
 in the dashboard session; use a terminal for those. You still start the dashboard itself
 from a terminal, once.
 
-## Connecting a Claude Code session from a terminal
+## Connecting an agent session from a terminal
 
-If you prefer your own terminal, connect it instead. Open Claude Code in your project, then type:
-
-Open Claude Code in your project, then type:
+If you prefer your own terminal, a Claude Code session can be connected instead (the other
+agents have no inbox Stargaze can write to). Open Claude Code in your project, then type:
 
 ```text
 ! npx openspec-stargaze connect
 ```
 
-The `!` runs the command in the session's own shell, without the model. Claude Code gives
-that shell the address of the session's inbox (`CLAUDE_CODE_MESSAGING_SOCKET` and
-`CLAUDE_CODE_MESSAGING_TOKEN`). `connect` records it in `~/.stargaze/connections/`, outside
+The `!` runs the command in the session's own shell, without the model. The agent gives
+that shell the address of the session's inbox. `connect` records it in `~/.stargaze/connections/`, outside
 your project and readable only by you. Then it sends one short test message, so you can see
 right away that delivery works. Requests that were already queued are delivered next.
 
@@ -50,8 +64,8 @@ right away that delivery works. Requests that were already queued are delivered 
   **Start session** and shows the line above with a copy button.
 - A running dashboard session comes first: requests go to it, not to the terminal.
 
-This needs Claude Code 2.1.234 or later on Windows (2.1.224 elsewhere). Messages from
-outside a session reach it through Claude Code's cross-session messaging. A session that
+This needs Claude Code 2.1.234 or later on Windows (2.1.224 elsewhere), which accepts
+messages from outside a session (cross-session messaging). A session that
 bypasses permission prompts holds such messages for your approval, so you would see a
 dialog in that session for each request.
 
@@ -66,6 +80,7 @@ dialog in that session for each request.
 | Change page     | Verify                            | Verify the implementation (`openspec-verify-change`)                                                    |
 | Change page     | Other                             | Whatever you write, about that change                                                                   |
 | Onboarding      | Send to the agent                 | Write the steering in `openspec/config.yaml`, then propose the first change                             |
+| Guided setup    | Send to the agent                 | The same, with the first change you described, if you did                                               |
 | Home page       | Project health and Validate fixes | Fix that one problem: revise a change, or a project-level request with no change                        |
 | Any change      | Next                              | The next step of the cycle: revise, implement or verify that change                                     |
 | Change page     | Ask how to split it               | Suggest how to split a large change (`openspec-explore`)                                                |
@@ -74,8 +89,9 @@ dialog in that session for each request.
 **New change** sends the fields you filled in as Markdown headings (`## Problem`, `## Scope`,
 then `## Out of scope` and `## Constraints` when given). The onboarding request starts with a
 few sentences telling the agent what to write: constraints only in the context, no feature
-list there, and the first change with the features as its specs. They are about 110 tokens,
-sent once.
+list there, and the first change: the one you described under `## First change` (with
+`### Problem`, `### Scope` and so on), otherwise one with the features as its specs. They are
+about 140 tokens, sent once.
 
 Each request arrives in the session as one line naming the workflow, your text unchanged,
 and `(sent by the user from Stargaze, request <id>)`. If the agent is busy, it reads the
@@ -88,16 +104,16 @@ sent now or cancelled.
 
 ## What it costs in tokens
 
-| Cost                       | Terminal                                                             | Stargaze                                                                          |
-| -------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Your text                  | n                                                                    | n, plus one workflow line (about 15 tokens)                                       |
-| Each request               | 0                                                                    | about 150 to 200 input tokens: the notice Claude Code adds to every inbox message |
-| An idle agent              | 0                                                                    | 0                                                                                 |
-| Archive                    | an agent session with the archive workflow (several thousand tokens) | 0                                                                                 |
-| "Where are we?" questions  | the agent reads files                                                | 0: the dashboard shows it                                                         |
-| Project health, next steps | the agent reads files                                                | 0: computed from the files the dashboard already reads                            |
-| Strict validation          | the agent runs `openspec validate`                                   | 0: Stargaze runs your CLI                                                         |
-| Approvals                  | back and forth in the chat                                           | 0                                                                                 |
+| Cost                       | Terminal                                                             | Stargaze                                                                        |
+| -------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Your text                  | n                                                                    | n, plus one workflow line (about 15 tokens)                                     |
+| Each request               | 0                                                                    | about 150 to 200 input tokens: the notice the agent adds to every inbox message |
+| An idle agent              | 0                                                                    | 0                                                                               |
+| Archive                    | an agent session with the archive workflow (several thousand tokens) | 0                                                                               |
+| "Where are we?" questions  | the agent reads files                                                | 0: the dashboard shows it                                                       |
+| Project health, next steps | the agent reads files                                                | 0: computed from the files the dashboard already reads                          |
+| Strict validation          | the agent runs `openspec validate`                                   | 0: Stargaze runs your CLI                                                       |
+| Approvals                  | back and forth in the chat                                           | 0                                                                               |
 
 Connecting costs one short turn per session, for the test message.
 
@@ -116,7 +132,7 @@ command to run in a terminal.
 
 ## Agents without an inbox
 
-Other agents, or older Claude Code versions, can serve the same queue:
+Agent sessions that cannot receive messages from outside can serve the same queue:
 
 ```bash
 stargaze request wait                 # prints the oldest queued request, or waits for one

@@ -1,10 +1,10 @@
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { findAgent } from './agents.js';
 import { type Command, findCommand } from './command.js';
 
 /*
- * The two programs Stargaze runs: the `openspec` CLI, for deterministic actions such as
- * archive, and the user's own Claude Code, for the dashboard session. Both are found the
+ * The `openspec` CLI, for deterministic actions such as archive, and Claude Code, the
+ * default agent of the dashboard session (the others are in agents.ts). Both are found the
  * same way (see command.ts) and run without a shell.
  */
 
@@ -23,24 +23,12 @@ export function findOpenSpecCli(
   );
 }
 
-/**
- * Claude Code: an npm install, or the native installer's `~/.local/bin`, which is searched
- * even when it is missing from the PATH.
- */
+/** Claude Code, found as the `claude` agent (see agents.ts). */
 export function findClaudeCli(
   root: string,
   env: Record<string, string | undefined> = process.env,
   platform: NodeJS.Platform = process.platform,
   home: string = homedir(),
 ): Command | null {
-  return findCommand(
-    {
-      name: 'claude',
-      packagePath: ['@anthropic-ai', 'claude-code'],
-      extraDirs: [join(home, '.local', 'bin')],
-    },
-    root,
-    env,
-    platform,
-  );
+  return findAgent('claude', root, env, platform, home);
 }

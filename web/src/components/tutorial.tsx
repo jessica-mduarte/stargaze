@@ -49,7 +49,14 @@ export const tutorialDismissed = () => {
   }
 };
 
-export function Tutorial({ onClose }: { onClose: () => void }) {
+export function Tutorial({
+  onClose,
+  onSetUp,
+}: {
+  onClose: () => void;
+  /** Given in an empty project: the Steering step offers the guided setup. */
+  onSetUp?: () => void;
+}) {
   const [step, setStep] = useState(0);
   const current = TUTORIAL_STEPS[step]!;
   const last = step === TUTORIAL_STEPS.length - 1;
@@ -67,6 +74,15 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
         </p>
         <h2 class="text-xl font-semibold">{current.title}</h2>
         <p>{current.text}</p>
+        {step === 0 && onSetUp && (
+          <button
+            type="button"
+            class="self-start rounded-md border border-accent px-2 py-0.5"
+            onClick={onSetUp}
+          >
+            Set up step by step
+          </button>
+        )}
         <div class="flex flex-wrap items-center gap-2">
           {step > 0 && (
             <button type="button" class={button} onClick={() => setStep(step - 1)}>

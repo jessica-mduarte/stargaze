@@ -90,7 +90,7 @@ test('one turn: the message goes in as a user message and the answer comes back'
   ]);
   const snapshot = session.snapshot();
   expect(snapshot.sessionId).toBe('fake-session');
-  expect(snapshot.claudeVersion).toBe('9.9.9-fake');
+  expect(snapshot.agentVersion).toBe('9.9.9-fake');
   expect(snapshot.cost).toBe(0.01);
   // The account from `initialize` is never kept.
   expect(JSON.stringify(snapshot)).not.toContain('secret@example.com');

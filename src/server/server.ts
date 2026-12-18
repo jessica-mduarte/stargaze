@@ -18,6 +18,7 @@ import {
   commentFromPage,
   decideFromPage,
   readJsonBody,
+  readOptionalJsonBody,
   readReviews,
 } from './reviews.js';
 import { eventsHandler } from './events.js';
@@ -30,10 +31,11 @@ import { readChangeLog, searchLogs } from './logs.js';
 import { agentStatus, createFromPage, existingRequest, listRequests } from './requests.js';
 import { deliverQueued } from '../stargaze/dispatch.js';
 import type { Command } from '../stargaze/command.js';
-import { findClaudeCli, findOpenSpecCli, type OpenSpecCli } from '../stargaze/openspec-cli.js';
+import { findOpenSpecCli, type OpenSpecCli } from '../stargaze/openspec-cli.js';
 import { AgentSession, type SessionEvent, type SessionOptions } from '../stargaze/session.js';
 import { completeSessionRequests } from '../stargaze/dispatch.js';
-import { CLAUDE_NOT_FOUND, NO_SESSION, parseAfter, parseAnswer, parseMessage } from './session.js';
+import { NO_SESSION, parseAfter, parseAgent, parseAnswer, parseMessage } from './session.js';
+import { AGENTS, type AgentId, findAgent, installedAgents } from '../stargaze/agents.js';
 import { runArchive } from './archive.js';
 import { runInit } from './setup.js';
 import { runValidate } from './validate.js';
@@ -67,6 +69,8 @@ export interface ServerOptions extends ReadOptions {
   cliTimeoutMs?: number;
   /** The Claude Code program for the dashboard session (tests); found on start by default. */
   claudeCli?: Command | null;
+  /** Each agent's program (tests); null for one that is not installed. Found by default. */
+  agentCommands?: Partial<Record<AgentId, Command | null>>;
   /** Session timings (tests). */
   session?: Pick<SessionOptions, 'idleMs' | 'mcpWaitMs' | 'mcpPollMs' | 'stopGraceMs'>;
 }
@@ -100,10 +104,10 @@ const SECURITY_HEADERS = {
 };
 
 /**
- * Project APIs, refused while the folder has no `openspec/`. Setup, health, events and the
- * static page stay available.
+ * Project APIs, refused while the folder has no `openspec/`. Setup, health, events, the
+ * agent list (the setup page's picker) and the static page stay available.
  */
-const SETUP_BLOCKED = /^\/api\/(?!setup(?:\/|$|\?)|health(?:$|\?)|events(?:$|\?))/;
+const SETUP_BLOCKED = /^\/api\/(?!setup(?:\/|$|\?)|health(?:$|\?)|events(?:$|\?)|agents(?:$|\?))/;
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -178,6 +182,14 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     refresh(['requests']);
   };
 
+  /** An agent's program: the test's, or looked up now (design D2: no cache, no process). */
+  const agentCommand = (id: AgentId): Command | null => {
+    const given = options.agentCommands?.[id];
+    if (given !== undefined) return given;
+    if (id === 'claude' && options.claudeCli !== undefined) return options.claudeCli;
+    return findAgent(id, options.root);
+  };
+
   const runningSession = (): AgentSession => {
     if (!session?.accepting) throw new HttpError(409, 'No session is running');
     return session;
@@ -229,14 +241,20 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         cli: openspecCli() !== null,
       }),
     )
-    .post('/api/setup/init', async ({ res }) => {
+    .post('/api/setup/init', async ({ req, res }) => {
+      const agent = parseAgent(await readOptionalJsonBody(req));
       if (projectReady()) throw new HttpError(409, 'OpenSpec is already set up in this folder');
       const cli = openspecCli();
       if (!cli) throw new HttpError(503, 'The OpenSpec CLI was not found.');
       if (cliRunning) throw new HttpError(409, 'An OpenSpec action is already running');
       cliRunning = true;
       try {
-        const result = await runInit(options.root, cli, options.cliTimeoutMs);
+        const result = await runInit(
+          options.root,
+          cli,
+          options.cliTimeoutMs,
+          AGENTS[agent].openspecTool,
+        );
         // A failed run may still have created openspec/; the page follows the folder.
         projectReady();
         sendJson(res, 200, result);
@@ -334,19 +352,28 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         session?.snapshot(parseAfter(url.searchParams.get('after'))) ?? NO_SESSION,
       ),
     )
-    .post('/api/session/start', async ({ res }) => {
+    .get('/api/agents', ({ res }) =>
+      sendJson(res, 200, { agents: installedAgents(options.root, agentCommand) }),
+    )
+    .post('/api/session/start', async ({ req, res }) => {
+      const agent = parseAgent(await readOptionalJsonBody(req));
       if (session?.running) throw new HttpError(409, 'A session is already running');
+      const command = agentCommand(agent);
+      if (!command) throw new HttpError(503, AGENTS[agent].notFound);
       if (!session) {
-        const command =
-          options.claudeCli !== undefined ? options.claudeCli : findClaudeCli(options.root);
-        if (!command) throw new HttpError(503, CLAUDE_NOT_FOUND);
-        session = new AgentSession({ root: options.root, command, ...options.session });
+        session = new AgentSession({
+          root: options.root,
+          command,
+          agent,
+          clientVersion: options.version,
+          ...options.session,
+        });
         session.subscribe((event) => {
           for (const listener of sessionListeners) listener(event);
         });
         completeSessionRequests(options.root, (listener) => session!.subscribe(listener));
       }
-      session.start();
+      session.start({ agent, command });
       process.off('exit', killSession);
       process.once('exit', killSession);
       // Requests queued before the session started go to it.

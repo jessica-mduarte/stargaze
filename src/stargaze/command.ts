@@ -14,6 +14,11 @@ export interface Command {
   file: string;
   /** Arguments that come before the command's own (the script, for a `.cmd` shim). */
   prefix: string[];
+  /**
+   * A Windows `.cmd` launcher that is not an npm shim (Cursor's installer). It can only run
+   * through `cmd.exe`; see `spawnArgs`.
+   */
+  cmdLauncher?: string;
 }
 
 export interface CommandSpec {
@@ -23,6 +28,8 @@ export interface CommandSpec {
   packagePath: string[];
   /** Folders searched after the PATH. */
   extraDirs?: string[];
+  /** On Windows, accept a `.cmd` launcher with no npm package behind it (run via cmd.exe). */
+  cmdLauncher?: boolean;
 }
 
 export function findCommand(
@@ -64,17 +71,41 @@ function windowsCandidate(spec: CommandSpec, dir: string): Command | null {
   if (isFile(exe)) return { file: exe, prefix: [] };
   if (!isFile(join(dir, `${spec.name}.cmd`))) return null;
   // Global npm installs keep packages in `<dir>/node_modules`; local ones sit next to `.bin`.
-  for (const packageDir of [
-    join(dir, 'node_modules', ...spec.packagePath),
-    join(dirname(dir), ...spec.packagePath),
-  ]) {
+  const packageDirs = spec.packagePath.length
+    ? [join(dir, 'node_modules', ...spec.packagePath), join(dirname(dir), ...spec.packagePath)]
+    : [];
+  for (const packageDir of packageDirs) {
     const script = binScript(packageDir, spec.name);
     if (!script) continue;
     return /\.exe$/i.test(script)
       ? { file: script, prefix: [] }
       : { file: process.execPath, prefix: [script] };
   }
+  if (spec.cmdLauncher) {
+    return { file: 'cmd.exe', prefix: [], cmdLauncher: join(dir, `${spec.name}.cmd`) };
+  }
   return null;
+}
+
+/**
+ * The program, arguments and spawn flag for running a command with `args`. A `.cmd`
+ * launcher runs as `cmd.exe /d /s /c ""<launcher>" <args>"`: `args` are fixed by Stargaze
+ * and never hold user text, and the outer quotes are the ones `/s` strips.
+ */
+export function spawnArgs(
+  command: Command,
+  args: string[],
+  comSpec: string = process.env.ComSpec ?? 'cmd.exe',
+): { file: string; args: string[]; windowsVerbatimArguments: boolean } {
+  if (command.cmdLauncher) {
+    const line = [`"${command.cmdLauncher}"`, ...command.prefix, ...args].join(' ');
+    return { file: comSpec, args: ['/d', '/s', '/c', `"${line}"`], windowsVerbatimArguments: true };
+  }
+  return {
+    file: command.file,
+    args: [...command.prefix, ...args],
+    windowsVerbatimArguments: false,
+  };
 }
 
 /** The package's bin script for `name`, when the package and the script exist. */

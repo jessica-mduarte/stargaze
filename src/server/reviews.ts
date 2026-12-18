@@ -72,6 +72,13 @@ export function changeReview(root: string, change: ChangeModel): ChangeReview {
 
 /** Reads a JSON request body, refusing bodies that are too large or not JSON. */
 export async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  const body = await readOptionalJsonBody(req);
+  if (body === undefined) throw new HttpError(400, 'Request body must be JSON');
+  return body;
+}
+
+/** Like readJsonBody, but an empty body is undefined. */
+export async function readOptionalJsonBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
@@ -79,6 +86,7 @@ export async function readJsonBody(req: IncomingMessage): Promise<unknown> {
     if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Request body too large');
     chunks.push(chunk);
   }
+  if (size === 0) return undefined;
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
   } catch {

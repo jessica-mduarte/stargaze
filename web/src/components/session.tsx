@@ -4,6 +4,7 @@ import { useSession } from '../api/hooks';
 import { postJson } from '../api/post';
 import type { PromptAnswer, Question, SessionEntry, SessionSnapshot } from '../api/types';
 import { Markdown } from '../markdown/markdown';
+import { AgentPicker, agentBody, useAgentChoice } from './agent-choice';
 
 /*
  * The dashboard session (design D7): a panel with the conversation, the message box and the
@@ -64,10 +65,14 @@ export function SessionStatus() {
   const session = useSession();
   const { setOpen } = useContext(PanelContext);
   const [run, error, busy] = useAction();
+  const choice = useAgentChoice();
   if (!session) return null;
   const start = async () => {
-    if (await run('/api/session/start')) setOpen(true);
+    if (await run('/api/session/start', agentBody(choice))) setOpen(true);
   };
+  // With the agents loaded, starting needs a chosen, installed agent.
+  const canStart = !choice.agents || choice.chosen !== null;
+  const noAgent = choice.agents?.every((agent) => !agent.installed) ?? false;
   const open = (
     <button type="button" class={button} onClick={() => setOpen(true)}>
       Open conversation
@@ -94,8 +99,14 @@ export function SessionStatus() {
       {session.state === 'ended' && session.reason && (
         <span class="text-warning">Session ended: {session.reason}</span>
       )}
-      {!isRunning(session) && (
-        <button type="button" class={primary} disabled={busy} onClick={() => void start()}>
+      {!isRunning(session) && <AgentPicker />}
+      {!isRunning(session) && !noAgent && (
+        <button
+          type="button"
+          class={primary}
+          disabled={busy || !canStart}
+          onClick={() => void start()}
+        >
           Start session
         </button>
       )}

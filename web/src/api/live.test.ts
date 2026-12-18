@@ -112,7 +112,8 @@ describe('session', () => {
   ): SessionSnapshot => ({
     state,
     sessionId: null,
-    claudeVersion: null,
+    agent: null,
+    agentVersion: null,
     permissionMode: null,
     startedAt: null,
     cost: null,

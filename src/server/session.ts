@@ -1,3 +1,4 @@
+import { AGENTS, type AgentId, isAgentId } from '../stargaze/agents.js';
 import type { PromptAnswer, SessionSnapshot } from '../stargaze/session.js';
 import { HttpError } from './router.js';
 
@@ -9,8 +10,9 @@ import { HttpError } from './router.js';
 /** What `GET /api/session` returns before any session was started. */
 export const NO_SESSION: SessionSnapshot = {
   state: 'none',
+  agent: null,
   sessionId: null,
-  claudeVersion: null,
+  agentVersion: null,
   permissionMode: null,
   startedAt: null,
   cost: null,
@@ -19,12 +21,22 @@ export const NO_SESSION: SessionSnapshot = {
   entries: [],
 };
 
-export const CLAUDE_NOT_FOUND =
-  'Claude Code was not found. Install it (see https://claude.com/claude-code), log in once ' +
-  'with "claude", then start the session again.';
+export const CLAUDE_NOT_FOUND = AGENTS.claude.notFound;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The agent of `POST /api/session/start` and `POST /api/setup/init`: `{ "agent": id }`, or
+ * Claude Code when the body is empty or has no agent (add-agent-choice design D3).
+ */
+export function parseAgent(body: unknown): AgentId {
+  if (body === undefined) return 'claude';
+  if (!isRecord(body)) throw new HttpError(400, 'Expected { "agent": string }');
+  if (body.agent === undefined) return 'claude';
+  if (!isAgentId(body.agent)) throw new HttpError(400, 'Unknown agent');
+  return body.agent;
+}
 
 /** The text of `POST /api/session/message`. */
 export function parseMessage(body: unknown): string {

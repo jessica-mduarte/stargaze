@@ -87,7 +87,14 @@ function show(hash: string) {
           if (path in responses) return responses[path];
           if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project')
-            return { name: 'sample', store: null, summary: null, changes: [], warnings: [] };
+            return {
+              name: 'sample',
+              store: null,
+              steering: true,
+              summary: null,
+              changes: [],
+              warnings: [],
+            };
           if (path.endsWith('/reviews'))
             return {
               rounds: [],

@@ -42,7 +42,7 @@ test('each kind names its OpenSpec workflow', () => {
   );
 });
 
-test('onboarding: steering with constraints only, then the first change from the features', () => {
+test('onboarding: steering with constraints only, then the described first change or one from the features', () => {
   expect(workflowLine(request({ kind: 'onboard', change: null }))).toBe(ONBOARD_LINE);
   expect(ONBOARD_LINE).toBe(
     "Set up this project's OpenSpec steering from the answers below. " +
@@ -50,7 +50,8 @@ test('onboarding: steering with constraints only, then the first change from the
       '(the product in one or two sentences, the artifact language if given, and any stack, ' +
       'architecture, patterns, constraints and testing given, as constraints) and add `rules` ' +
       'if the answers imply them; do not put the feature list in the context. ' +
-      "Then use openspec-propose for the project's first change, with the features as its " +
+      "Then use openspec-propose for the project's first change: if the answers have a First " +
+      'change section, propose that change from it; otherwise use the features as its ' +
       'capabilities and requirements. If stack or architecture are not given, suggest them in ' +
       "that change's design.md with the alternatives considered, for me to approve.",
   );

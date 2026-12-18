@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import { useApi, useSession } from '../api/hooks';
+import { useAgentChoice } from './agent-choice';
 import { isRunning, SessionStatus } from './session';
 import { postJson } from '../api/post';
 import type {
@@ -18,7 +19,7 @@ import type {
  * the agent's answer appears in that session, and its work shows in the change's files.
  */
 
-/** What the user types into Claude Code to connect it. */
+/** What the user types into a Claude Code session to connect it. */
 export const CONNECT_LINE = '! npx openspec-stargaze connect';
 
 export const KIND_LABELS: Record<RequestKind, string> = {
@@ -152,6 +153,7 @@ export function AgentStatusLine() {
   const agent = useApi<AgentStatus>('/api/agent');
   const project = useApi<ProjectResponse>('/api/project');
   const session = useSession();
+  const { chosen } = useAgentChoice();
   if (!agent.data) return null;
   const { connected, connectedAt, waiting } = agent.data;
   const other = connected
@@ -171,9 +173,16 @@ export function AgentStatusLine() {
     <div class="flex flex-wrap items-center gap-2 text-sm" aria-label="Agent status">
       <span>No agent connected: requests stay queued.</span>
       <SessionStatus />
-      <span>Or, in your agent's session, type</span>
-      <code class="rounded-sm border border-border-subtle px-1.5 font-mono">{CONNECT_LINE}</code>
-      <CopyButton text={CONNECT_LINE} />
+      {/* Only Claude Code sessions have an inbox to connect (add-agent-choice D8). */}
+      {chosen === 'claude' && (
+        <>
+          <span>Or, in your agent's session, type</span>
+          <code class="rounded-sm border border-border-subtle px-1.5 font-mono">
+            {CONNECT_LINE}
+          </code>
+          <CopyButton text={CONNECT_LINE} />
+        </>
+      )}
     </div>
   );
 }
@@ -216,30 +225,35 @@ const PLACEHOLDERS: Record<RequestKind, string> = {
 };
 
 /** The "New change" fields (add-project-onboarding D8), in the order of the request text. */
+/** `example` is shown by the guided setup's first change step (add-guided-setup D3). */
 export const PROPOSE_FIELDS = [
   {
     key: 'problem',
     label: 'Problem',
     required: true,
     hint: 'What is wrong or missing today, and for whom.',
+    example: 'Customers queue at busy hours, and the bakery cannot tell how much to bake.',
   },
   {
     key: 'scope',
     label: 'Scope',
     required: true,
     hint: 'What this change delivers, for example: export a report as CSV from the report page.',
+    example: "Order ahead for pickup: menu, cart, pickup slots and the staff's order list.",
   },
   {
     key: 'outOfScope',
     label: 'Out of scope',
     required: false,
     hint: 'What this change leaves for later.',
+    example: 'Payment online and delivery.',
   },
   {
     key: 'constraints',
     label: 'Constraints',
     required: false,
     hint: 'Limits the plan must respect: compatibility, performance, deadlines.',
+    example: 'Pickup slots every 15 minutes, at most 10 orders each.',
   },
 ] as const;
 

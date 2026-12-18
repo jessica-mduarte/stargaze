@@ -412,10 +412,19 @@ export type SessionEntry = EntryBase &
     | { kind: 'notice'; text: string }
   );
 
+/** The coding agents the dashboard session can run. */
+export type AgentId = 'claude' | 'cursor' | 'opencode' | 'codex';
+
+/** `GET /api/agents`: each supported agent and whether its program was found. */
+export interface AgentsResponse {
+  agents: { id: AgentId; name: string; installed: boolean }[];
+}
+
 export interface SessionSnapshot {
   state: SessionState;
+  agent: AgentId | null;
   sessionId: string | null;
-  claudeVersion: string | null;
+  agentVersion: string | null;
   permissionMode: string | null;
   startedAt: string | null;
   cost: number | null;

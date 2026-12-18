@@ -18,7 +18,7 @@ export function projectPath(root: string, path: string): string {
   return path.replace(/\\/g, '/');
 }
 
-function clip(value: string, length = 80): string {
+export function clip(value: string, length = 80): string {
   const line = value.replace(/\s+/g, ' ').trim();
   return line.length > length ? `${line.slice(0, length - 1)}…` : line;
 }

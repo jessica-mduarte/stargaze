@@ -32,7 +32,14 @@ test('spec scenario: an archived change shows its log read-only, with the same t
           requests.push(path);
           if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project') {
-            return { name: 'sample', store: null, summary: null, changes: [], warnings: [] };
+            return {
+              name: 'sample',
+              store: null,
+              steering: true,
+              summary: null,
+              changes: [],
+              warnings: [],
+            };
           }
           if (path === `/api/history/${ID}`) return change;
           if (path === `/api/history/${ID}/reviews`) return readReviews(SAMPLE, change);

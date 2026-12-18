@@ -22,7 +22,8 @@ export const ONBOARD_LINE =
   '(the product in one or two sentences, the artifact language if given, and any stack, ' +
   'architecture, patterns, constraints and testing given, as constraints) and add `rules` ' +
   'if the answers imply them; do not put the feature list in the context. ' +
-  "Then use openspec-propose for the project's first change, with the features as its " +
+  "Then use openspec-propose for the project's first change: if the answers have a First " +
+  'change section, propose that change from it; otherwise use the features as its ' +
   'capabilities and requirements. If stack or architecture are not given, suggest them in ' +
   "that change's design.md with the alternatives considered, for me to approve.";
 
