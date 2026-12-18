@@ -84,7 +84,11 @@ async function renderApp() {
           // The agent line and request lists; not counted here.
           if (path === '/api/agent') return { connected: true, connectedAt: null, waiting: false };
           if (path.startsWith('/api/requests')) return { requests: [] };
-          return path === '/api/specs' ? { specs: [] } : response;
+          if (path === '/api/specs') return { specs: [] };
+          if (path === '/api/project') return response;
+          // Other pages (the review view a notification opens) stay loading: answering them
+          // with the project list would make them fail after the test ends.
+          return new Promise(() => {});
         },
       }}
     />,
