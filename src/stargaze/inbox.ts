@@ -47,7 +47,9 @@ export function workflowLine(request: Pick<AgentRequest, 'kind' | 'change' | 'op
     case 'archive':
       return `Use openspec-archive-change on change ${change}.`;
     case 'other':
-      return `About change ${change}: do what the text below asks.`;
+      return change
+        ? `About change ${change}: do what the text below asks.`
+        : 'About this project: do what the text below asks.';
     case 'onboard':
       return ONBOARD_LINE;
   }

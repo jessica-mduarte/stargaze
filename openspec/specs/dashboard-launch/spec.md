@@ -22,11 +22,11 @@ Running `stargaze` (or `stargaze <path>`) SHALL locate the nearest OpenSpec root
 - **THEN** the server starts and prints the URL without opening a browser
 
 ### Requirement: Clear message when no OpenSpec root exists
-When no OpenSpec root is found, `stargaze` SHALL exit with a non-zero code and a message explaining that the folder is not an OpenSpec project and that `openspec init` sets one up. It MUST NOT create any files.
+When no OpenSpec root is found at or above the folder, `stargaze` SHALL start the dashboard in setup mode for that folder: it prints the URL and a line saying the folder is not an OpenSpec project yet and that the dashboard can set it up. Starting in setup mode MUST NOT create any files.
 
 #### Scenario: Plain folder
 - **WHEN** the user runs `stargaze` in a folder with no `openspec/` folder at or above it
-- **THEN** the command prints the explanation, exits non-zero, and leaves the file system unchanged
+- **THEN** the dashboard starts in setup mode for that folder, the command prints the URL and that the folder can be set up from the dashboard, and the file system is unchanged
 
 ### Requirement: Unsupported store-backed projects are reported
 When the project's `openspec/config.yaml` declares a `store`, `stargaze` SHALL still start but SHALL show a notice in the terminal and the dashboard that store-backed changes are not shown in this version.
@@ -74,3 +74,10 @@ Pressing Ctrl+C SHALL stop the server, stop file watching, and remove the runnin
 #### Scenario: Stop with Ctrl+C
 - **WHEN** the user presses Ctrl+C in the terminal running the dashboard
 - **THEN** the process exits and a later `stargaze` starts a fresh server
+
+### Requirement: No setup mode in home folders and drive roots
+When the folder has no OpenSpec root and is the user's home folder or the root of a drive, `stargaze` SHALL NOT start in setup mode. It SHALL exit with a non-zero code and a message explaining that the folder is not an OpenSpec project and that `openspec init` in the project folder sets one up.
+
+#### Scenario: Home folder
+- **WHEN** the user runs `stargaze` in their home folder, which has no `openspec/` folder
+- **THEN** the command prints the explanation, exits non-zero, and leaves the file system unchanged

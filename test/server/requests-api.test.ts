@@ -155,6 +155,15 @@ test('an onboard request is about the project and is delivered like the others',
   );
 });
 
+test('an other request may be about the project, with no change', async () => {
+  const { status, body } = await post('/api/requests', {
+    kind: 'other',
+    text: 'Write the Purpose of openspec/specs/user-auth/spec.md.',
+  });
+  expect(status).toBe(201);
+  expect(body).toMatchObject({ kind: 'other', change: null });
+});
+
 test('input is validated', async () => {
   expect((await post('/api/requests', { kind: 'propose', text: '  ' })).status).toBe(400);
   expect((await post('/api/requests', { kind: 'dance', text: 'x' })).status).toBe(400);

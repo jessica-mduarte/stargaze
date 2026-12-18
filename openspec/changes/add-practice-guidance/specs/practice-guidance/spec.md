@@ -40,17 +40,17 @@ The home page SHALL offer "Validate", which runs the user's own `openspec valida
 - **THEN** "Validate" is not offered, and the dashboard says how to install the CLI
 
 ### Requirement: Next step for each change
-Each active change SHALL show one line with the next step in the OpenSpec cycle and the button that does it:
+Each active change SHALL show its next step in the OpenSpec cycle, with the button that does it:
 
 | Situation | Next step |
 |---|---|
-| planning artifacts missing | finish the plan |
-| plan complete, not approved | review the plan |
-| review requested changes | revise the plan with the review comments |
-| plan approved, tasks open | implement |
+| artifacts missing | finish the plan |
+| not approved, no task done | review the plan |
+| changes requested | revise with the review comments |
+| approved or started, tasks open | implement |
 | all tasks done | verify, then archive |
 
-The line SHALL be shown on the change page and in the change's home row.
+It SHALL be shown on the change page and in the home row.
 
 #### Scenario: Plan waiting for review
 - **WHEN** `add-login` has every planning artifact and no approval

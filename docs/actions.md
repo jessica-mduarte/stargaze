@@ -58,15 +58,19 @@ dialog in that session for each request.
 
 ## Sending requests
 
-| Where       | Button            | What the agent is asked to do                                                                           |
-| ----------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
-| Home page   | New change        | Propose a change from the problem, scope, out of scope and constraints you fill in (`openspec-propose`) |
-| Home page   | Ask               | Explore a question or idea (`openspec-explore`)                                                         |
-| Change page | Revise            | Update the plan with your message (`openspec-update-change`)                                            |
-| Change page | Implement         | Implement the tasks, or up to a section (`openspec-apply-change`)                                       |
-| Change page | Verify            | Verify the implementation (`openspec-verify-change`)                                                    |
-| Change page | Other             | Whatever you write, about that change                                                                   |
-| Onboarding  | Send to the agent | Write the steering in `openspec/config.yaml`, then propose the first change                             |
+| Where           | Button                            | What the agent is asked to do                                                                           |
+| --------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Home page       | New change                        | Propose a change from the problem, scope, out of scope and constraints you fill in (`openspec-propose`) |
+| Home page       | Ask                               | Explore a question or idea (`openspec-explore`)                                                         |
+| Change page     | Revise                            | Update the plan with your message (`openspec-update-change`)                                            |
+| Change page     | Implement                         | Implement the tasks, or up to a section (`openspec-apply-change`)                                       |
+| Change page     | Verify                            | Verify the implementation (`openspec-verify-change`)                                                    |
+| Change page     | Other                             | Whatever you write, about that change                                                                   |
+| Onboarding      | Send to the agent                 | Write the steering in `openspec/config.yaml`, then propose the first change                             |
+| Home page       | Project health and Validate fixes | Fix that one problem: revise a change, or a project-level request with no change                        |
+| Any change      | Next                              | The next step of the cycle: revise, implement or verify that change                                     |
+| Change page     | Ask how to split it               | Suggest how to split a large change (`openspec-explore`)                                                |
+| Archived change | Yes                               | Add the change's lasting decisions to the steering in `openspec/config.yaml`                            |
 
 **New change** sends the fields you filled in as Markdown headings (`## Problem`, `## Scope`,
 then `## Out of scope` and `## Constraints` when given). The onboarding request starts with a
@@ -85,14 +89,16 @@ sent now or cancelled.
 
 ## What it costs in tokens
 
-| Cost                      | Terminal                                                             | Stargaze                                                                          |
-| ------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Your text                 | n                                                                    | n, plus one workflow line (about 15 tokens)                                       |
-| Each request              | 0                                                                    | about 150 to 200 input tokens: the notice Claude Code adds to every inbox message |
-| An idle agent             | 0                                                                    | 0                                                                                 |
-| Archive                   | an agent session with the archive workflow (several thousand tokens) | 0                                                                                 |
-| "Where are we?" questions | the agent reads files                                                | 0: the dashboard shows it                                                         |
-| Approvals                 | back and forth in the chat                                           | 0                                                                                 |
+| Cost                       | Terminal                                                             | Stargaze                                                                          |
+| -------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Your text                  | n                                                                    | n, plus one workflow line (about 15 tokens)                                       |
+| Each request               | 0                                                                    | about 150 to 200 input tokens: the notice Claude Code adds to every inbox message |
+| An idle agent              | 0                                                                    | 0                                                                                 |
+| Archive                    | an agent session with the archive workflow (several thousand tokens) | 0                                                                                 |
+| "Where are we?" questions  | the agent reads files                                                | 0: the dashboard shows it                                                         |
+| Project health, next steps | the agent reads files                                                | 0: computed from the files the dashboard already reads                            |
+| Strict validation          | the agent runs `openspec validate`                                   | 0: Stargaze runs your CLI                                                         |
+| Approvals                  | back and forth in the chat                                           | 0                                                                                 |
 
 Connecting costs one short turn per session, for the test message.
 

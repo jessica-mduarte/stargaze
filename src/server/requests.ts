@@ -21,7 +21,8 @@ const MAX_TEXT = 20_000;
 /** Kinds that mean nothing without the user's text. */
 const NEEDS_TEXT: readonly RequestKind[] = ['propose', 'explore', 'revise', 'other', 'onboard'];
 /** Kinds that are always about one active change. */
-const NEEDS_CHANGE: readonly RequestKind[] = ['revise', 'implement', 'verify', 'archive', 'other'];
+/** Kinds that need a change; "other" may be about the project (add-practice-guidance D6). */
+const NEEDS_CHANGE: readonly RequestKind[] = ['revise', 'implement', 'verify', 'archive'];
 
 export interface AgentStatus {
   /** A session is connected and its inbox answers. */

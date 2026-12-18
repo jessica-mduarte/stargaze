@@ -60,6 +60,8 @@ async function renderApp() {
           if (path.startsWith('/api/requests')) return { requests: [] };
           if (path === '/api/session') return { state: 'none', waiting: 0, entries: [] };
           if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
+          if (path === '/api/project-health') return { problems: [] };
+          if (path === '/api/cli') return { available: true };
           calls.push(path);
           return path === '/api/specs' ? { specs: [] } : response;
         },

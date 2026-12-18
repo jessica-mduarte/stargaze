@@ -1,0 +1,201 @@
+import { useState } from 'preact/hooks';
+import { Link } from 'wouter-preact';
+import { postJson } from '../api/post';
+import type { AgentRequest, ArtifactStatus, Progress, ReviewState, SpecImpact } from '../api/types';
+import { impactSize } from './impact';
+import { reviewHref } from './review';
+
+/*
+ * The next step in the OpenSpec cycle for an active change (add-practice-guidance D3),
+ * computed from what the page already has. A suggestion: no action is ever disabled by it.
+ */
+
+export type StepAction =
+  | { type: 'request'; label: string; kind: 'revise' | 'implement' | 'verify'; text: string }
+  | { type: 'link'; label: string; href: string }
+  | { type: 'archive'; label: string };
+
+export interface NextStep {
+  label: string;
+  actions: StepAction[];
+}
+
+interface StepInput {
+  id: string;
+  artifacts: ArtifactStatus[];
+  progress: Progress;
+}
+
+export function nextStep(change: StepInput, review: ReviewState): NextStep {
+  if (review === 'changes-requested') {
+    return {
+      label: 'Revise the plan with the review comments',
+      actions: [
+        {
+          type: 'request',
+          label: 'Ask the agent to revise',
+          kind: 'revise',
+          text: 'Revise the plan to address the comments of the latest review.',
+        },
+      ],
+    };
+  }
+  const missing = change.artifacts.filter(
+    (artifact) => artifact.status !== 'done' && artifact.status !== 'skipped',
+  );
+  if (missing.length > 0) {
+    const names = missing.map((artifact) => artifact.id).join(', ');
+    return {
+      label: `Finish the plan: ${names} still to write`,
+      actions: [
+        {
+          type: 'request',
+          label: 'Ask the agent to finish it',
+          kind: 'revise',
+          text: `Write the missing planning artifacts: ${names}.`,
+        },
+      ],
+    };
+  }
+  const { completed, total } = change.progress;
+  // Once tasks are being done, the plan was accepted whether or not approvals are used.
+  if (review !== 'approved' && completed === 0) {
+    return {
+      label: 'Review the plan before implementing',
+      actions: [{ type: 'link', label: 'Open the plan', href: reviewHref(change) }],
+    };
+  }
+  if (completed < total) {
+    return {
+      label: 'Implement the remaining tasks',
+      actions: [{ type: 'request', label: 'Implement', kind: 'implement', text: '' }],
+    };
+  }
+  return {
+    label: 'Verify, then archive',
+    actions: [
+      { type: 'request', label: 'Verify', kind: 'verify', text: '' },
+      { type: 'archive', label: 'Archive' },
+    ],
+  };
+}
+
+/** One line with the next step and its buttons. `onArchive` opens the archive dialog. */
+export function NextStepLine({
+  change,
+  review,
+  onArchive,
+}: {
+  change: StepInput;
+  review: ReviewState;
+  onArchive?: () => void;
+}) {
+  const step = nextStep(change, review);
+  const [sent, setSent] = useState<AgentRequest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const send = async (action: Extract<StepAction, { type: 'request' }>) => {
+    setError(null);
+    try {
+      setSent(
+        await postJson<AgentRequest>('/api/requests', {
+          kind: action.kind,
+          change: change.id,
+          text: action.text,
+        }),
+      );
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+  };
+  const changePage = `/changes/${encodeURIComponent(change.id)}`;
+  const button = 'rounded-sm border border-border px-1.5 text-xs';
+  return (
+    <p class="flex flex-wrap items-center gap-2 text-sm" aria-label={`Next step for ${change.id}`}>
+      <span class="text-text-muted">Next:</span>
+      <span>{step.label}</span>
+      {sent ? (
+        <span role="status">Sent as request #{sent.id}.</span>
+      ) : (
+        step.actions.map((action) =>
+          action.type === 'request' ? (
+            <button
+              key={action.label}
+              type="button"
+              class={button}
+              onClick={() => void send(action)}
+            >
+              {action.label}
+            </button>
+          ) : action.type === 'link' ? (
+            <Link key={action.label} href={action.href} class={button}>
+              {action.label}
+            </Link>
+          ) : onArchive ? (
+            <button key={action.label} type="button" class={button} onClick={onArchive}>
+              {action.label}
+            </button>
+          ) : (
+            <Link key={action.label} href={changePage} class={button}>
+              {action.label}
+            </Link>
+          ),
+        )
+      )}
+      {error && <span class="text-warning">{error}</span>}
+    </p>
+  );
+}
+
+/** More tasks than this make a change large (add-practice-guidance D4). */
+export const SPLIT_TASKS = 25;
+export const SPLIT_TEXT =
+  'Suggest how to split this change into smaller changes that can be archived separately.';
+
+export function needsSplit(change: { impact: SpecImpact; progress: Progress }): boolean {
+  return impactSize(change.impact) === 'large' || change.progress.total > SPLIT_TASKS;
+}
+
+/** A hint that focused changes are easier to review; it never blocks an action. */
+export function SplitHint({
+  change,
+}: {
+  change: { id: string; impact: SpecImpact; progress: Progress };
+}) {
+  const [sent, setSent] = useState<AgentRequest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!needsSplit(change)) return null;
+  const send = async () => {
+    setError(null);
+    try {
+      setSent(
+        await postJson<AgentRequest>('/api/requests', {
+          kind: 'explore',
+          change: change.id,
+          text: SPLIT_TEXT,
+        }),
+      );
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+  };
+  return (
+    <aside
+      aria-label="Split hint"
+      class="flex flex-wrap items-center gap-2 rounded-md border border-border-subtle px-3 py-2 text-sm"
+    >
+      <span>This is a large change. Focused changes are easier to review and archive.</span>
+      {sent ? (
+        <span role="status">Sent as request #{sent.id}.</span>
+      ) : (
+        <button
+          type="button"
+          onClick={() => void send()}
+          class="rounded-sm border border-border px-1.5 text-xs"
+        >
+          Ask how to split it
+        </button>
+      )}
+      {error && <span class="text-warning">{error}</span>}
+    </aside>
+  );
+}

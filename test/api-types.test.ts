@@ -8,6 +8,9 @@ import type { ReviewOverview } from '../src/stargaze/reviews.js';
 import type { AgentRequest as ServerRequest } from '../src/stargaze/requests.js';
 import type { AgentStatus as ServerAgentStatus } from '../src/server/requests.js';
 import type { ArchiveResult as ServerArchiveResult } from '../src/server/archive.js';
+import type { InitResult as ServerInitResult } from '../src/server/setup.js';
+import type { ValidateResult as ServerValidateResult } from '../src/server/validate.js';
+import type { HealthProblem as ServerHealthProblem } from '../src/core/health.js';
 import type { SessionStreamEvent as ServerSessionStreamEvent } from '../src/server/events.js';
 import type {
   Entry as ServerEntry,
@@ -24,6 +27,9 @@ import type {
   DocumentResponse,
   Group,
   GroupsResponse,
+  HealthProblem,
+  InitResult,
+  ValidateResult,
   LogSearchResponse,
   ProjectSummary as WebProjectSummary,
   ReviewsResponse,
@@ -56,4 +62,7 @@ test('web API types match what the server sends', () => {
   expectTypeOf<ServerRequest>().toEqualTypeOf<AgentRequest>();
   expectTypeOf<ServerAgentStatus>().toEqualTypeOf<AgentStatus>();
   expectTypeOf<ServerArchiveResult>().toEqualTypeOf<ArchiveResult>();
+  expectTypeOf<ServerInitResult>().toEqualTypeOf<InitResult>();
+  expectTypeOf<ServerHealthProblem>().toEqualTypeOf<HealthProblem>();
+  expectTypeOf<ServerValidateResult>().toEqualTypeOf<ValidateResult>();
 });

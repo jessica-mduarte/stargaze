@@ -9,7 +9,12 @@ import { LiveData, type EventSourceLike } from '../api/live';
 import type { AgentRequest, AgentStatus, Change, ReviewState } from '../api/types';
 import { ChangePage } from '../pages/change';
 import { HomePage } from '../pages/home';
-import { ArchiveDialog } from './archive-dialog';
+import {
+  ArchiveDialog,
+  STEERING_QUESTION_KEY,
+  SteeringQuestion,
+  steeringRequest,
+} from './archive-dialog';
 import { AgentStatusLine, CONNECT_LINE, RequestForm, RequestList } from './requests';
 
 const change: Change = {
@@ -98,6 +103,7 @@ function renderWith(children: ComponentChildren) {
 
 beforeEach(() => {
   window.location.hash = '';
+  sessionStorage.clear();
   gets = {
     '/api/agent': { connected: false, connectedAt: null, waiting: false } satisfies AgentStatus,
     '/api/requests': { requests: [] },
@@ -275,7 +281,12 @@ test('spec scenario: an empty request asks for the text and sends nothing', asyn
 
 function renderChangePage(data: Change, archived = false) {
   const base = archived ? '/api/history/add-login' : '/api/changes/add-login';
-  gets[base] = { ...data, archived, groups: [] };
+  gets[base] = {
+    ...data,
+    archived,
+    groups: [],
+    impact: { specs: 0, added: 0, modified: 0, removed: 0, renamed: 0 },
+  };
   gets[`${base}/reviews`] = {
     rounds: [],
     change: { state: 'none', roundId: null, changedFiles: [], files: [] },
@@ -286,7 +297,8 @@ function renderChangePage(data: Change, archived = false) {
 
 test('spec scenario: implement up to a section', async () => {
   renderChangePage(change);
-  fireEvent.click(await screen.findByRole('button', { name: 'Implement' }));
+  const bar = await screen.findByRole('group', { name: 'Change actions' });
+  fireEvent.click(within(bar).getByRole('button', { name: 'Implement' }));
   const form = screen.getByRole('form', { name: 'Implement' });
   fireEvent.change(within(form).getByRole('combobox'), { target: { value: '2. Server' } });
   fireEvent.click(within(form).getByRole('button', { name: 'Send to agent' }));
@@ -330,6 +342,57 @@ test('spec scenario: archive a finished change and open its archived page', asyn
   await waitFor(() => expect(window.location.hash).toBe('#/history/2026-12-17-add-login'));
   expect(posts.map((post) => post.url)).toEqual(['/api/changes/add-login/archive']);
   expect(screen.queryByRole('button', { name: 'Ask the agent to archive' })).toBeNull();
+  expect(JSON.parse(sessionStorage.getItem(STEERING_QUESTION_KEY)!)).toEqual({
+    change: 'add-login',
+    archivedAs: '2026-12-17-add-login',
+  });
+});
+
+// add-practice-guidance 4.3: the steering question after an archive
+
+function askAbout(archivedAs: string) {
+  sessionStorage.setItem(
+    STEERING_QUESTION_KEY,
+    JSON.stringify({ change: 'add-login', archivedAs: '2026-12-17-add-login' }),
+  );
+  return renderWith(<SteeringQuestion archivedAs={archivedAs} />);
+}
+
+test('spec scenario: decision kept: Yes asks the agent to add it to the steering', async () => {
+  askAbout('2026-12-17-add-login');
+  fireEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+  await waitFor(() =>
+    expect(posts).toEqual([
+      { url: '/api/requests', body: steeringRequest('add-login', '2026-12-17-add-login') },
+    ]),
+  );
+  expect(steeringRequest('add-login', '2026-12-17-add-login')).toEqual({
+    kind: 'other',
+    change: null,
+    text:
+      'Update openspec/config.yaml with the decisions of the archived change add-login ' +
+      '(openspec/changes/archive/2026-12-17-add-login) that future changes must follow: add ' +
+      "constraints to `context` or `rules`, keep it short, and do not copy the change's content.",
+  });
+  expect((await screen.findByRole('status')).textContent).toBe('Sent to the agent as request #7.');
+  expect(sessionStorage.getItem(STEERING_QUESTION_KEY)).toBeNull();
+});
+
+test('spec scenario: no decision: No sends nothing and the question goes away', async () => {
+  askAbout('2026-12-17-add-login');
+  fireEvent.click(await screen.findByRole('button', { name: 'No' }));
+  expect(screen.queryByRole('region', { name: 'Steering question' })).toBeNull();
+  expect(posts).toEqual([]);
+  expect(sessionStorage.getItem(STEERING_QUESTION_KEY)).toBeNull();
+});
+
+test('the question is asked only on the page of the change just archived', () => {
+  askAbout('2026-11-02-add-signup');
+  expect(screen.queryByRole('region', { name: 'Steering question' })).toBeNull();
+  cleanup();
+  sessionStorage.clear();
+  renderWith(<SteeringQuestion archivedAs="2026-12-17-add-login" />);
+  expect(screen.queryByRole('region', { name: 'Steering question' })).toBeNull();
 });
 
 test('spec scenario: cancel the confirmation', async () => {
@@ -366,6 +429,7 @@ test('spec scenario: validation fails, then the archive is handed to the agent',
   expect(alert.textContent).toContain('add-login was not archived. user-auth MODIFIED failed');
   expect(alert.textContent).toContain('{"status":[]}');
   expect(alert.textContent).toContain('uses model tokens');
+  expect(sessionStorage.getItem(STEERING_QUESTION_KEY)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Ask the agent to archive' }));
   await waitFor(() =>
     expect(posts.at(-1)).toEqual({

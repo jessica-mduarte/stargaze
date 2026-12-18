@@ -99,6 +99,14 @@ test('no groups file: no groups, no warnings, and no change has a group', async 
   expect((await get('sample', '/api/groups/v1')).status).toBe(404);
 });
 
+test('a change response carries its spec impact, as the home rows do', async () => {
+  const project = await get('sample', '/api/project');
+  const row = project.body.changes.find((change: { id: string }) => change.id === 'add-login');
+  const change = await get('sample', '/api/changes/add-login');
+  expect(change.body.impact).toEqual(row.impact);
+  expect(change.body.impact.specs).toBeGreaterThan(0);
+});
+
 test('a broken groups file: a warning, no groups, and the rest of the API works', async () => {
   const { status, body } = await get('groups-broken', '/api/groups');
   expect(status).toBe(200);

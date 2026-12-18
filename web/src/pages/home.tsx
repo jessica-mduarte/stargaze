@@ -22,6 +22,12 @@ import { GroupsSection, GroupTags } from '../components/groups';
 import { StarCluster } from '../components/star-field';
 import { ReviewBadge, reviewHref } from '../components/review';
 import { RequestForm, RequestList } from '../components/requests';
+import { HealthList } from '../components/health';
+import { ValidateProject } from '../components/validate';
+import { NextStepLine } from '../components/next-step';
+import { impactSize, type ImpactSize } from '../components/impact';
+
+export { impactSize };
 
 const STATES = Object.keys(STATE_LABELS) as ChangeState[];
 
@@ -42,6 +48,8 @@ export function HomePage() {
       <Summary summary={summary} />
       {!steering && <SteeringOffer />}
       <AskAgent />
+      <HealthList />
+      <ValidateProject />
       <WarningList warnings={warnings} />
       <GroupsSection data={groups.data} />
       {changes.length === 0 ? (
@@ -138,17 +146,6 @@ function Summary({ summary }: { summary: ProjectSummary }) {
       ))}
     </p>
   );
-}
-
-type ImpactSize = 'none' | 'small' | 'medium' | 'large';
-
-/** Size of a change's effect on the specs, from the number of requirements it touches. */
-export function impactSize(impact: SpecImpact): ImpactSize {
-  const touched = impact.added + impact.modified + impact.removed + impact.renamed;
-  if (touched === 0) return 'none';
-  if (touched <= 3) return 'small';
-  if (touched <= 9) return 'medium';
-  return 'large';
 }
 
 const IMPACT_LABELS: Record<ImpactSize, string> = {
@@ -302,6 +299,7 @@ function ChangeRow({ change }: { change: ActiveChangeListItem }) {
               </button>
             )}
           </div>
+          <NextStepLine change={change} review={change.review} />
         </td>
         <td class="px-3 py-2 text-text-muted">{change.currentSection ?? '—'}</td>
         <td class="px-3 py-2">

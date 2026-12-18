@@ -5,6 +5,8 @@ import type { Scope, SessionChange, SessionEntry, SessionSnapshot, SessionState 
 describe('isAffected', () => {
   test.each<[string, Scope[], boolean]>([
     ['/api/project', ['history'], true],
+    ['/api/project-health', ['specs'], true],
+    ['/api/project-health', ['change:add-login'], true],
     ['/api/changes/add-login', ['change:add-login'], true],
     ['/api/changes/add-login', ['change:add-search'], false],
     ['/api/changes/add-login', ['*'], true],

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { EventSourceLike } from '../api/live';
-import type { Change, ChangeLogResponse, LogEntry, Task } from '../api/types';
+import type { ChangeLogResponse, ChangeResponse, LogEntry, Task } from '../api/types';
 import { App } from '../app';
 import { formatTime } from '../log/timeline';
 
@@ -26,8 +26,10 @@ function task(id: string | null, text: string, done: boolean, section = '2. API'
   };
 }
 
-function change(tasks: Task[], overrides: Partial<Change> = {}): Change {
+function change(tasks: Task[], overrides: Partial<ChangeResponse> = {}): ChangeResponse {
   return {
+    impact: { specs: 0, added: 0, modified: 0, removed: 0, renamed: 0 },
+    groups: [],
     id: 'add-login',
     name: 'add-login',
     archived: false,

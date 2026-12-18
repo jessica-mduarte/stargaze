@@ -45,8 +45,10 @@ export function ArchiveDialog({
         `/api/changes/${encodeURIComponent(change.id)}/archive`,
         {},
       );
-      if (result.ok) navigate(`/history/${encodeURIComponent(result.archivedAs)}`);
-      else setFailure({ error: result.error, output: result.output });
+      if (result.ok) {
+        askSteeringFor(change.id, result.archivedAs);
+        navigate(`/history/${encodeURIComponent(result.archivedAs)}`);
+      } else setFailure({ error: result.error, output: result.output });
     } catch (caught) {
       setFailure({ error: (caught as Error).message, output: '' });
     } finally {
@@ -177,4 +179,107 @@ function deltaSummary(delta: Change['deltas'][number]): string {
     delta.renamed.length && `${delta.renamed.length} renamed`,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : 'no requirement changes';
+}
+
+/*
+ * The steering question after an archive (add-practice-guidance D5). The dialog goes away with
+ * the active change, so the question waits in session storage for the archived change's page.
+ */
+
+export const STEERING_QUESTION_KEY = 'stargaze.steeringQuestion';
+
+interface PendingQuestion {
+  change: string;
+  archivedAs: string;
+}
+
+function askSteeringFor(change: string, archivedAs: string) {
+  try {
+    sessionStorage.setItem(STEERING_QUESTION_KEY, JSON.stringify({ change, archivedAs }));
+  } catch {
+    // No storage: the question is skipped, which loses nothing but a suggestion.
+  }
+}
+
+function pendingQuestion(archivedAs: string): PendingQuestion | null {
+  try {
+    const pending = JSON.parse(
+      sessionStorage.getItem(STEERING_QUESTION_KEY) ?? 'null',
+    ) as PendingQuestion | null;
+    return pending?.archivedAs === archivedAs ? pending : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The request Yes sends. The change is archived, so it names the archive folder. */
+export function steeringRequest(change: string, archivedAs: string) {
+  return {
+    kind: 'other' as const,
+    change: null,
+    text:
+      `Update openspec/config.yaml with the decisions of the archived change ${change} ` +
+      `(openspec/changes/archive/${archivedAs}) that future changes must follow: add constraints ` +
+      "to `context` or `rules`, keep it short, and do not copy the change's content.",
+  };
+}
+
+export function SteeringQuestion({ archivedAs }: { archivedAs: string }) {
+  const [pending, setPending] = useState(() => pendingQuestion(archivedAs));
+  const [sent, setSent] = useState<AgentRequest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (sent) {
+    return (
+      <p role="status" class="text-sm">
+        Sent to the agent as request #{sent.id}.
+      </p>
+    );
+  }
+  if (!pending) return null;
+  const done = () => {
+    sessionStorage.removeItem(STEERING_QUESTION_KEY);
+    setPending(null);
+  };
+  const yes = async () => {
+    setError(null);
+    try {
+      setSent(
+        await postJson<AgentRequest>(
+          '/api/requests',
+          steeringRequest(pending.change, pending.archivedAs),
+        ),
+      );
+      done();
+    } catch (caught) {
+      setError((caught as Error).message);
+    }
+  };
+  return (
+    <section
+      aria-label="Steering question"
+      class="flex flex-col gap-2 rounded-md border border-border px-3 py-2 text-sm"
+    >
+      <p>
+        Archived. Did this change settle a decision future work must follow? If so, the agent can
+        add it to the project's steering.
+      </p>
+      <div class="flex gap-2">
+        <button
+          type="button"
+          onClick={() => void yes()}
+          class="rounded-md border border-border px-3 py-1"
+        >
+          Yes
+        </button>
+        <button type="button" onClick={done} class="rounded-md border border-border px-3 py-1">
+          No
+        </button>
+      </div>
+      {error && (
+        <p role="alert" class="text-warning">
+          {error}
+        </p>
+      )}
+    </section>
+  );
 }

@@ -37,7 +37,10 @@ export interface LiveOptions {
 
 /** Does a change to `scopes` affect the API response at `path`? */
 export function isAffected(path: string, scopes: readonly Scope[]): boolean {
-  if (scopes.includes('*') || path === '/api/project') return true;
+  // The project and its health follow every file change.
+  if (scopes.includes('*') || path === '/api/project' || path === '/api/project-health') {
+    return true;
+  }
   if (path === '/api/specs') {
     return scopes.some((scope) => scope === 'specs' || scope.startsWith('change:'));
   }

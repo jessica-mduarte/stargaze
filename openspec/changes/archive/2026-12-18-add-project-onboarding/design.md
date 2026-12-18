@@ -103,6 +103,10 @@ Run on 2026-12-18 on Windows with OpenSpec 2.3.0 and Claude Code 2.1.352, throug
   - Design: the stack (TypeScript, Next.js, PostgreSQL) and the architecture (modular monolith) marked "pending approval", each with alternatives. It also notes that the chosen stack goes into the context once approved.
 - **Noted for add-practice-guidance:** the turn asked for 17 permissions (shell commands, writes, one skill). Each was answered in the dashboard. "Allow, and accept edits for this session" on the first write would remove most of them. The tutorial's Apply step could say so.
 
+## CI (task 5.4)
+
+Lint, tests, size and the package smoke test pass on Ubuntu and Windows (2026-12-18). The first run timed out on both: the smoke test still expected `stargaze` to exit in a folder without OpenSpec. It now checks setup mode instead.
+
 ## Risks / Trade-offs
 
 - [The user runs `stargaze` in the wrong folder and sets it up] → The full path is shown in large type and must be confirmed. Home folders and drive roots are refused (D2). `init` creates no file outside `openspec/`, `.claude/` and `.agents/`.

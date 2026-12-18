@@ -27,7 +27,7 @@
 - [x] 5.1 Update the README and `docs/actions.md`: setup from the dashboard, onboarding, the tutorial and the structured form. Verify the docs tests pass
 - [x] 5.2 Run `npm run build` and `npm run size`. If web JavaScript exceeds 50 KB, ask the user to approve the exact new budget before changing `size-budget.json`. Verify `npm run size` passes
 - [x] 5.3 End to end on Windows with the real CLIs: start `stargaze` in an empty folder, set it up, fill in the questionnaire with only product and features, and check that the agent writes a context without the feature list and proposes a first change whose design suggests a stack. Record the result in the design
-- [ ] 5.4 Run `npm run lint`, `npm test` and `npm run size` on Windows and Linux CI (the user pushes). Verify both jobs pass
+- [x] 5.4 Run `npm run lint`, `npm test` and `npm run size` on Windows and Linux CI (the user pushes). Verify both jobs pass
 
 ## Workflow follow-up
 

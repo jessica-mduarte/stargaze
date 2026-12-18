@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { specImpact } from '../../src/server/server.js';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/preact';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
@@ -23,7 +24,10 @@ function renderChange(id: string, archived: boolean) {
   const change = (archived ? model.archived : model.changes).find((item) => item.id === id)!;
   const live = new LiveData({
     connect: () => ({ onopen: null, onmessage: null, onerror: null, close() {} }),
-    fetchJson: async (path) => (path.endsWith('/reviews') ? readReviews(SAMPLE, change) : change),
+    fetchJson: async (path) =>
+      path.endsWith('/reviews')
+        ? readReviews(SAMPLE, change)
+        : { ...change, groups: [], impact: specImpact(change) },
   });
   return render(
     <LiveContext.Provider value={live}>

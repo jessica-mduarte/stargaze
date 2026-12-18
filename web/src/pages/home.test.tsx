@@ -235,7 +235,7 @@ test('spec scenario: change warnings are collapsed behind a problems button; pro
   expect(lists[1]!.textContent).toContain('Odd checkbox');
 
   const other = document.querySelector('[data-change="add-export"]') as HTMLElement;
-  expect(within(other).queryByRole('button')).toBeNull();
+  expect(within(other).queryByRole('button', { name: /problem/ })).toBeNull();
 });
 
 test('spec scenario: the name filter keeps the state blocks', async () => {

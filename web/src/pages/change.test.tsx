@@ -3,7 +3,14 @@ import { cleanup, render, screen, within, waitFor } from '@testing-library/preac
 import { afterEach, expect, test } from 'vitest';
 import { LiveContext } from '../api/hooks';
 import { LiveData } from '../api/live';
-import type { ArtifactStatus, Change, Task, ReviewState, ReviewsResponse } from '../api/types';
+import type {
+  ArtifactStatus,
+  Change,
+  ChangeResponse,
+  ReviewState,
+  ReviewsResponse,
+  Task,
+} from '../api/types';
 import { ChangePage } from './change';
 
 function artifact(
@@ -37,8 +44,10 @@ function task(
   };
 }
 
-function change(overrides: Partial<Change>): Change {
+function change(overrides: Partial<ChangeResponse>): ChangeResponse {
   return {
+    impact: { specs: 0, added: 0, modified: 0, removed: 0, renamed: 0 },
+    groups: [],
     id: 'add-login',
     name: 'add-login',
     archived: false,

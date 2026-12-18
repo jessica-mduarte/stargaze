@@ -126,6 +126,16 @@ Stargaze is for developers who already know how they want to build, and it nudge
 - **Guide:** a five-step guide (steering, propose, review, apply, archive) opens on your first visit. **Don't show again** hides it for good, and **Guide** in the top bar brings it back. It is remembered in your browser only.
 - **New change** asks for the problem and the scope, plus what is out of scope and the constraints if you have them, so every proposal starts from the same shape.
 
+### Keeping the project healthy
+
+These cost no tokens until you press a fix button, which sends a normal request to your agent.
+
+- **Project health** on the home page lists practice problems Stargaze can see in the files: no steering, a project context over 2,000 characters (it is sent with every artifact), specs whose purpose is still "TBD", a task list with no checkboxes, changes unchanged for 14 days, and two active changes that modify, remove or rename the same requirement. Each one says why it matters and has one fix. The list is hidden when there is nothing to fix.
+- **Validate** runs your own `openspec validate --all --strict` when you press it, and lists each failing change or spec with its issues and an **Ask the agent to fix it** button.
+- **Next:** every active change shows its next step in the cycle (finish the plan, review it, revise it with the review comments, implement, or verify and archive) with the button that does it, on its page and in its home row. It is a suggestion: every action stays available.
+- **Split hint:** a change with a Large spec impact or more than 25 tasks suggests splitting it, with a button that asks the agent how.
+- **After an archive**, the archived change's page asks whether the change settled a decision future work must follow. **Yes** asks the agent to add it to the steering; **No** sends nothing.
+
 ### Asking the agent and archiving
 
 Click **Start session** and Stargaze runs your own Claude Code for the project, inside the
@@ -160,7 +170,7 @@ has the details and what each request costs in tokens.
 
 - **Your project: only its own records, next to your changes.** Stargaze never changes your plan files, specs or code, and never commits, stages or stashes anything. It writes small files in each change's `.stargaze/` folder: implementation logs (`log.jsonl`) while the dashboard runs, and review files (`reviews/`) if you use approvals. Requests you send to the agent are kept in `openspec/.stargaze/requests/` (you may want to add that folder to `.gitignore`). `stargaze init` adds one line to `openspec/config.yaml` after you confirm. **Archive** changes your plan and specs only through the OpenSpec CLI, after you confirm. **Setup** creates OpenSpec's files only through `openspec init`, after you confirm. If you use change groups, Stargaze only reads `openspec/.stargaze/groups.yaml`.
 - **Your git folder:** measuring what changed for a task leaves unreferenced objects in `.git/objects`, which git's normal cleanup removes. Without git, logs are kept without file statistics.
-- **Programs it runs:** the OpenSpec CLI when you set up a folder or archive, and your own Claude Code while a dashboard session runs. Both run only after you click.
+- **Programs it runs:** the OpenSpec CLI when you set up a folder, validate or archive, and your own Claude Code while a dashboard session runs. Both run only after you click.
 - **Outside your project:** `stargaze connect` keeps the connected session's address in `~/.stargaze/connections/`, readable only by you; one small file in your system's temp folder (`stargaze/<id>.json`) that remembers the running dashboard, removed when you stop it, and a short-lived copy of git's index there while a log entry is measured.
 
 ### Privacy

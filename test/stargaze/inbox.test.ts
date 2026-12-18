@@ -37,6 +37,9 @@ test('each kind names its OpenSpec workflow', () => {
   expect(line({ kind: 'verify' })).toBe('Use openspec-verify-change on change add-login.');
   expect(line({ kind: 'archive' })).toBe('Use openspec-archive-change on change add-login.');
   expect(line({ kind: 'other' })).toBe('About change add-login: do what the text below asks.');
+  expect(line({ kind: 'other', change: null })).toBe(
+    'About this project: do what the text below asks.',
+  );
 });
 
 test('onboarding: steering with constraints only, then the first change from the features', () => {

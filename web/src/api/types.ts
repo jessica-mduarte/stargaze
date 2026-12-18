@@ -120,8 +120,8 @@ export interface SpecImpact {
   renamed: number;
 }
 
-/** A change as `/api/changes/:id` and `/api/history/:id` send it, with its group ids. */
-export type ChangeResponse = Change & { groups: string[] };
+/** A change as `/api/changes/:id` and `/api/history/:id` send it, with its group ids and spec impact. */
+export type ChangeResponse = Change & { groups: string[]; impact: SpecImpact };
 
 export interface ProjectResponse {
   name: string;
@@ -446,3 +446,39 @@ export interface SetupResponse {
 /** `POST /api/setup/init`. */
 export type InitResult =
   { ok: true; output: string } | { ok: false; error: string; output: string };
+
+/** A project health problem (add-practice-guidance), as `/api/project-health` sends it. */
+export interface HealthProblem {
+  id: string;
+  check: 'steering' | 'long-context' | 'spec-purpose' | 'no-tasks' | 'stale' | 'overlap';
+  message: string;
+  why: string;
+  fix:
+    | {
+        type: 'request';
+        label: string;
+        request: { kind: 'other' | 'revise' | 'explore'; change: string | null; text: string };
+      }
+    | { type: 'link'; label: string; href: string };
+}
+
+export interface ProjectHealthResponse {
+  problems: HealthProblem[];
+}
+
+/** `POST /api/validate` (add-practice-guidance D2). */
+export interface ValidationIssue {
+  level: string;
+  path: string;
+  message: string;
+}
+
+export interface FailedItem {
+  id: string;
+  type: 'change' | 'spec';
+  issues: ValidationIssue[];
+}
+
+export type ValidateResult =
+  | { ok: true; checked: number; failed: FailedItem[] }
+  | { ok: false; error: string; output: string };

@@ -11,6 +11,7 @@ import {
 } from '../core/project.js';
 import { groupsOf, readGroups } from '../core/groups.js';
 import { OPENSPEC_DIR } from '../core/root.js';
+import { healthProblems } from '../core/health.js';
 import { readDocument } from './documents.js';
 import {
   changeReview,
@@ -35,6 +36,7 @@ import { completeSessionRequests } from '../stargaze/dispatch.js';
 import { CLAUDE_NOT_FOUND, NO_SESSION, parseAfter, parseAnswer, parseMessage } from './session.js';
 import { runArchive } from './archive.js';
 import { runInit } from './setup.js';
+import { runValidate } from './validate.js';
 import { cancelRequest, readRequest } from '../stargaze/requests.js';
 
 /** Loopback only: the dashboard is never reachable from another machine. */
@@ -152,10 +154,11 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
 
   /** The groups file, read on each request: one small file, so it is always current. */
   const groups = () => readGroups(options.root, reader.model);
-  /** A change with the ids of the groups it belongs to, for its group tags. */
+  /** A change with the ids of the groups it belongs to, and its spec impact for the split hint. */
   const withGroups = (change: ChangeModel) => ({
     ...change,
     groups: groupsOf(groups().groups, change.id),
+    impact: specImpact(change),
   });
 
   const findChange = (list: ChangeModel[], id: string | undefined) => {
@@ -257,6 +260,9 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         warnings: reader.model.warnings,
       });
     })
+    .get('/api/project-health', ({ res }) =>
+      sendJson(res, 200, { problems: healthProblems(reader.model) }),
+    )
     .get('/api/groups', ({ res }) => sendJson(res, 200, groups()))
     .get('/api/groups/:id', ({ res, params }) => {
       const group = groups().groups.find((candidate) => candidate.id === params.id);
@@ -383,6 +389,17 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         const result = await runArchive(options.root, change.id, cli, options.cliTimeoutMs);
         if (result.ok) refresh([`change:${change.id}`, 'history', 'specs']);
         sendJson(res, 200, result);
+      } finally {
+        cliRunning = false;
+      }
+    })
+    .post('/api/validate', async ({ res }) => {
+      const cli = openspecCli();
+      if (!cli) throw new HttpError(503, 'The OpenSpec CLI was not found.');
+      if (cliRunning) throw new HttpError(409, 'An OpenSpec action is already running');
+      cliRunning = true;
+      try {
+        sendJson(res, 200, await runValidate(options.root, cli, options.cliTimeoutMs));
       } finally {
         cliRunning = false;
       }

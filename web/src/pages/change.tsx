@@ -20,8 +20,9 @@ import { docHref, documentList, encodePath, type DocumentEntry } from '../compon
 import { ARTIFACT_CLASSES, ProgressBar, StateBadge, WarningList } from '../components/progress';
 import { GroupTags } from '../components/groups';
 import { ReviewBadge } from '../components/review';
-import { ArchiveDialog } from '../components/archive-dialog';
+import { ArchiveDialog, SteeringQuestion } from '../components/archive-dialog';
 import { KIND_LABELS, RequestForm, RequestList } from '../components/requests';
+import { NextStepLine, SplitHint } from '../components/next-step';
 
 /*
  * One change: its artifact pipeline, tasks grouped by section, delta specs and documents.
@@ -60,6 +61,7 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
   return (
     <div class="flex flex-col gap-8">
       <Header change={data} review={review} logHref={`${base}/log`} groups={data.groups} />
+      {archived && <SteeringQuestion archivedAs={id} />}
       {!archived && <RequestBar change={data} review={reviews.data?.change.state ?? 'none'} />}
       <Pipeline artifacts={data.artifacts} schema={data.schema.name} />
       <Tasks change={data} />
@@ -75,7 +77,7 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
 /** The actions of an active change: requests to the agent, and archiving with no agent. */
 const BAR_KINDS: RequestKind[] = ['revise', 'implement', 'verify', 'other'];
 
-function RequestBar({ change, review }: { change: Change; review: ReviewState }) {
+function RequestBar({ change, review }: { change: ChangeResponse; review: ReviewState }) {
   const [open, setOpen] = useState<RequestKind | null>(null);
   const requests = useApi<RequestsResponse>(
     `/api/requests?change=${encodeURIComponent(change.id)}`,
@@ -83,7 +85,9 @@ function RequestBar({ change, review }: { change: Change; review: ReviewState })
   const toggle = (kind: RequestKind) => setOpen(open === kind ? null : kind);
   return (
     <section class="flex flex-col gap-3" aria-label="Actions">
-      <div class="flex flex-wrap gap-2 text-sm">
+      <NextStepLine change={change} review={review} onArchive={() => setOpen('archive')} />
+      <SplitHint change={change} />
+      <div role="group" aria-label="Change actions" class="flex flex-wrap gap-2 text-sm">
         {[...BAR_KINDS, 'archive' as const].map((kind) => (
           <button
             key={kind}

@@ -30,7 +30,7 @@
 - **Checks and thresholds:**
   - context longer than 2,000 characters;
   - Purpose starting with `TBD`;
-  - an active change with zero tasks (tasks artifact missing or empty);
+  - an active change with zero tasks: its tasks file is written but holds no checkbox. A change still being planned (no tasks file yet) is left to the next-step line (D3), so planning changes are not flagged as problems (decided during apply, task 2.1);
   - no change for 14 days, from `lastModified`;
   - overlap: two active changes whose MODIFIED, REMOVED or RENAMED-from entries name the same requirement of the same capability. ADDED-only overlaps are left out, since they do not conflict on archive.
 - **Served by** `GET /api/project-health`, recomputed only when the model changes. It is invalidated with the same scopes as `/api/project`, so the live update reaches it without new events.
@@ -62,11 +62,21 @@
 ### D5. Steering question after archive
 - The archive dialog's success step adds the question "Did this change settle a decision future work must follow?" with Yes and No.
 - Yes sends an "other" request for the archived change: "Update `openspec/config.yaml` with the decisions of this change that future changes must follow: add constraints to `context` or `rules`, keep it short, and do not copy the change's content."
+- The change is no longer active once archived, so the request has no change and names the archive folder instead. The dialog closes when the archive moves the change, so the question is kept in session storage and asked on the archived change's page (decided during apply, task 4.3).
 - **Alternative:** asking the agent to decide whether anything belongs in the steering every time. Rejected: it spends tokens after every archive, even when nothing changed.
 
 ### D6. "Other" about the project
 - The project-level health fixes need an "other" request without a change. Its workflow line becomes "About this project: do what the text below asks."
 - The `agent-requests` delta is written after add-project-onboarding is archived, because both changes modify "Request kinds" and the second delta must start from the first one's result (task 1.1).
+
+## Check on this repository (task 5.3)
+
+With the real OpenSpec CLI, 2026-12-18:
+- Project health on this repository found one real problem: its own context is 2,070 characters, over the 2,000 limit. It is left for the user to decide.
+- Validate took under a second and found a real issue: the "Next step for each change" requirement of this change had grown over 500 characters. It was shortened.
+- Next steps: both active changes are "Implement the remaining tasks" (tasks started, no approval). `add-visual-design` touches 18 requirements, so its page shows the split hint.
+- In a copy of the sample fixture, `add-export` was archived from the dashboard, and the steering request (project-level "other") was accepted and queued. The Yes and No clicks are covered by component tests; they were not clicked in a browser.
+- Web JavaScript is 53.5 KB of the 54 KB budget, so add-visual-design will likely need a budget decision.
 
 ## Risks / Trade-offs
 
