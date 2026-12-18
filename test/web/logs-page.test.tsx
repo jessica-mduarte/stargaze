@@ -91,7 +91,14 @@ function show(fetchLogs: (path: string) => LogSearchResponse = search) {
           if (path.startsWith('/api/logs')) return fetchLogs(path);
           if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project') {
-            return { name: 'sample', store: null, summary: null, changes: [], warnings: [] };
+            return {
+              name: 'sample',
+              store: null,
+              steering: true,
+              summary: null,
+              changes: [],
+              warnings: [],
+            };
           }
           throw new Error(`unexpected ${path}`);
         },
