@@ -177,14 +177,8 @@ test('a stale approval or a changes-requested decision opens a new request', asy
 
 test('an artifact wait is satisfied by an approval of the whole change', async () => {
   const waiting = run(['wait', 'add-login', '--artifact', 'design', '--timeout', '10s']);
-  while (reviewFiles().length === 0) await new Promise((resolve) => setTimeout(resolve, 20));
-  const read = (path: string) => readFileSync(join(loginDir(), path), 'utf8');
-  decide(
-    loginDir(),
-    { scope: { type: 'change' }, status: 'approved' },
-    ['design.md', 'proposal.md', 'specs/user-auth/spec.md', 'tasks.md'],
-    read,
-  );
+  // Decide only once the request is complete: a decision before it would be superseded.
+  await decideWhenRequested({ scope: { type: 'change' }, status: 'approved' });
   expect(await waiting).toBe(0);
   expect(out).toBe('add-login (design): approved\n');
 });
