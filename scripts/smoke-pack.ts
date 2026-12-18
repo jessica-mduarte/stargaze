@@ -7,8 +7,8 @@
 //    `npx file:<tarball> --no-open` and check the health route, the page, its script,
 //    the project API and a document; then check that the only files written are the
 //    implementation logs of changes with tasks already complete (their catch-up entries).
-// 3. In an empty folder, check the command reports that there is no OpenSpec project,
-//    exits with code 1 and creates nothing.
+// 3. In an empty folder, check the dashboard starts in setup mode for that folder, says
+//    so, and creates nothing.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -174,16 +174,35 @@ try {
     );
   }
 
-  // 3. A folder without an OpenSpec project.
-  const empty = mkdtempSync(join(work, 'empty-'));
-  const none = spawnSync(command('npx', ['--yes', spec, '--no-open']), {
-    cwd: empty,
-    shell: true,
-    encoding: 'utf8',
-  });
-  check(none.status === 1, `no project: exits with code 1 (got ${none.status})`);
-  check(/no OpenSpec project found/.test(none.stderr + none.stdout), 'no project: says so');
-  check(listFiles(empty).length === 0, 'no project: creates nothing');
+  // 3. A folder without an OpenSpec project: setup mode.
+  const empty = realpathSync(mkdtempSync(join(work, 'empty-')));
+  const setupPort = await freePort();
+  let setupOutput = '';
+  const setupChild = spawn(
+    command('npx', ['--yes', spec, '--no-open', '--port', String(setupPort)]),
+    { cwd: empty, shell: true, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  setupChild.stdout.on('data', (data: Buffer) => (setupOutput += data.toString()));
+  setupChild.stderr.on('data', (data: Buffer) => (setupOutput += data.toString()));
+  try {
+    const base = `http://127.0.0.1:${setupPort}`;
+    let setup: { setup?: boolean; folder?: string } | null = null;
+    const deadline = Date.now() + STARTUP_TIMEOUT_MS;
+    while (!setup && Date.now() < deadline && setupChild.exitCode === null) {
+      setup = (await (await fetchOk(`${base}/api/setup`))?.json()) ?? null;
+      if (!setup) await wait(500);
+    }
+    check(setup?.setup === true, 'no project: the dashboard starts in setup mode');
+    if (!setup) throw new Error(`the setup dashboard did not start. Its output:\n${setupOutput}`);
+    check(
+      realpathSync(setup.folder ?? '').toLowerCase() === empty.toLowerCase(),
+      'no project: setup is offered for that folder',
+    );
+    check(/is not an OpenSpec project yet/.test(setupOutput), 'no project: says so');
+    check(listFiles(empty).length === 0, 'no project: creates nothing');
+  } finally {
+    await stop(empty, setupChild);
+  }
 } catch (error) {
   problems.push((error as Error).message);
   console.error(`FAIL ${(error as Error).message}`);
