@@ -7,6 +7,7 @@ import {
   contentHash,
   coveredFiles,
   decide,
+  openRequest,
   readRounds,
   requestReview,
   reviewsDir,
@@ -64,6 +65,26 @@ test('spec scenario: approving the whole change approves every artifact', () => 
   ]);
   expect(state(CHANGE).state).toBe('approved');
   for (const id of ARTIFACTS.keys()) expect(state(artifact(id)).state).toBe('approved');
+});
+
+test('a round written in the same millisecond as an existing one is read after it', () => {
+  // An artifact request, then a change approval in the same millisecond: the approval must
+  // be the newest round, whatever the random part of the ids. Repeated to cover both orders.
+  const now = new Date('2026-12-18T12:00:00.000Z');
+  for (let attempt = 0; attempt < 20; attempt++) {
+    rmSync(reviewsDir(changeDir), { recursive: true, force: true });
+    openRequest(changeDir, artifact('design'), 'agent', now);
+    decide(
+      changeDir,
+      { scope: CHANGE, status: 'approved' },
+      coveredFiles(CHANGE, ARTIFACTS),
+      read,
+      now,
+    );
+    const rounds = readRounds(changeDir).rounds;
+    expect(rounds.map((round) => round.status)).toEqual(['pending', 'approved']);
+    expect(state(artifact('design')).state).toBe('approved');
+  }
 });
 
 test('spec scenario: approving one artifact leaves the others without a decision', () => {

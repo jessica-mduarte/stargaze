@@ -138,6 +138,32 @@ function newId(now: Date): string {
   return `${now.toISOString().replace(/[:.]/g, '-')}-${randomBytes(3).toString('hex')}`;
 }
 
+/** The time an id starts with, or NaN for a name that is not a round id. */
+function idTime(id: string): number {
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})-(\d{3})Z/.exec(id);
+  return match ? Date.parse(`${match[1]}:${match[2]}:${match[3]}.${match[4]}Z`) : Number.NaN;
+}
+
+/**
+ * A new round id that sorts after every round already in the folder. Rounds are read in id
+ * order, so two rounds written in the same millisecond must not be ordered by the random
+ * suffix: the later one moves one millisecond past the newest existing id.
+ */
+function nextId(changeDir: string, now: Date): string {
+  let time = now.getTime();
+  let names: string[] = [];
+  try {
+    names = readdirSync(reviewsDir(changeDir)).filter((name) => name.endsWith('.json'));
+  } catch {
+    // No reviews yet.
+  }
+  for (const name of names) {
+    const existing = idTime(name);
+    if (existing >= time) time = existing + 1;
+  }
+  return newId(new Date(time));
+}
+
 /** Writes a round atomically: a temporary file renamed over the target. */
 export function writeRound(changeDir: string, round: ReviewRound): void {
   const dir = reviewsDir(changeDir);
@@ -181,7 +207,7 @@ export function openRequest(
   now = new Date(),
 ): ReviewRound {
   const round: ReviewRound = {
-    id: newId(now),
+    id: nextId(changeDir, now),
     scope: normalizeScope(scope),
     status: 'pending',
     requestedBy,
@@ -219,7 +245,7 @@ export function decide(
   }
   const message = decision.message?.trim();
   const round: ReviewRound = {
-    id: pending?.id ?? newId(now),
+    id: pending?.id ?? nextId(changeDir, now),
     scope: normalizeScope(decision.scope),
     status: decision.status,
     requestedBy: pending?.requestedBy ?? 'user',
