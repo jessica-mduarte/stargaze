@@ -72,7 +72,7 @@ Updated 2026-12-18 after add-dashboard-actions and add-dashboard-session: the ro
 - **Shell (new):** the agent line under the top bar (session state, Start session, Answer, the connected terminal session, the connect line with a copy button) and the session panel, which opens from every page as a full-height panel on the right.
 - **Planned by add-project-onboarding and add-practice-guidance (added 2026-12-18):** the setup page (folder path, confirm, running state, outcome), the `/onboarding` questionnaire, the tutorial dialog and its Guide button in the top bar, the structured New change form, the project health list and Validate result on the home page, the next-step line on change pages and home rows, the split hint, and the steering question in the archive dialog.
 - **Planned by add-guided-setup (added 2026-12-18):** the guided setup dialog (four steps with "Step N of 4", each field's hint and example, the summary with "Not given" entries, the sent state), its "Set up step by step" button on the guide's Steering step and in the home steering offer, and the note on the onboarding page about a first change it does not send.
-- **Planned by add-agent-choice (added 2026-12-18):** the agent picker beside Start session and on the setup page (a list of the installed agents, hidden when only one is installed), the "no supported agent" message, and the agent line without the connect line when the chosen agent is not Claude Code. The web JavaScript is 56.0 of 57 KB after it, so the restyle will need a new budget figure.
+- **Planned by add-agent-choice (added 2026-12-18):** the agent picker beside Start session and on the setup page (a list of the installed agents, hidden when only one is installed), the "no supported agent" message, and the agent line without the connect line when the chosen agent is not Claude Code. The web JavaScript is 56.0 of 57 KB after it, so the restyle will need a new budget figure: on 2026-12-18 the user approved 62.0 KB gzip (`size-budget.json`), after the state registry and icons brought it to 57.7 KB.
 - **Session panel (new):** header with Stop, Stop session and Close; the conversation (user messages, Markdown answers, muted tool lines, turn notices); permission cards (summary, details, Allow, one button per broader choice, Deny); question cards (options, own answer, Send answer); the waiting count; the message box.
 
 | Route | Screen | Main elements |
@@ -100,9 +100,9 @@ Filled in by the tasks in section 1. Each row is completed with the option chose
 | Topic | Options considered | Chosen | Date |
 |---|---|---|---|
 | Layout and navigation (sidebar or top bar, content width, density, narrow-window behavior) | A: top bar, conversation over the page; B: left sidebar, conversation docked right (three columns); C: top bar, conversation docked right on wide screens | C, confirmed by the user on 2026-12-18 from the sketch of real screens. Top bar: logo, project name, navigation, then on the right the session button (state and waiting count; it opens the conversation), Guide and the color mode switch; at 640 px Guide and the switch move into the menu. Home: New change, Ask and Validate beside the heading; project health in a box between the summary line and the state blocks; each change's next step under its name in the Change column. The conversation panel is 420 px, titled Conversation, with no cost and no product name; the message box says "Message Agent". With the conversation open the content narrows instead of being covered. Content up to about 1150 px, comfortable density, breadcrumbs `Changes › add-login › design.md`; at 640 px the navigation becomes a menu button and the conversation fills the screen | 2026-12-18 |
-| Color palette (base, accent, state colors, light and dark) | Neutral placeholder colors; black and white with color only in badges | Black and white everywhere, color only inside badges (see Palette below). Light: maximum contrast. Dark: soft graphite, not pure black and white | 2026-12-14 |
-| Typography (text font, monospace font, type scale) | Wordmark: JetBrains Mono Bold as a font file (20–45 KB) or as outlines | Wordmark only: "Stargaze" in JetBrains Mono Bold (SIL OFL 1.1) converted to one SVG path, about 2.5 KB, no font file shipped. Text font, monospace font and type scale still pending | 2026-12-14 (wordmark) |
-| Icon set and state → icon mapping | to explore | pending | |
+| Color palette (base, accent, state colors, light and dark) | Neutral placeholder colors; black and white with color only in badges | Black and white everywhere, color only inside badges (see Palette below). Light: maximum contrast. Dark: soft graphite, not pure black and white. On 2026-12-18 the user chose option 1–4 from the sketch (today; 1–3; 1–4): a few more colored signals, see "Color beyond badges" | 2026-12-14, 2026-12-18 |
+| Typography (text font, monospace font, type scale) | Wordmark: JetBrains Mono Bold as a font file (20–45 KB) or as outlines. Text: A, the system font with JetBrains Mono; B, Inter with JetBrains Mono (about 70 KB); C, IBM Plex Sans with Plex Mono (about 80 KB) | Wordmark: "Stargaze" in JetBrains Mono Bold (SIL OFL 1.1) as one SVG path, about 2.5 KB. Text: A, chosen by the user on 2026-12-18 from the sketch. The system font stack (`'Segoe UI', system-ui, -apple-system, Ubuntu, Cantarell, sans-serif`), 0 KB. Monospace: JetBrains Mono Regular and Bold (SIL OFL 1.1), self-hosted Latin-subset `woff2`, about 40 KB, for change and spec names, paths, task ids, commands and diffs. Scale: 28 / 22 / 18 / 15 (body) / 13 px (metadata), line height 1.45 | 2026-12-14 (wordmark), 2026-12-18 |
+| Icon set and state → icon mapping | Lucide (ISC), Phosphor (MIT), Heroicons (MIT) | Lucide (ISC), chosen by the user on 2026-12-18. Only the SVGs used are copied into the source (about 5 KB), no package; 1.75 px stroke, `currentColor`. Mapping in Icons below. Validate uses `badge-check` (the user rejected `shield-check`) | 2026-12-18 |
 | Logo and favicon | — | A four-pointed star shaped like a diamond (straight edges), next to the wordmark; both use the text color, so black in light mode and light in dark mode. 22 px star, 20 px tall wordmark in the header. Favicon: the same star in `web/public/brand/favicon.svg` (dark on a light system theme, light on a dark one) and `favicon-32.png` (dark star with a thin white outline), checked at 16 and 32 px on light and dark tabs. Star field: text stars in the side margins (see below) | 2026-12-14 |
 | Placement of the color mode control | A System / Light / Dark selector; a two-way button | A switch at the right end of the top bar, after the notifications button, with the current mode written beside it ("Light mode" or "Dark mode") | 2026-12-14, switch 2026-12-18 |
 
@@ -134,7 +134,53 @@ Chosen 2026-12-14. Every pair below was checked with the WCAG formula: text at l
 | Gray `#B3B3B3` | Archived, artifact skipped |
 | Outline only, no fill | Planned (dashed), not reviewed, group tags |
 
-**Black and white elsewhere:** links, warnings, task marks and delta counts use the text colors. Diff lines are told apart by gray backgrounds and their `+`/`−` marks. Artifact pipeline steps are black and white cards with a colored badge inside, and spec sections keep a neutral side bar with only their label colored.
+**Color beyond badges**, chosen 2026-12-18 (option 1–4). Everything else stays black and white.
+
+1. The state icon in front of each change name takes its state color.
+2. Warnings (project health, "the agent is waiting for you") are amber and errors (failed validation) red, as text and icon.
+3. Diff lines get a light green (added) or red (removed) background, still with their `+`/`−` marks.
+4. Each progress bar fills in its change's state color.
+
+Text and icons can't use the badge fills on white, so each state has a text-safe color. In dark mode the badge fills themselves are used. Checked with the WCAG formula:
+
+| State | Light (on `#FFFFFF`) | Dark (on `#161616`) |
+|---|---|---|
+| Planning | `#6B46C1` (6.4:1) | `#B794F6` (7.4:1) |
+| Ready | `#1D6FB8` (5.2:1) | `#63B3ED` (7.9:1) |
+| In progress, warning | `#8A5A00` (5.9:1) | `#F6C343` (11.0:1) |
+| Complete, approved | `#1E7A46` (5.4:1) | `#5FD38D` (9.6:1) |
+| Review pending | `#0F766E` (5.5:1) | `#4FD1C5` (9.7:1) |
+| Stale | `#B4510F` (5.1:1) | `#F6965A` (8.1:1) |
+| Blocked, changes requested, error | `#B42318` (6.6:1) | `#F47C7C` (6.9:1) |
+| Archived, skipped | `#595959` (7.0:1) | `#B3B3B3` (8.6:1) |
+
+Diff backgrounds: added `#E7F6EC` light, `#16301F` dark; removed `#FDE8E8` light, `#3A1D1D` dark (text on them at least 10:1). Links, task marks and delta counts keep the text colors. Artifact pipeline steps are black and white cards with a colored badge inside, and spec sections keep a neutral side bar with only their label colored.
+
+### Icons
+
+Lucide, chosen 2026-12-18. Each state shows its icon and its label, inside the badge and, colored, before the change name.
+
+| State | Icon |
+|---|---|
+| Planning | `pencil` |
+| Ready | `circle-dot` |
+| In progress | `loader-circle` |
+| Complete | `circle-check` |
+| Review pending | `eye` |
+| Approved | `check` |
+| Changes requested | `message-square-warning` |
+| Stale approval | `clock` |
+| Blocked | `lock` |
+| Archived | `archive` |
+| Skipped | `circle-slash` |
+| Planned | `circle-dashed` |
+| Not reviewed | `circle` (proposed 2026-12-18, to confirm) |
+| Artifact done, ready, blocked, skipped | `circle-check`, `circle-dot`, `lock`, `circle-slash` |
+| Requirement added, modified, removed, renamed | `plus`, `pencil`, `minus`, `arrow-right-left` (proposed 2026-12-18, to confirm) |
+
+The registry is `web/src/theme/states.tsx` and the icons are copied from Lucide 1.94.0 into `web/src/theme/icons.tsx`; both licenses ship in `web/public/licenses/`.
+
+Interface: New change `plus`, conversation `message-circle`, Validate `badge-check`, warning `triangle-alert`, error `circle-x`, document `file-text`, Guide `book-open`, Stop `square`, light and dark mode `sun` and `moon`.
 
 ### Star field
 

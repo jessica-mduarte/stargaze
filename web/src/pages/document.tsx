@@ -18,6 +18,7 @@ import {
   type LinkResolver,
 } from '../markdown/markdown';
 import { useScrollAnchor } from '../markdown/scroll-anchor';
+import { Breadcrumbs, type Crumb } from '../components/breadcrumbs';
 import { DiffView } from '../review/diff-view';
 import { useDocumentReview } from './review';
 
@@ -56,7 +57,11 @@ export function ChangeDocumentPage({
       projectPath={`${folder}/${path}`}
       resolveLink={resolveLink}
       spec={/^specs\/.+\/spec\.md$/i.test(path)}
-      back={<Link href={base.slice(0, -'/docs'.length)}>{change.data?.name ?? id}</Link>}
+      crumbs={[
+        archived ? { label: 'History', href: '/history' } : { label: 'Changes', href: '/' },
+        { label: change.data?.name ?? id, href: base.slice(0, -'/docs'.length), mono: true },
+        { label: path, mono: true },
+      ]}
       documents={
         documents.length > 0 && (
           <>
@@ -107,7 +112,10 @@ export function SpecDocumentPage({ id }: { id: string }) {
       projectPath={`openspec/specs/${id}/spec.md`}
       resolveLink={resolveLink}
       spec
-      back={<Link href="/specs">Specs</Link>}
+      crumbs={[
+        { label: 'Specs', href: '/specs' },
+        { label: id, mono: true },
+      ]}
     />
   );
 }
@@ -117,7 +125,7 @@ interface DocumentViewProps {
   resolveLink: LinkResolver;
   /** Highlight requirements, scenarios and delta operations. */
   spec?: boolean;
-  back: ComponentChildren;
+  crumbs: Crumb[];
   documents?: ComponentChildren;
   /** Wraps rendered blocks, for comment buttons. */
   annotate?: Annotate;
@@ -140,7 +148,7 @@ function ReviewableDocument({
 function DocumentView({
   projectPath,
   resolveLink,
-  back,
+  crumbs,
   documents,
   spec = false,
   annotate,
@@ -160,98 +168,102 @@ function DocumentView({
   useScrollAnchor(projectPath, content, body);
 
   return (
-    <div class="grid gap-6 md:grid-cols-[12rem_minmax(0,1fr)]">
-      <aside class="flex flex-col gap-6 md:sticky md:top-4 md:self-start">
-        {documents}
-        {parsed && view === 'rendered' && parsed.headings.length > 0 && (
-          <nav aria-label="Contents" class="flex flex-col gap-1">
-            <h2 class="text-sm font-semibold text-text-muted">Contents</h2>
-            <ul class="flex flex-col gap-1 text-sm">
-              {parsed.headings
-                .filter((heading) => heading.depth <= 3)
-                .map((heading) => (
-                  <li key={heading.id} style={{ paddingLeft: `${(heading.depth - 1) * 0.75}rem` }}>
-                    <a
-                      href={`#${heading.id}`}
-                      class="text-text-muted"
-                      onClick={(event) => {
-                        // The URL hash holds the route, so scroll instead of navigating.
-                        event.preventDefault();
-                        scrollToHeading(heading.id);
-                      }}
+    <div class="flex flex-col gap-4">
+      <Breadcrumbs items={crumbs} />
+      <div class="grid gap-6 md:grid-cols-[12rem_minmax(0,1fr)]">
+        <aside class="flex flex-col gap-6 md:sticky md:top-4 md:self-start">
+          {documents}
+          {parsed && view === 'rendered' && parsed.headings.length > 0 && (
+            <nav aria-label="Contents" class="flex flex-col gap-1">
+              <h2 class="text-sm font-semibold text-text-muted">Contents</h2>
+              <ul class="flex flex-col gap-1 text-sm">
+                {parsed.headings
+                  .filter((heading) => heading.depth <= 3)
+                  .map((heading) => (
+                    <li
+                      key={heading.id}
+                      style={{ paddingLeft: `${(heading.depth - 1) * 0.75}rem` }}
                     >
-                      {heading.text}
-                    </a>
-                  </li>
-                ))}
-            </ul>
-          </nav>
-        )}
-      </aside>
-
-      <article class="flex min-w-0 flex-col gap-4">
-        <header class="flex flex-wrap items-center gap-2 border-b border-border pb-2 text-sm">
-          {back}
-          <span class="text-text-muted">/</span>
-          <code class="font-mono text-text-muted">{projectPath}</code>
-          <div class="ml-auto flex gap-2">
-            {isMarkdown && content !== undefined && (
-              <button
-                type="button"
-                aria-pressed={raw}
-                onClick={() => setView(raw ? 'rendered' : 'raw')}
-                class={`rounded-md border px-2 py-0.5 ${
-                  raw ? 'border-accent bg-accent text-accent-contrast' : 'border-border'
-                }`}
-              >
-                Raw markdown
-              </button>
-            )}
-            {baseline && content !== undefined && (
-              <button
-                type="button"
-                aria-pressed={view === 'changes'}
-                onClick={() => setView(view === 'changes' ? 'rendered' : 'changes')}
-                class={`rounded-md border px-2 py-0.5 ${
-                  view === 'changes'
-                    ? 'border-accent bg-accent text-accent-contrast'
-                    : 'border-border'
-                }`}
-              >
-                Changes since review
-              </button>
-            )}
-            <CopyPath path={projectPath} />
-          </div>
-        </header>
-        {panel}
-        <div ref={body}>
-          {content === undefined ? (
-            file.error ? (
-              <p class="text-warning">Could not load this document: {file.error}</p>
-            ) : (
-              <p class="text-text-muted">Loading…</p>
-            )
-          ) : view === 'changes' && baseline ? (
-            <DiffView before={baseline.content} after={content} label={baseline.label} />
-          ) : parsed && !raw ? (
-            <Markdown
-              source={content}
-              parsed={parsed}
-              resolveLink={resolveLink}
-              spec={spec}
-              annotate={annotate}
-            />
-          ) : (
-            <pre
-              class="overflow-x-auto whitespace-pre-wrap rounded-md bg-surface-muted p-3 font-mono text-sm"
-              aria-label={isMarkdown ? 'Raw markdown' : undefined}
-            >
-              {content}
-            </pre>
+                      <a
+                        href={`#${heading.id}`}
+                        class="text-text-muted"
+                        onClick={(event) => {
+                          // The URL hash holds the route, so scroll instead of navigating.
+                          event.preventDefault();
+                          scrollToHeading(heading.id);
+                        }}
+                      >
+                        {heading.text}
+                      </a>
+                    </li>
+                  ))}
+              </ul>
+            </nav>
           )}
-        </div>
-      </article>
+        </aside>
+
+        <article class="flex min-w-0 flex-col gap-4">
+          <header class="flex flex-wrap items-center gap-2 border-b border-border pb-2 text-sm">
+            <code class="font-mono text-text-muted">{projectPath}</code>
+            <div class="ml-auto flex gap-2">
+              {isMarkdown && content !== undefined && (
+                <button
+                  type="button"
+                  aria-pressed={raw}
+                  onClick={() => setView(raw ? 'rendered' : 'raw')}
+                  class={`rounded-md border px-2 py-0.5 ${
+                    raw ? 'border-accent bg-accent text-accent-contrast' : 'border-border'
+                  }`}
+                >
+                  Raw markdown
+                </button>
+              )}
+              {baseline && content !== undefined && (
+                <button
+                  type="button"
+                  aria-pressed={view === 'changes'}
+                  onClick={() => setView(view === 'changes' ? 'rendered' : 'changes')}
+                  class={`rounded-md border px-2 py-0.5 ${
+                    view === 'changes'
+                      ? 'border-accent bg-accent text-accent-contrast'
+                      : 'border-border'
+                  }`}
+                >
+                  Changes since review
+                </button>
+              )}
+              <CopyPath path={projectPath} />
+            </div>
+          </header>
+          {panel}
+          <div ref={body}>
+            {content === undefined ? (
+              file.error ? (
+                <p class="text-warning">Could not load this document: {file.error}</p>
+              ) : (
+                <p class="text-text-muted">Loading…</p>
+              )
+            ) : view === 'changes' && baseline ? (
+              <DiffView before={baseline.content} after={content} label={baseline.label} />
+            ) : parsed && !raw ? (
+              <Markdown
+                source={content}
+                parsed={parsed}
+                resolveLink={resolveLink}
+                spec={spec}
+                annotate={annotate}
+              />
+            ) : (
+              <pre
+                class="overflow-x-auto whitespace-pre-wrap rounded-md bg-surface-muted p-3 font-mono text-sm"
+                aria-label={isMarkdown ? 'Raw markdown' : undefined}
+              >
+                {content}
+              </pre>
+            )}
+          </div>
+        </article>
+      </div>
     </div>
   );
 }

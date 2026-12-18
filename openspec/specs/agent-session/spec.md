@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Let the user run Claude Code from the dashboard, with no terminal: Stargaze starts the user's own installed Claude Code as one session per project when asked, shows the conversation live, and lets the user send messages, answer permission prompts and questions, stop a turn and stop the session, without adding tokens to what the agent reads.
+Let the user run a coding agent from the dashboard, with no terminal: Stargaze starts the user's own installed agent (see agent-choice) as one session per project when asked, shows the conversation live, and lets the user send messages, answer permission prompts and questions, stop a turn and stop the session, without adding tokens to what the agent reads.
 
 ## Requirements
 
 ### Requirement: Start a session from the dashboard
-The dashboard SHALL let the user start a Claude Code session for the current project. It SHALL run the Claude Code the user already has installed, in the project root, with the user's own settings, skills and login. Stargaze SHALL NOT start a session unless the user asks. There SHALL be at most one dashboard session per project.
+The dashboard SHALL let the user start a session of the chosen agent for the current project. It SHALL run the agent the user already has installed, in the project root, with the user's own settings, skills and login. Stargaze SHALL NOT start a session unless the user asks. There SHALL be at most one dashboard session per project.
 
 #### Scenario: Start a session
 - **WHEN** the user clicks "Start session" in the dashboard of a project with no running session
@@ -16,6 +16,10 @@ The dashboard SHALL let the user start a Claude Code session for the current pro
 #### Scenario: Claude Code not installed
 - **WHEN** the user clicks "Start session" and no `claude` executable can be found
 - **THEN** the dashboard says Claude Code was not found, explains how to install it, and starts nothing
+
+#### Scenario: Chosen agent not installed
+- **WHEN** the user starts a session with Codex chosen and `codex` can no longer be found
+- **THEN** the dashboard says Codex was not found, explains how to install it, and starts nothing
 
 #### Scenario: Session already running
 - **WHEN** a session is running and the dashboard is opened in a second browser tab
@@ -26,7 +30,7 @@ The user SHALL be able to stop the session from the dashboard. The session SHALL
 
 #### Scenario: Stop by the user
 - **WHEN** the user clicks "Stop session"
-- **THEN** the Claude Code process ends, and the dashboard shows the session as stopped with the conversation still visible
+- **THEN** the agent's process ends, and the dashboard shows the session as stopped with the conversation still visible
 
 #### Scenario: Idle stop
 - **WHEN** a session receives no message for 60 minutes and no turn is in progress
@@ -34,14 +38,18 @@ The user SHALL be able to stop the session from the dashboard. The session SHALL
 
 #### Scenario: Server stops
 - **WHEN** the user stops the dashboard server with Ctrl+C while a session runs
-- **THEN** the Claude Code process ends too, and no process is left behind
+- **THEN** the agent's process ends too, and no process is left behind
 
 ### Requirement: Session ends unexpectedly
-When the Claude Code process exits without being asked to, the dashboard SHALL show the session as ended, with the last error output Claude Code printed, and SHALL offer to start a new session.
+When the agent's process exits without being asked to, or the agent refuses to open a session, the dashboard SHALL show the session as ended, with the last error the agent reported, and SHALL offer to start a new session.
 
 #### Scenario: Not logged in
 - **WHEN** the session starts but Claude Code exits because the user is not logged in
 - **THEN** the dashboard shows the session as ended with Claude Code's message about logging in
+
+#### Scenario: Agent asks to log in
+- **WHEN** the session starts with OpenCode and OpenCode answers that it needs the user to log in
+- **THEN** the dashboard shows the session as ended with OpenCode's message, and says to log in once in a terminal
 
 ### Requirement: Send messages
 While a session runs, the dashboard SHALL let the user type a message and send it to the session as the user's own prompt, unchanged. Stargaze SHALL add nothing around a typed message. While a turn is in progress, a new message SHALL wait and be sent when the turn ends, in order.
@@ -92,7 +100,7 @@ When the agent asks to use a tool that needs the user's permission, the dashboar
 - **THEN** the other tab shows it as answered, and a second answer is ignored
 
 ### Requirement: Broader permission choices
-When Claude Code suggests broader choices with a permission prompt, such as accepting edits for the rest of the session or always allowing a tool, the dashboard SHALL offer each of them as its own choice. Each label SHALL say what it allows and whether it lasts for the session or is saved in a settings file.
+When the agent offers broader choices with a permission prompt, such as accepting edits for the rest of the session or always allowing a tool, the dashboard SHALL offer each of them as its own choice. Each label SHALL say what it allows and whether it lasts for the session or is saved in a settings file, as far as the agent says.
 
 #### Scenario: Accept edits for the session
 - **WHEN** Claude Code suggests accepting edits for the session and the user chooses it
@@ -102,12 +110,24 @@ When Claude Code suggests broader choices with a permission prompt, such as acce
 - **WHEN** Claude Code suggests always allowing the skill `openspec-propose` in the project's local settings
 - **THEN** the dashboard offers "Allow, and always allow Skill(openspec-propose) in this project (saved in .claude/settings.local.json)", and only that choice writes the rule
 
+#### Scenario: ACP allow always
+- **WHEN** Cursor asks for permission with the options "Allow once", "Always allow" and "Reject"
+- **THEN** the dashboard shows "Allow" and "Deny", plus "Allow, and always allow this (the agent decides where this is kept)"
+
+#### Scenario: Codex for the session
+- **WHEN** Codex asks to run a command and offers to accept it for the session
+- **THEN** the dashboard offers "Allow, and allow it for the rest of this session" besides "Allow" and "Deny"
+
 ### Requirement: Questions from the agent
-When the agent asks the user a question with choices, the dashboard SHALL show the question and its choices, let the user pick one or type their own answer, and send the answer back to the agent.
+When the agent asks the user a question with choices, the dashboard SHALL show the question and its choices, let the user pick one or type their own answer, and send the answer back to the agent. Only agents whose protocol carries such questions ask them; with the others, the agent asks in its reply and the user answers with a message.
 
 #### Scenario: Choose an option
 - **WHEN** the agent asks "Which storage should the plan use?" with the choices "SQLite" and "JSON files", and the user picks "SQLite"
 - **THEN** the agent receives "SQLite" as the user's answer and continues
+
+#### Scenario: Agent without questions
+- **WHEN** an OpenCode session needs the user to choose between two options
+- **THEN** the question appears in the agent's reply, and the user's next message answers it
 
 ### Requirement: Session cost
 The dashboard SHALL show the session's running cost as Claude Code reports it after each turn, labelled as an estimate.
@@ -117,11 +137,15 @@ The dashboard SHALL show the session's running cost as Claude Code reports it af
 - **THEN** the dashboard shows the session cost as about 0.14 USD (estimate)
 
 ### Requirement: No added tokens
-A message or request sent to the dashboard session SHALL cost the same tokens as typing the same text in a Claude Code terminal session. Stargaze SHALL send nothing to the session except what the user typed, a request the user sent, and the user's answers to permission prompts and questions. A running session with no message SHALL use no tokens.
+A message or request sent to the dashboard session SHALL cost the same tokens as typing the same text in that agent's own terminal session. Stargaze SHALL send nothing to the session except what the user typed, a request the user sent, and the user's answers to permission prompts and questions. A running session with no message SHALL use no tokens.
 
 #### Scenario: Quiet session
 - **WHEN** a session runs and the user sends nothing for 30 minutes
 - **THEN** the session used no tokens during that time
+
+#### Scenario: Same text for every agent
+- **WHEN** the user sends "Which tasks of add-login are still open?" to a Codex session
+- **THEN** Codex receives exactly that text as the user's message
 
 ### Requirement: Requests use the dashboard session first
 When a dashboard session is running, a request created from the dashboard forms SHALL be delivered to it, using the same first line per request kind as inbox delivery, followed by the user's text. A request delivered this way SHALL show as sent, and SHALL show as done when the agent finishes that turn. When no dashboard session is running, requests SHALL be delivered as before: to a connected terminal session, or kept in the queue.

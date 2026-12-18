@@ -86,17 +86,86 @@ afterEach(cleanup);
 test('the shell shows the project name and the navigation', async () => {
   await renderApp();
   expect(await screen.findByText('sample')).toBeTruthy();
+  // The logo links home: its name comes from the wordmark's label.
+  expect(screen.getByRole('link', { name: 'Stargaze' }).getAttribute('href')).toMatch(/\/$/);
   const nav = screen.getByRole('navigation', { name: 'Main' });
-  // The first link is the logo: its name comes from the wordmark's label.
-  expect(within(nav).getByRole('link', { name: 'Stargaze' }).getAttribute('href')).toMatch(/\/$/);
   expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
-    '',
     'Changes',
     'Specs',
     'History',
     'Logs',
   ]);
   expect(screen.getByRole('heading', { name: 'Changes' })).toBeTruthy();
+});
+
+test('spec scenario: the tab title names the project', async () => {
+  await renderApp();
+  await screen.findByText('sample');
+  await waitFor(() => expect(document.title).toBe('sample · Stargaze'));
+});
+
+test('Tab goes through the top bar in reading order, with nothing taken out of turn', async () => {
+  await renderApp();
+  await screen.findByText('sample');
+  const header = document.querySelector('header')!;
+  const focusable = [
+    ...header.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input, select'),
+  ];
+  // Without a positive tabindex, Tab follows this document order.
+  expect(focusable.every((element) => element.tabIndex >= 0)).toBe(true);
+  expect(
+    [...document.querySelectorAll('[tabindex]')].filter(
+      (element) => Number(element.getAttribute('tabindex')) > 0,
+    ),
+  ).toEqual([]);
+  const names = focusable.map(
+    (element) =>
+      element.getAttribute('aria-label') ??
+      (element.textContent?.trim() ||
+        element.querySelector('[aria-label]')?.getAttribute('aria-label')),
+  );
+  expect(names).toEqual([
+    'Stargaze',
+    'Changes',
+    'Specs',
+    'History',
+    'Logs',
+    expect.stringMatching(/^No session/),
+    'Guide',
+    'Dark mode',
+    'Menu',
+  ]);
+});
+
+test.each([
+  ['', 'Changes'],
+  ['#/changes/add-login', 'Changes'],
+  ['#/changes/add-login/docs/proposal.md', 'Changes'],
+  ['#/groups/v1', 'Changes'],
+  ['#/specs', 'Specs'],
+  ['#/specs/auth', 'Specs'],
+  ['#/history', 'History'],
+  ['#/history/2026-01-01-add-x', 'History'],
+  ['#/logs', 'Logs'],
+])('the navigation marks the section of %s as %s', async (hash, section) => {
+  window.location.hash = hash;
+  await renderApp();
+  const nav = screen.getByRole('navigation', { name: 'Main' });
+  const current = [...nav.querySelectorAll('a[aria-current="page"]')].map((a) => a.textContent);
+  expect(current).toEqual([section]);
+});
+
+test('the narrow-window menu holds the sections and closes on a page change', async () => {
+  await renderApp();
+  await screen.findByText('sample');
+  const menu = screen.getByRole('button', { name: 'Menu' });
+  fireEvent.click(menu);
+  await waitFor(() => expect(menu.getAttribute('aria-expanded')).toBe('true'));
+  expect(screen.getAllByRole('navigation', { name: 'Main' })).toHaveLength(2);
+  fireEvent.click(
+    within(document.getElementById('narrow-menu')!).getByRole('link', { name: 'Specs' }),
+  );
+  await waitFor(() => expect(menu.getAttribute('aria-expanded')).toBe('false'));
 });
 
 test('routes use the hash: #/specs shows the specs page', async () => {

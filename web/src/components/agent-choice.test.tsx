@@ -219,7 +219,7 @@ test('an ACP prompt shows its broader choice in the same card, without a product
     </>,
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Answer' }));
-  const card = await screen.findByRole('complementary', { name: 'Session' });
+  const card = await screen.findByRole('complementary', { name: 'Conversation' });
   expect(card.textContent).toContain('The agent wants to use Edit design.md.');
   expect(card.textContent).not.toMatch(/Cursor|Claude|Codex|OpenCode/);
   fireEvent.click(

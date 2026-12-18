@@ -18,6 +18,12 @@ beforeAll(async () => {
   writeFileSync(join(webDir, 'index.html'), '<!doctype html><div id="app"></div>');
   mkdirSync(join(webDir, 'assets'));
   writeFileSync(join(webDir, 'assets', 'app.js'), 'console.log(1)');
+  writeFileSync(join(webDir, 'assets', 'mono.woff2'), 'wOF2');
+  mkdirSync(join(webDir, 'brand'));
+  writeFileSync(join(webDir, 'brand', 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  writeFileSync(join(webDir, 'brand', 'favicon-32.png'), 'png');
+  mkdirSync(join(webDir, 'licenses'));
+  writeFileSync(join(webDir, 'licenses', 'Lucide-LICENSE.txt'), 'ISC License');
   stargaze = createStargazeServer({
     root: SAMPLE,
     webDir,
@@ -139,6 +145,16 @@ describe('web app', () => {
     ]);
     expect((await fetch(`${base}/assets/missing.js`)).status).toBe(404);
     expect((await fetch(`${base}/assets`)).status).toBe(404);
+  });
+
+  test.each([
+    ['/brand/favicon.svg', 'image/svg+xml'],
+    ['/brand/favicon-32.png', 'image/png'],
+    ['/assets/mono.woff2', 'font/woff2'],
+    ['/licenses/Lucide-LICENSE.txt', 'text/plain; charset=utf-8'],
+  ])('the favicon, font and licenses are served: %s', async (path, type) => {
+    const response = await fetch(`${base}${path}`);
+    expect([response.status, response.headers.get('content-type')]).toEqual([200, type]);
   });
 
   test('without a built web app, pages answer 503 and the API still works', async () => {

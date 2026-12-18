@@ -128,6 +128,46 @@ test('spec scenario: a design document is rendered with its headings', async () 
   );
 });
 
+/** The breadcrumb's levels, with where each earlier one links. */
+function crumbs() {
+  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  return [...nav.querySelectorAll('li')].map((item) => {
+    const link = item.querySelector('a');
+    return [item.textContent?.replace('›', '').trim(), link?.getAttribute('href') ?? null];
+  });
+}
+
+test('spec scenario: the breadcrumb leads back from a document to its change and the list', async () => {
+  renderPage(<ChangeDocumentPage id="add-login" path="design.md" />, {
+    'openspec/changes/add-login/design.md': design,
+  });
+  await screen.findByRole('heading', { level: 1, name: 'Design' });
+  expect(crumbs()).toEqual([
+    ['Changes', expect.stringMatching(/#?\/$/)],
+    ['add-login', expect.stringMatching(/\/changes\/add-login$/)],
+    ['design.md', null],
+  ]);
+  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  expect(within(nav).getByText('design.md').getAttribute('aria-current')).toBe('page');
+});
+
+test('archived documents and main specs have their own breadcrumb', async () => {
+  renderPage(<ChangeDocumentPage id="2026-11-02-add-login" path="design.md" archived />, {
+    'openspec/changes/archive/2026-11-02-add-login/design.md': design,
+  });
+  await screen.findByRole('heading', { level: 1, name: 'Design' });
+  expect(crumbs()[0]).toEqual(['History', expect.stringMatching(/\/history$/)]);
+  cleanup();
+  renderPage(<SpecDocumentPage id="identity/sessions" />, {
+    'openspec/specs/identity/sessions/spec.md': '# identity/sessions Specification',
+  });
+  await screen.findByRole('heading', { name: 'identity/sessions Specification' });
+  expect(crumbs()).toEqual([
+    ['Specs', expect.stringMatching(/\/specs$/)],
+    ['identity/sessions', null],
+  ]);
+});
+
 test("the change's documents are listed in schema order, the open one marked", async () => {
   renderPage(<ChangeDocumentPage id="add-login" path="design.md" />, {
     'openspec/changes/add-login/design.md': design,

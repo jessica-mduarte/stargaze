@@ -35,5 +35,5 @@
 ## 6. Verification
 
 - [x] 6.1 lint, typecheck, `npm test`, `openspec validate --all --strict`, docs tests and `npm run size` pass
-- [ ] 6.2 CI passes on Ubuntu and Windows, with the fake agents on both
+- [x] 6.2 CI passes on Ubuntu and Windows, with the fake agents on both
 - [x] 6.3 End to end with the real Claude Code through the picker: start a session with Claude Code chosen, send a request, allow a prompt, stop; set up an empty folder with Claude Code chosen; record the result in design.md

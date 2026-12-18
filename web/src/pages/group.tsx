@@ -1,4 +1,5 @@
 import { Link } from 'wouter-preact';
+import { Breadcrumbs } from '../components/breadcrumbs';
 import { useApi } from '../api/hooks';
 import type { Group, GroupMember } from '../api/types';
 import { doneText, MemberBadge, memberHref } from '../components/groups';
@@ -22,9 +23,7 @@ export function GroupPage({ id }: { id: string }) {
   return (
     <div class="flex flex-col gap-6">
       <header class="flex flex-col gap-2">
-        <Link href="/" class="text-sm text-text-muted">
-          ← Changes
-        </Link>
+        <Breadcrumbs items={[{ label: 'Changes', href: '/' }, { label: data.title }]} />
         <h1 class="text-2xl font-semibold">{data.title}</h1>
         {data.description && <p class="text-text-muted">{data.description}</p>}
         <p class="text-sm text-text-muted" data-group-progress>

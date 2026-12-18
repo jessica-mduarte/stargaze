@@ -226,7 +226,7 @@ test('spec scenario: change warnings are collapsed behind a problems button; pro
   expect(screen.getByRole('list', { name: 'Warnings' }).textContent).toContain('Unknown key "foo"');
 
   const row = within(document.querySelector('[data-change="add-login"]') as HTMLElement);
-  const button = row.getByRole('button', { name: '⚠ 1 problem' });
+  const button = row.getByRole('button', { name: '1 problem' });
   expect(button.getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(button);
   expect(button.getAttribute('aria-expanded')).toBe('true');

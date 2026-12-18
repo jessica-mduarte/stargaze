@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { Link, Route, Router, Switch, useLocation, useRoute } from 'wouter-preact';
+import { Link, Route, Router, Switch, useLocation } from 'wouter-preact';
 import { useHashLocation } from 'wouter-preact/use-hash-location';
 import { LiveContext, useApi, useConnection } from './api/hooks';
 import { LiveData, type LiveOptions } from './api/live';
@@ -11,9 +11,9 @@ import { StarField } from './components/star-field';
 import { Tutorial, tutorialDismissed } from './components/tutorial';
 import { GuidedSetup, GuidedSetupContext } from './components/guided-setup';
 import { NotificationToggle, useReviewNotifications } from './components/notifications';
-import { AgentStatusLine } from './components/requests';
 import { AgentChoiceProvider } from './components/agent-choice';
-import { SessionPanel, SessionPanelProvider } from './components/session';
+import { SessionButton, SessionPanel, SessionPanelProvider } from './components/session';
+import { Icon } from './theme/icons';
 import { ChangePage } from './pages/change';
 import { ChangeDocumentPage, SpecDocumentPage } from './pages/document';
 import { GroupPage } from './pages/group';
@@ -114,6 +114,14 @@ function Shell({ children }: { children: ComponentChildren }) {
   // Opens once per page load on the home page until dismissed for good.
   const [guide, setGuide] = useState(() => location === '/' && !tutorialDismissed());
   const [setupOpen, setSetupOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const name = project.data?.name;
+  // The tab names the project, so several dashboards can be told apart.
+  useEffect(() => {
+    document.title = name ? `${name} · Stargaze` : 'Stargaze';
+  }, [name]);
+  // A page change closes the narrow-window menu.
+  useEffect(() => setMenuOpen(false), [location]);
   // The guided setup is offered only in an empty project: no steering, no active or archived
   // change, no spec (add-guided-setup D1).
   const data = project.data;
@@ -134,29 +142,12 @@ function Shell({ children }: { children: ComponentChildren }) {
       <SessionPanelProvider>
         <div class="min-h-screen bg-surface text-text">
           <StarField />
-          <header class="relative z-10 border-b border-border bg-surface">
-            <nav class="mx-auto flex max-w-5xl items-center gap-6 px-6 py-3" aria-label="Main">
-              <Link href="/" class="flex items-center gap-2">
-                <StarMark size={22} />
-                <Wordmark height={20} />
-              </Link>
-              {project.data && <span class="text-text-muted">{project.data.name}</span>}
-              <div class="ml-auto flex gap-4">
-                <NavLink href="/">Changes</NavLink>
-                <NavLink href="/specs">Specs</NavLink>
-                <NavLink href="/history">History</NavLink>
-                <NavLink href="/logs">Logs</NavLink>
-                <button type="button" class="text-text-muted" onClick={() => setGuide(true)}>
-                  Guide
-                </button>
-                <NotificationToggle />
-                <ColorModeToggle />
-              </div>
-            </nav>
-            <div class="mx-auto max-w-5xl px-6 pb-2">
-              <AgentStatusLine />
-            </div>
-          </header>
+          <TopBar
+            project={project.data?.name}
+            menuOpen={menuOpen}
+            setMenuOpen={setMenuOpen}
+            onGuide={() => setGuide(true)}
+          />
 
           {connection === 'reconnecting' && (
             <Notice>Lost the connection to Stargaze. Reconnecting…</Notice>
@@ -171,8 +162,12 @@ function Shell({ children }: { children: ComponentChildren }) {
             <Notice>Could not load the project: {project.error}</Notice>
           )}
 
-          <main class="mx-auto max-w-5xl px-6 py-6">{children}</main>
-          <SessionPanel />
+          <div class="flex items-start">
+            <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">
+              <div class="mx-auto max-w-[72rem]">{children}</div>
+            </main>
+            <SessionPanel />
+          </div>
           {guide && (
             <Tutorial onClose={() => setGuide(false)} onSetUp={empty ? openSetup : undefined} />
           )}
@@ -183,16 +178,102 @@ function Shell({ children }: { children: ComponentChildren }) {
   );
 }
 
-function NavLink({ href, children }: { href: string; children: ComponentChildren }) {
-  const [active] = useRoute(href === '/' ? '/' : `${href}/*?`);
+/*
+ * Layout C (add-visual-design): one top bar with the logo, the project name, the sections, then
+ * the session button, Guide, notifications and the color mode switch. Below 1024 px the
+ * sections and the last three move into a menu.
+ */
+function TopBar({
+  project,
+  menuOpen,
+  setMenuOpen,
+  onGuide,
+}: {
+  project: string | undefined;
+  menuOpen: boolean;
+  setMenuOpen: (open: boolean) => void;
+  onGuide: () => void;
+}) {
+  const extras = (
+    <>
+      <button
+        type="button"
+        class="rounded-md border border-border-subtle px-2 py-0.5 text-sm"
+        onClick={onGuide}
+      >
+        Guide
+      </button>
+      <NotificationToggle />
+      <ColorModeToggle />
+    </>
+  );
   return (
-    <Link
-      href={href}
-      class={active ? 'text-accent' : 'text-text-muted'}
-      aria-current={active ? 'page' : undefined}
-    >
-      {children}
-    </Link>
+    <header class="sticky top-0 z-20 border-b border-border-subtle bg-surface">
+      <div class="flex h-14 items-center gap-4 px-4 sm:px-6 lg:gap-6">
+        <Link href="/" class="flex shrink-0 items-center gap-2">
+          <StarMark size={22} />
+          <Wordmark height={20} />
+        </Link>
+        {project && <span class="truncate text-sm text-text-muted">{project}</span>}
+        <nav aria-label="Main" class="hidden gap-1 lg:flex">
+          <Sections />
+        </nav>
+        <div class="ml-auto flex shrink-0 items-center gap-3">
+          <SessionButton />
+          <div class="hidden items-center gap-3 lg:flex">{extras}</div>
+          <button
+            type="button"
+            class="rounded-md p-1 lg:hidden"
+            aria-label="Menu"
+            aria-expanded={menuOpen}
+            aria-controls="narrow-menu"
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            <Icon name={menuOpen ? 'x' : 'menu'} size={22} />
+          </button>
+        </div>
+      </div>
+      {menuOpen && (
+        <div
+          id="narrow-menu"
+          class="flex flex-col gap-3 border-t border-border-subtle px-4 py-3 lg:hidden"
+        >
+          <nav aria-label="Main" class="flex flex-col gap-1">
+            <Sections />
+          </nav>
+          <div class="flex flex-wrap items-center gap-3">{extras}</div>
+        </div>
+      )}
+    </header>
+  );
+}
+
+/** The sections, each marked current on its own pages and the pages below it. */
+const SECTIONS: { href: string; label: string; paths: RegExp }[] = [
+  { href: '/', label: 'Changes', paths: /^\/(?:$|changes\/|groups\/|onboarding$)/ },
+  { href: '/specs', label: 'Specs', paths: /^\/specs(?:$|\/)/ },
+  { href: '/history', label: 'History', paths: /^\/history(?:$|\/)/ },
+  { href: '/logs', label: 'Logs', paths: /^\/logs$/ },
+];
+
+function Sections() {
+  const [location] = useLocation();
+  return (
+    <>
+      {SECTIONS.map(({ href, label, paths }) => {
+        const current = paths.test(location);
+        return (
+          <Link
+            key={href}
+            href={href}
+            class={`rounded-md px-2.5 py-1 ${current ? 'bg-surface-muted font-semibold text-text' : 'text-text-muted'}`}
+            aria-current={current ? 'page' : undefined}
+          >
+            {label}
+          </Link>
+        );
+      })}
+    </>
   );
 }
 
@@ -202,7 +283,7 @@ function Notice({ children }: { children: ComponentChildren }) {
       role="status"
       class="border-b border-border bg-surface-muted px-6 py-2 text-sm text-warning"
     >
-      <p class="mx-auto max-w-5xl">{children}</p>
+      <p class="mx-auto max-w-[72rem]">{children}</p>
     </div>
   );
 }

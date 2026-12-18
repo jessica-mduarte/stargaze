@@ -1,4 +1,4 @@
-import { Link } from 'wouter-preact';
+import { Breadcrumbs } from '../components/breadcrumbs';
 import { useApi } from '../api/hooks';
 import type { Change, ChangeLogResponse, LogEntry, LogFile } from '../api/types';
 import { WarningList } from '../components/progress';
@@ -41,9 +41,13 @@ export function ChangeLogPage({ id, archived = false }: ChangeLogPageProps) {
   return (
     <div class="flex flex-col gap-6">
       <header class="flex flex-col gap-2">
-        <Link href={base} class="text-sm">
-          Back to {change.data.name}
-        </Link>
+        <Breadcrumbs
+          items={[
+            archived ? { label: 'History', href: '/history' } : { label: 'Changes', href: '/' },
+            { label: change.data.name, href: base, mono: true },
+            { label: 'Implementation log' },
+          ]}
+        />
         <h1 class="text-2xl font-semibold">Implementation log: {change.data.name}</h1>
         {archived && <p class="text-sm text-text-muted">Archived change (read-only)</p>}
         {completions.length > 0 && (

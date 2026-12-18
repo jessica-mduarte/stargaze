@@ -149,7 +149,7 @@ function RequestItem({ request, showChange }: { request: AgentRequest; showChang
  * Who receives the requests: the dashboard session, a connected terminal session or a
  * waiting agent; with none, how to start or connect one.
  */
-export function AgentStatusLine() {
+export function AgentStatusLine({ inPanel = false }: { inPanel?: boolean }) {
   const agent = useApi<AgentStatus>('/api/agent');
   const project = useApi<ProjectResponse>('/api/project');
   const session = useSession();
@@ -164,7 +164,7 @@ export function AgentStatusLine() {
   if (isRunning(session) || other) {
     return (
       <div class="flex flex-wrap items-center gap-2 text-sm" aria-label="Agent status">
-        <SessionStatus />
+        <SessionStatus inPanel={inPanel} />
         {other && <span class="text-text-muted">{other}</span>}
       </div>
     );
@@ -172,7 +172,7 @@ export function AgentStatusLine() {
   return (
     <div class="flex flex-wrap items-center gap-2 text-sm" aria-label="Agent status">
       <span>No agent connected: requests stay queued.</span>
-      <SessionStatus />
+      <SessionStatus inPanel={inPanel} />
       {/* Only Claude Code sessions have an inbox to connect (add-agent-choice D8). */}
       {chosen === 'claude' && (
         <>

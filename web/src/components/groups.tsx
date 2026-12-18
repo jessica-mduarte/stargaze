@@ -1,6 +1,7 @@
 import { Link } from 'wouter-preact';
 import type { Group, GroupMember, GroupsResponse, MemberState } from '../api/types';
-import { ProgressBar, STATE_LABELS, WarningList } from './progress';
+import { MEMBER_STATES, StateMark } from '../theme/states';
+import { ProgressBar, WarningList } from './progress';
 import { StarCluster } from './star-field';
 
 /*
@@ -8,28 +9,12 @@ import { StarCluster } from './star-field';
  * file nothing here renders.
  */
 
-export const MEMBER_LABELS: Record<MemberState, string> = {
-  ...STATE_LABELS,
-  archived: 'Archived',
-  planned: 'Planned',
-};
-
-const MEMBER_CLASSES: Record<MemberState, string> = {
-  planning: 'bg-state-planning border-state-planning text-badge-text font-semibold',
-  ready: 'bg-state-ready border-state-ready text-badge-text font-semibold',
-  'in-progress': 'bg-state-in-progress border-state-in-progress text-badge-text font-semibold',
-  complete: 'bg-state-complete border-state-complete text-badge-text font-semibold',
-  archived: 'bg-state-archived border-state-archived text-badge-text font-semibold',
-  // Dashed: the change does not exist yet.
-  planned: 'border-state-planned border-dashed text-text',
-};
+export const MEMBER_LABELS = Object.fromEntries(
+  Object.entries(MEMBER_STATES).map(([state, look]) => [state, look.label]),
+) as Record<MemberState, string>;
 
 export function MemberBadge({ state }: { state: MemberState }) {
-  return (
-    <span class={`rounded-sm border px-2 text-xs ${MEMBER_CLASSES[state]}`}>
-      {MEMBER_LABELS[state]}
-    </span>
-  );
+  return <StateMark look={MEMBER_STATES[state]} />;
 }
 
 export function groupHref(id: string): string {

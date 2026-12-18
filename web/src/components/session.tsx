@@ -4,12 +4,16 @@ import { useSession } from '../api/hooks';
 import { postJson } from '../api/post';
 import type { PromptAnswer, Question, SessionEntry, SessionSnapshot } from '../api/types';
 import { Markdown } from '../markdown/markdown';
+import { Icon } from '../theme/icons';
+import { SESSION_DOTS } from '../theme/states';
 import { AgentPicker, agentBody, useAgentChoice } from './agent-choice';
+import { AgentStatusLine } from './requests';
 
 /*
  * The dashboard session (design D7): a panel with the conversation, the message box and the
- * prompts the agent is waiting on, plus the session's line in the shell. The panel opens
- * from every page; final styling belongs to add-visual-design.
+ * prompts the agent is waiting on, plus the session button in the header. The panel opens
+ * from every page and is docked on the right, so the page narrows instead of being covered
+ * (layout C, add-visual-design).
  */
 
 type Prompt = Extract<SessionEntry, { kind: 'prompt' }>;
@@ -60,8 +64,8 @@ function ErrorText({ error }: { error: string | null }) {
   ) : null;
 }
 
-/** The session's part of the shell's agent line: its state, or "Start session". */
-export function SessionStatus() {
+/** The session's state, or "Start session"; in the panel, without the buttons that open it. */
+export function SessionStatus({ inPanel = false }: { inPanel?: boolean }) {
   const session = useSession();
   const { setOpen } = useContext(PanelContext);
   const [run, error, busy] = useAction();
@@ -87,9 +91,11 @@ export function SessionStatus() {
     return (
       <span class="flex flex-wrap items-center gap-2">
         <span class="text-warning">The agent is waiting for you.</span>
-        <button type="button" class={primary} onClick={() => setOpen(true)}>
-          Answer
-        </button>
+        {!inPanel && (
+          <button type="button" class={primary} onClick={() => setOpen(true)}>
+            Answer
+          </button>
+        )}
       </span>
     );
   }
@@ -110,13 +116,54 @@ export function SessionStatus() {
           Start session
         </button>
       )}
-      {session.entries.length > 0 && open}
+      {session.entries.length > 0 && !inPanel && open}
       <ErrorText error={error} />
     </span>
   );
 }
 
-/** The conversation panel; rendered once by the shell, shown while open. */
+/** How many of the agent's questions and permission requests are still open. */
+function openPrompts(session: SessionSnapshot): number {
+  return session.entries.filter((entry) => entry.kind === 'prompt' && entry.status === 'open')
+    .length;
+}
+
+const BUTTON_LABELS: Record<SessionSnapshot['state'], string> = {
+  none: 'No session',
+  starting: 'Starting',
+  ready: 'Session ready',
+  busy: 'Working',
+  waiting: 'Waiting for you',
+  stopped: 'Session stopped',
+  ended: 'Session ended',
+};
+
+/** The header's session button: the session's state and what waits; it opens the conversation. */
+export function SessionButton() {
+  const session = useSession();
+  const { open, setOpen } = useContext(PanelContext);
+  if (!session) return null;
+  const waiting = openPrompts(session);
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={() => setOpen(!open)}
+      class={`flex items-center gap-2 rounded-full border border-border px-3 py-1 text-sm ${open ? 'bg-surface-muted' : ''}`}
+    >
+      <span aria-hidden="true" class={`h-2 w-2 rounded-full ${SESSION_DOTS[session.state]}`} />
+      <span class={session.state === 'waiting' ? 'font-semibold text-warning' : ''}>
+        {BUTTON_LABELS[session.state]}
+      </span>
+      {waiting > 0 && session.state !== 'waiting' && (
+        <span class="font-semibold text-warning">· {waiting} waiting for you</span>
+      )}
+      <span class="sr-only">{open ? ', close the conversation' : ', open the conversation'}</span>
+    </button>
+  );
+}
+
+/** The conversation panel, docked on the right; rendered once by the shell, shown while open. */
 export function SessionPanel() {
   const session = useSession();
   const { open, setOpen } = useContext(PanelContext);
@@ -129,12 +176,14 @@ export function SessionPanel() {
 
   return (
     <aside
-      aria-label="Session"
-      class="fixed inset-y-0 right-0 z-20 flex w-full max-w-xl flex-col border-l border-border bg-surface"
+      aria-labelledby="conversation-heading"
+      class="fixed inset-0 z-30 flex flex-col bg-surface md:sticky md:top-14 md:z-10 md:h-[calc(100vh-3.5rem)] md:w-[420px] md:shrink-0 md:border-l md:border-border-subtle"
     >
-      <header class="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-sm">
-        <h2 class="text-lg font-semibold">Session</h2>
-        <span class="ml-auto flex gap-2">
+      <header class="flex flex-wrap items-center gap-2 border-b border-border-subtle px-4 py-3 text-sm">
+        <h2 id="conversation-heading" class="text-base font-semibold">
+          Conversation
+        </h2>
+        <span class="ml-auto flex items-center gap-2">
           {working && (
             <button type="button" class={button} onClick={() => void run('/api/session/interrupt')}>
               Stop
@@ -145,12 +194,17 @@ export function SessionPanel() {
               Stop session
             </button>
           )}
-          <button type="button" class={button} onClick={() => setOpen(false)}>
-            Close
+          <button
+            type="button"
+            aria-label="Close the conversation"
+            class="rounded-md p-1"
+            onClick={() => setOpen(false)}
+          >
+            <Icon name="x" size={18} />
           </button>
         </span>
       </header>
-      <div class="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" aria-label="Conversation">
+      <div class="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" aria-label="Messages">
         {session.entries.map((entry) => (
           <EntryView key={entry.seq} entry={entry} />
         ))}
@@ -166,8 +220,8 @@ export function SessionPanel() {
       {isRunning(session) ? (
         <MessageBox />
       ) : (
-        <div class="border-t border-border px-4 py-3 text-sm">
-          <SessionStatus />
+        <div class="border-t border-border-subtle px-4 py-3">
+          <AgentStatusLine inPanel />
         </div>
       )}
     </aside>
@@ -370,7 +424,8 @@ function MessageBox() {
         aria-label="Message to the agent"
         rows={3}
         class="rounded-md border border-border bg-surface px-2 py-1"
-        placeholder="Message Agent (Enter to send, Shift+Enter for a new line)"
+        placeholder="Message Agent"
+        title="Enter sends, Shift+Enter adds a line"
         value={text}
         onInput={(event) => setText((event.target as HTMLTextAreaElement).value)}
         onKeyDown={(event) => {

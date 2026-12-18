@@ -9,8 +9,9 @@
  * Tailwind's built-in palette, fonts, sizes, radii and shadows are removed,
  * so classes such as `bg-blue-500` produce nothing.
  *
- * These are neutral placeholder values; the final identity is decided in
- * add-visual-design. Hard-coded colors anywhere else fail `npm run lint`.
+ * The values are the ones recorded in the add-visual-design decision record.
+ * Hard-coded colors anywhere else fail `npm run lint`, and
+ * test/theme-contrast.test.ts checks every text and background pair below.
  */
 @theme {
   --color-*: initial;
@@ -20,8 +21,9 @@
   --shadow-*: initial;
 
   /*
-   * Black and white everywhere; color only inside badges. Light values here, dark ones in
-   * [data-theme='dark'] below. Badge fills are the same in both modes, with dark text.
+   * Mostly black and white. Color in badges, and (decided 2026-12-18) in state icons, progress
+   * bars, warnings, errors and diff lines. Light values here, dark ones in [data-theme='dark']
+   * below. Badge fills are the same in both modes, with dark text.
    */
 
   /* Base colors */
@@ -34,7 +36,8 @@
   --color-accent: #0a0a0a;
   --color-accent-contrast: #ffffff;
   --color-focus: #0a0a0a;
-  --color-warning: #0a0a0a;
+  --color-warning: var(--color-ink-amber);
+  --color-error: var(--color-ink-red);
 
   /* Badge fills (the only hues) and the text on them */
   --color-badge-text: #0a0a0a;
@@ -47,60 +50,47 @@
   --color-badge-red: #f47c7c;
   --color-badge-gray: #b3b3b3;
 
-  /* Change states */
-  --color-state-planning: var(--color-badge-violet);
-  --color-state-ready: var(--color-badge-blue);
-  --color-state-in-progress: var(--color-badge-amber);
-  --color-state-complete: var(--color-badge-green);
-  /* Group members only: archived changes, and planned ones that do not exist yet (outline) */
-  --color-state-archived: var(--color-badge-gray);
-  --color-state-planned: var(--color-text);
+  /* Ink: each badge hue darkened (light mode) to be readable as text, icons and bars */
+  --color-ink-violet: #6b46c1;
+  --color-ink-blue: #1d6fb8;
+  --color-ink-amber: #8a5a00;
+  --color-ink-green: #1e7a46;
+  --color-ink-cyan: #0f766e;
+  --color-ink-orange: #b4510f;
+  --color-ink-red: #b42318;
+  --color-ink-gray: #595959;
 
-  /* Artifact status */
-  --color-artifact-done: var(--color-badge-green);
-  --color-artifact-ready: var(--color-badge-blue);
-  --color-artifact-blocked: var(--color-badge-red);
-  --color-artifact-skipped: var(--color-badge-gray);
-  --color-artifact-unknown: var(--color-badge-gray);
+  /* Which state uses which fill, ink and icon is decided in ./states.tsx (the state registry). */
 
-  /* Delta operations */
-  --color-delta-added: var(--color-badge-green);
-  --color-delta-modified: var(--color-badge-amber);
-  --color-delta-removed: var(--color-badge-red);
-  --color-delta-renamed: var(--color-badge-blue);
-
-  /* Review states (none: outline only) */
-  --color-review-none: var(--color-text);
-  --color-review-pending: var(--color-badge-cyan);
-  --color-review-approved: var(--color-badge-green);
-  --color-review-stale: var(--color-badge-orange);
-  --color-review-changes-requested: var(--color-badge-red);
-
-  /* Diff lines (backgrounds), in grays: the +/− marks tell them apart */
-  --color-diff-added: var(--color-surface-muted);
-  --color-diff-removed: var(--color-border-subtle);
+  /* Diff lines (backgrounds), with their +/− marks */
+  --color-diff-added: #e7f6ec;
+  --color-diff-removed: #fde8e8;
 
   /* Spec structure */
   --color-spec-requirement: var(--color-text);
   --color-spec-scenario: var(--color-text-muted);
 
-  /* Fonts */
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
+  /*
+   * Fonts: the system font for text (nothing to download) and JetBrains Mono, shipped below,
+   * for names, paths, task ids, commands and diffs.
+   */
+  --font-sans:
+    'Segoe UI', system-ui, -apple-system, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace;
 
-  /* Font sizes */
+  /* Type scale: 28 / 22 / 18 / 15 (body) / 13 (metadata) px, plus 12 px inside badges */
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
-  --text-sm: 0.875rem;
+  --text-sm: 0.8125rem;
   --text-sm--line-height: 1.25rem;
-  --text-base: 1rem;
-  --text-base--line-height: 1.5rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.375rem;
   --text-lg: 1.125rem;
-  --text-lg--line-height: 1.75rem;
-  --text-xl: 1.25rem;
-  --text-xl--line-height: 1.75rem;
-  --text-2xl: 1.5rem;
-  --text-2xl--line-height: 2rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.875rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.25rem;
 
   /* Spacing: utilities such as p-4 are multiples of this unit */
   --spacing: 0.25rem;
@@ -115,11 +105,40 @@
   --shadow-md: 0 2px 6px rgb(0 0 0 / 0.1);
 }
 
+/*
+ * JetBrains Mono (SIL OFL 1.1, license in web/public/licenses): one variable file, Latin subset,
+ * covering every weight from 100 to 800. Served by Stargaze itself, never from another host.
+ */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url('./fonts/JetBrainsMono-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @layer base {
   body {
+    font-size: var(--text-base);
+    line-height: 1.45;
     background-color: var(--color-surface);
     color: var(--color-text);
     font-family: var(--font-sans);
+  }
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--font-mono);
+  }
+  /* A visible ring on whatever the keyboard reaches, in every mode (at least 3:1). */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
   }
 }
 
@@ -135,5 +154,15 @@
   --color-accent: #cfcfcf;
   --color-accent-contrast: #161616;
   --color-focus: #cfcfcf;
-  --color-warning: #dcdcdc;
+  /* On graphite the badge hues themselves are readable */
+  --color-ink-violet: #b794f6;
+  --color-ink-blue: #63b3ed;
+  --color-ink-amber: #f6c343;
+  --color-ink-green: #5fd38d;
+  --color-ink-cyan: #4fd1c5;
+  --color-ink-orange: #f6965a;
+  --color-ink-red: #f47c7c;
+  --color-ink-gray: #b3b3b3;
+  --color-diff-added: #16301f;
+  --color-diff-removed: #3a1d1d;
 }

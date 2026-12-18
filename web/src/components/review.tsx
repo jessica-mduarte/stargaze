@@ -1,24 +1,13 @@
 import { Link } from 'wouter-preact';
 import type { ArtifactStatus, ReviewState } from '../api/types';
+import { Icon } from '../theme/icons';
+import { badgeClasses, REVIEW_STATES } from '../theme/states';
 import { encodePath } from './documents';
 
-/** How each review state is named on the page. */
-export const REVIEW_LABELS: Record<ReviewState, string> = {
-  none: 'Not reviewed',
-  pending: 'Awaiting review',
-  approved: 'Approved',
-  stale: 'Changed since approval',
-  'changes-requested': 'Changes requested',
-};
-
-const REVIEW_CLASSES: Record<ReviewState, string> = {
-  none: 'border-review-none text-text',
-  pending: 'bg-review-pending border-review-pending text-badge-text font-semibold',
-  approved: 'bg-review-approved border-review-approved text-badge-text font-semibold',
-  stale: 'bg-review-stale border-review-stale text-badge-text font-semibold',
-  'changes-requested':
-    'bg-review-changes-requested border-review-changes-requested text-badge-text font-semibold',
-};
+/** How each review state is named on the page, from the state registry. */
+export const REVIEW_LABELS = Object.fromEntries(
+  Object.entries(REVIEW_STATES).map(([state, look]) => [state, look.label]),
+) as Record<ReviewState, string>;
 
 /**
  * Where a change is reviewed: its first finished single-file artifact in the document
@@ -33,14 +22,16 @@ export function reviewHref(change: { id: string; artifacts: ArtifactStatus[] }):
 }
 
 export function ReviewBadge({ state, href }: { state: ReviewState; href?: string }) {
-  const classes = `rounded-sm border px-2 text-xs ${REVIEW_CLASSES[state]}`;
+  const look = REVIEW_STATES[state];
   return href ? (
-    <Link href={href} class={classes} data-review={state} title="Open the review">
-      {REVIEW_LABELS[state]}
+    <Link href={href} class={badgeClasses(look)} data-review={state} title="Open the review">
+      <Icon name={look.icon} size={12} />
+      {look.label}
     </Link>
   ) : (
-    <span class={classes} data-review={state}>
-      {REVIEW_LABELS[state]}
+    <span class={badgeClasses(look)} data-review={state}>
+      <Icon name={look.icon} size={12} />
+      {look.label}
     </span>
   );
 }

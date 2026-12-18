@@ -18,7 +18,7 @@ let count = 0;
 for (const file of listFiles(join(ROOT, 'web'))) {
   const path = relative(ROOT, file).replaceAll('\\', '/');
   if (isThemeFile(path)) continue;
-  for (const { line, match, reason } of findColorViolations(readFileSync(file, 'utf8'))) {
+  for (const { line, match, reason } of findColorViolations(readFileSync(file, 'utf8'), path)) {
     console.error(`${path}:${line}  ${match}  (${reason}; use a theme color instead)`);
     count++;
   }

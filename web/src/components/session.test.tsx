@@ -89,7 +89,7 @@ const posted = (url: string) => posts.filter((post) => post.url === url).map((po
 
 async function openPanel() {
   fireEvent.click(await screen.findByRole('button', { name: /Open conversation|Answer/ }));
-  return screen.findByRole('complementary', { name: 'Session' });
+  return screen.findByRole('complementary', { name: 'Conversation' });
 }
 
 beforeEach(() => {
@@ -135,7 +135,7 @@ test('Start session posts the start and opens the panel', async () => {
     snapshot: { ...snapshot('starting'), entries: undefined } as never,
   });
   await sessionEvent({ type: 'entry', entry: notice });
-  expect(await screen.findByRole('complementary', { name: 'Session' })).toBeTruthy();
+  expect(await screen.findByRole('complementary', { name: 'Conversation' })).toBeTruthy();
 });
 
 test('Claude Code not found: the error is shown and nothing opens', async () => {
@@ -143,7 +143,7 @@ test('Claude Code not found: the error is shown and nothing opens', async () => 
   renderApp();
   fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
   expect((await screen.findByRole('alert')).textContent).toBe('Claude Code was not found.');
-  expect(screen.queryByRole('complementary', { name: 'Session' })).toBeNull();
+  expect(screen.queryByRole('complementary', { name: 'Conversation' })).toBeNull();
 });
 
 test.each<[SessionState, string]>([

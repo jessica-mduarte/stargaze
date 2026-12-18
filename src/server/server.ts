@@ -118,6 +118,8 @@ const CONTENT_TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.json': 'application/json; charset=utf-8',
+  // The font and icon licenses that ship with them.
+  '.txt': 'text/plain; charset=utf-8',
 };
 
 /** A change as the list endpoints send it: without tasks, deltas and files, plus its current section. */

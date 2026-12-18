@@ -3,7 +3,6 @@ import { useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import { useApi } from '../api/hooks';
 import type {
-  ArtifactState,
   ArtifactStatus,
   Change,
   ChangeResponse,
@@ -17,7 +16,9 @@ import type {
   Task,
 } from '../api/types';
 import { docHref, documentList, encodePath, type DocumentEntry } from '../components/documents';
-import { ARTIFACT_CLASSES, ProgressBar, StateBadge, WarningList } from '../components/progress';
+import { ProgressBar, StateBadge, WarningList } from '../components/progress';
+import { Breadcrumbs } from '../components/breadcrumbs';
+import { ARTIFACT_STATES, CHANGE_STATES, StateMark } from '../theme/states';
 import { GroupTags } from '../components/groups';
 import { ReviewBadge } from '../components/review';
 import { ArchiveDialog, SteeringQuestion } from '../components/archive-dialog';
@@ -123,8 +124,16 @@ function Header({
 }) {
   return (
     <header class="flex flex-col gap-3">
+      <Breadcrumbs
+        items={[
+          change.archived
+            ? { label: 'History', href: '/history' }
+            : { label: 'Changes', href: '/' },
+          { label: change.name, mono: true },
+        ]}
+      />
       <div class="flex flex-wrap items-center gap-3">
-        <h1 class="text-2xl font-semibold">{change.name}</h1>
+        <h1 class="font-mono text-2xl font-semibold">{change.name}</h1>
         <StateBadge state={change.state} />
         {review}
         <GroupTags groups={groups} />
@@ -133,9 +142,6 @@ function Header({
             <span class="text-sm text-text-muted">
               Archived{change.archivedOn ? ` on ${change.archivedOn}` : ''} (read-only)
             </span>
-            <Link href="/history" class="ml-auto text-sm">
-              Back to history
-            </Link>
           </>
         )}
       </div>
@@ -147,18 +153,12 @@ function Header({
         completed={change.progress.completed}
         total={change.progress.total}
         label={`${change.name} tasks`}
+        look={CHANGE_STATES[change.state]}
       />
       <WarningList warnings={change.warnings} />
     </header>
   );
 }
-
-const ARTIFACT_LABELS: Record<ArtifactState, string> = {
-  done: 'Done',
-  ready: 'Ready',
-  blocked: 'Blocked',
-  skipped: 'Skipped',
-};
 
 function Pipeline({ artifacts, schema }: { artifacts: ArtifactStatus[]; schema: string }) {
   return (
@@ -179,9 +179,7 @@ function Pipeline({ artifacts, schema }: { artifacts: ArtifactStatus[]; schema: 
               class="flex min-w-36 flex-col items-start gap-1 rounded-md border border-border p-2"
             >
               <span class="font-semibold">{artifact.id}</span>
-              <span class={`rounded-sm border px-1.5 text-xs ${ARTIFACT_CLASSES[artifact.status]}`}>
-                {ARTIFACT_LABELS[artifact.status]}
-              </span>
+              <StateMark look={ARTIFACT_STATES[artifact.status]} />
               {artifact.status === 'blocked' && artifact.missing.length > 0 && (
                 <span class="text-sm">Waiting for {artifact.missing.join(', ')}</span>
               )}
@@ -249,11 +247,7 @@ function Section({
       <div class="flex flex-wrap items-center gap-3">
         <h3 class="font-semibold">{title}</h3>
         {showFile && <code class="font-mono text-sm text-text-muted">{section.file}</code>}
-        {section.complete && (
-          <span class="rounded-sm border px-2 text-xs bg-state-complete border-state-complete text-badge-text font-semibold">
-            Complete
-          </span>
-        )}
+        {section.complete && <StateMark look={CHANGE_STATES.complete} />}
         {isCurrent && (
           <span class="rounded-sm border border-accent px-2 text-xs text-accent">Current</span>
         )}

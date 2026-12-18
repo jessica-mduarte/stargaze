@@ -273,8 +273,9 @@ test('an archived change is read from history and marked read-only', async () =>
     '/api/history/2026-11-02-add-login',
     '/api/history/2026-11-02-add-login/reviews',
   ]);
-  expect(screen.getByRole('link', { name: 'Back to history' }).getAttribute('href')).toContain(
-    '/history',
+  const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  expect(within(crumbs).getByRole('link', { name: 'History' }).getAttribute('href')).toMatch(
+    /\/history$/,
   );
   const link = screen.getByRole('link', { name: 'design' });
   expect(link.getAttribute('href')).toContain('/history/2026-11-02-add-login/docs/design.md');

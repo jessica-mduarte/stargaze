@@ -27,6 +27,8 @@ import { ValidateProject } from '../components/validate';
 import { NextStepLine } from '../components/next-step';
 import { useGuidedSetup } from '../components/guided-setup';
 import { impactSize, type ImpactSize } from '../components/impact';
+import { Icon } from '../theme/icons';
+import { CHANGE_STATES, StateIcon } from '../theme/states';
 
 export { impactSize };
 
@@ -259,7 +261,7 @@ function StateBlock({ state, changes }: { state: ChangeState; changes: ActiveCha
         <p class="text-sm text-text-muted">{BLOCK_HINTS[state]}</p>
       </div>
       <div class="overflow-x-auto rounded-md border border-border">
-        <table class="w-full min-w-[44rem] table-fixed border-collapse text-sm">
+        <table class="w-full min-w-[60rem] table-fixed border-collapse text-sm">
           <thead>
             <tr class="border-b border-border text-left text-xs uppercase tracking-wide text-text-muted">
               <th scope="col" class="px-3 py-2 font-medium">
@@ -298,7 +300,11 @@ function ChangeRow({ change }: { change: ActiveChangeListItem }) {
       <tr class="border-b border-border-subtle align-top last:border-b-0" data-change={change.id}>
         <td class="px-3 py-2">
           <div class="flex flex-wrap items-center gap-2">
-            <Link href={`/changes/${encodeURIComponent(change.id)}`} class="font-semibold">
+            <StateIcon look={CHANGE_STATES[change.state]} />
+            <Link
+              href={`/changes/${encodeURIComponent(change.id)}`}
+              class="font-mono font-semibold"
+            >
               {change.name}
             </Link>
             {change.review !== 'none' && (
@@ -310,9 +316,10 @@ function ChangeRow({ change }: { change: ActiveChangeListItem }) {
                 type="button"
                 aria-expanded={open}
                 onClick={() => setOpen(!open)}
-                class="rounded-sm border border-border px-1 text-xs"
+                class="inline-flex items-center gap-1 rounded-sm border border-border px-1 text-xs text-warning"
               >
-                ⚠ {problems} {problems === 1 ? 'problem' : 'problems'}
+                <Icon name="triangle-alert" size={12} />
+                {problems} {problems === 1 ? 'problem' : 'problems'}
               </button>
             )}
           </div>
@@ -324,6 +331,7 @@ function ChangeRow({ change }: { change: ActiveChangeListItem }) {
             completed={change.progress.completed}
             total={change.progress.total}
             label={`${change.name} tasks`}
+            look={CHANGE_STATES[change.state]}
           />
         </td>
         <td class="px-3 py-2">

@@ -24,12 +24,27 @@ const RULES: { pattern: RegExp; reason: string }[] = [
     pattern: new RegExp(`\\b(?:${COLOR_UTILITIES})-(?:${PALETTE})(?:-\\d{2,3})?\\b`, 'g'),
     reason: 'Tailwind palette class',
   },
+  {
+    // Badge fills and inks belong to states: pick them in web/src/theme/states.tsx.
+    pattern: new RegExp(`\\b(?:${COLOR_UTILITIES})-(?:badge|ink)-[a-z]+\\b`, 'g'),
+    reason: 'state color outside the state registry (web/src/theme/states.tsx)',
+  },
+  {
+    // Icons come from web/src/theme/icons.tsx; only the logo draws its own SVG.
+    pattern: /<svg\b/g,
+    reason: 'icon outside the icon set (web/src/theme/icons.tsx)',
+  },
 ];
 
-export function findColorViolations(source: string): ColorViolation[] {
+/** Files allowed to draw their own SVG: the logo is not an icon. */
+const OWN_SVG = ['web/src/components/logo.tsx'];
+
+export function findColorViolations(source: string, relativePath = ''): ColorViolation[] {
+  const ownSvg = OWN_SVG.includes(relativePath.replaceAll('\\', '/'));
   const violations: ColorViolation[] = [];
   source.split(/\r?\n/).forEach((text, index) => {
     for (const { pattern, reason } of RULES) {
+      if (ownSvg && pattern.source === '<svg\\b') continue;
       for (const found of text.matchAll(pattern)) {
         violations.push({ line: index + 1, match: found[0], reason });
       }

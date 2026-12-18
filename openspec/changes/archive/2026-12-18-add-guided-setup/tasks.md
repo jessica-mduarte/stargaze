@@ -18,4 +18,4 @@
 - [x] 3.2 Add the guided setup dialog to the screen inventory in `add-visual-design/design.md`. Verify the inventory lists it
 - [x] 3.3 Run `npm run build` and `npm run size`. When web JavaScript exceeds the budget, ask the user to approve the exact new figure before changing `size-budget.json`. Verify `npm run size` passes
 - [x] 3.4 Check end to end in an empty fixture copy with the real CLIs: open the guide, set up step by step with the example answers and a first change, send, and confirm the agent writes the steering and proposes that change. Record the result in the design
-- [ ] 3.5 Run `npm run lint`, `npm test` and `npm run size` on Windows and Linux CI (the user pushes). Verify both jobs pass
+- [x] 3.5 Run `npm run lint`, `npm test` and `npm run size` on Windows and Linux CI (the user pushes). Verify both jobs pass

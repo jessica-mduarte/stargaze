@@ -10,6 +10,9 @@ describe('findColorViolations', () => {
     ['color: #fff;', '#fff'],
     ['color: rgb(0 0 0 / 0.5);', 'rgb('],
     ['color: oklch(70% 0.1 200);', 'oklch('],
+    ['<span class="bg-badge-amber text-badge-text">In progress</span>', 'bg-badge-amber'],
+    ['<span class="text-ink-red">', 'text-ink-red'],
+    ['<svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>', '<svg'],
   ])('flags %s', (source, match) => {
     expect(findColorViolations(source).map((v) => v.match)).toContain(match);
   });
@@ -22,6 +25,12 @@ describe('findColorViolations', () => {
     'background-color: var(--color-surface);',
   ])('allows %s', (source) => {
     expect(findColorViolations(source)).toEqual([]);
+  });
+
+  test('the logo may draw its own SVG, nothing else may', () => {
+    const svg = '<svg viewBox="0 0 24 24" />';
+    expect(findColorViolations(svg, 'web/src/components/logo.tsx')).toEqual([]);
+    expect(findColorViolations(svg, 'web/src/pages/home.tsx')).toHaveLength(1);
   });
 
   test('reports the line number', () => {

@@ -1,7 +1,8 @@
 import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked';
 import type { ComponentChildren, JSX } from 'preact';
 import { Link } from 'wouter-preact';
-import { groupSpecBlocks, type Operation, type SpecNode } from './spec-structure';
+import { DELTA_STATES, StateMark } from '../theme/states';
+import { groupSpecBlocks, type SpecNode } from './spec-structure';
 
 /*
  * Markdown → Preact, from marked's lexer tokens. Nothing is ever inserted as HTML:
@@ -189,25 +190,6 @@ function itemRanges(items: Tokens.ListItem[], start: number): LineRange[] {
   });
 }
 
-const OPERATION_STYLES: Record<Operation, { label: string; color: string }> = {
-  added: {
-    label: 'Added',
-    color: 'bg-delta-added border-delta-added text-badge-text font-semibold',
-  },
-  modified: {
-    label: 'Modified',
-    color: 'bg-delta-modified border-delta-modified text-badge-text font-semibold',
-  },
-  removed: {
-    label: 'Removed',
-    color: 'bg-delta-removed border-delta-removed text-badge-text font-semibold',
-  },
-  renamed: {
-    label: 'Renamed',
-    color: 'bg-delta-renamed border-delta-renamed text-badge-text font-semibold',
-  },
-};
-
 function SpecGroup({
   node,
   context,
@@ -218,18 +200,16 @@ function SpecGroup({
   const heading = <TopBlock block={node.heading} context={context} />;
   const children = <Nodes nodes={node.children} context={context} />;
   if (node.kind === 'operation') {
-    const style = OPERATION_STYLES[node.operation];
+    const look = DELTA_STATES[node.operation];
     const requirements = node.children.filter((child) => child.kind === 'requirement').length;
     return (
       <section
         class="flex flex-col gap-4 border-l-4 border-border pl-4"
-        aria-label={`${style.label} requirements`}
+        aria-label={`${look.label} requirements`}
         data-operation={node.operation}
       >
         <div class="flex flex-wrap items-center gap-2">
-          <span class={`rounded-sm border px-2 text-xs font-semibold uppercase ${style.color}`}>
-            {style.label}
-          </span>
+          <StateMark look={look} class="uppercase" />
           {requirements > 0 && (
             <span class="text-sm text-text-muted">
               {requirements} {requirements === 1 ? 'requirement' : 'requirements'}
