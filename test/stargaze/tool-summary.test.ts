@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { expect, test } from 'vitest';
 import {
   permissionSummary,
@@ -7,14 +7,14 @@ import {
   toolLine,
 } from '../../src/stargaze/tool-summary.js';
 
-const root = join('C:', 'work', 'app');
+// An absolute root on either system: C:\work\app on Windows, /work/app elsewhere.
+const root = resolve(sep, 'work', 'app');
+const elsewhere = resolve(sep, 'elsewhere', 'x.md');
 const inside = join(root, 'openspec', 'changes', 'add-login', 'tasks.md');
 
 test('paths inside the project are relative with forward slashes; others stay whole', () => {
   expect(projectPath(root, inside)).toBe('openspec/changes/add-login/tasks.md');
-  expect(projectPath(root, join('C:', 'elsewhere', 'x.md'))).toBe(
-    join('C:', 'elsewhere', 'x.md').replace(/\\/g, '/'),
-  );
+  expect(projectPath(root, elsewhere)).toBe(elsewhere.replace(/\\/g, '/'));
   expect(projectPath(root, 'docs\\a.md')).toBe('docs/a.md');
   expect(projectPath(root, '')).toBe('');
 });
