@@ -31,7 +31,7 @@ export function HomePage() {
   if (!project.data) {
     return project.error ? null : <p class="text-text-muted">Loading…</p>;
   }
-  const { summary, changes, warnings } = project.data;
+  const { summary, changes, warnings, steering } = project.data;
 
   return (
     <div class="flex flex-col gap-6">
@@ -40,6 +40,7 @@ export function HomePage() {
         <StarCluster seed={11} />
       </div>
       <Summary summary={summary} />
+      {!steering && <SteeringOffer />}
       <AskAgent />
       <WarningList warnings={warnings} />
       <GroupsSection data={groups.data} />
@@ -49,6 +50,28 @@ export function HomePage() {
         <ChangeList changes={changes} />
       )}
     </div>
+  );
+}
+
+/** Offered while `config.yaml` has no project context (add-project-onboarding). */
+function SteeringOffer() {
+  return (
+    <section
+      aria-label="Project steering"
+      class="flex flex-col gap-2 rounded-md border border-accent px-4 py-3"
+    >
+      <p>
+        This project has no steering yet: the context in{' '}
+        <code class="font-mono">openspec/config.yaml</code> that every change is planned against.
+        Describe the project, and the agent writes it with the first change.
+      </p>
+      <Link
+        href="/onboarding"
+        class="self-start rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast"
+      >
+        Set up the project's steering
+      </Link>
+    </section>
   );
 }
 

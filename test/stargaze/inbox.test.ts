@@ -1,5 +1,11 @@
 import { expect, test } from 'vitest';
-import { deliver, requestMessage, workflowLine } from '../../src/stargaze/inbox.js';
+import {
+  deliver,
+  ONBOARD_LINE,
+  requestMessage,
+  sessionMessage,
+  workflowLine,
+} from '../../src/stargaze/inbox.js';
 import type { AgentRequest } from '../../src/stargaze/requests.js';
 import { messagesOf, startFakeInbox } from './fake-inbox.js';
 
@@ -31,6 +37,24 @@ test('each kind names its OpenSpec workflow', () => {
   expect(line({ kind: 'verify' })).toBe('Use openspec-verify-change on change add-login.');
   expect(line({ kind: 'archive' })).toBe('Use openspec-archive-change on change add-login.');
   expect(line({ kind: 'other' })).toBe('About change add-login: do what the text below asks.');
+});
+
+test('onboarding: steering with constraints only, then the first change from the features', () => {
+  expect(workflowLine(request({ kind: 'onboard', change: null }))).toBe(ONBOARD_LINE);
+  expect(ONBOARD_LINE).toBe(
+    "Set up this project's OpenSpec steering from the answers below. " +
+      'In openspec/config.yaml, write `context` with only what an agent cannot infer from the code ' +
+      '(the product in one or two sentences, the artifact language if given, and any stack, ' +
+      'architecture, patterns, constraints and testing given, as constraints) and add `rules` ' +
+      'if the answers imply them; do not put the feature list in the context. ' +
+      "Then use openspec-propose for the project's first change, with the features as its " +
+      'capabilities and requirements. If stack or architecture are not given, suggest them in ' +
+      "that change's design.md with the alternatives considered, for me to approve.",
+  );
+  const text = '## Product\nA shop for local bakeries.\n\n## Features\n- Order bread';
+  expect(sessionMessage(request({ kind: 'onboard', change: null, text }))).toBe(
+    `${ONBOARD_LINE}\n\n${text}`,
+  );
 });
 
 test('the message is the workflow line, the text unchanged and the request id', () => {

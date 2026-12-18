@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-dashboard-actions. Update Purpose after archive.
+Let the user ask the agent for OpenSpec work from the dashboard: requests are queued, delivered to the dashboard session or a connected Claude Code session, and tracked until the agent finishes them, with new content always written by the agent and never by Stargaze.
 
 ## Requirements
 
@@ -79,10 +79,10 @@ Each request SHALL be stored as one human-readable JSON file under `openspec/.st
 
 ### Requirement: Request states
 A request SHALL be in one of these states:
-- `queued`: waiting for a connected session or for `wait`
-- `sent`: delivered into a session's inbox
+- `queued`: waiting for a dashboard session, a connected session or `wait`
+- `sent`: delivered into the dashboard session or a session's inbox
 - `taken`: printed by `stargaze request wait`
-- `done`: finished through `wait --done`
+- `done`: finished through `wait --done`, or the dashboard session finished the turn the request started
 - `cancelled`
 
 The user SHALL be able to cancel or resend a queued request. A request SHALL reach only one agent.
@@ -94,6 +94,10 @@ The user SHALL be able to cancel or resend a queued request. A request SHALL rea
 #### Scenario: Two waiting agents
 - **WHEN** two `stargaze request wait` commands are running and one request is queued
 - **THEN** exactly one of them receives it and the other keeps waiting
+
+#### Scenario: Done when the dashboard session finishes the turn
+- **WHEN** request 5 was sent to the dashboard session and the agent finishes that turn
+- **THEN** request 5 shows as done
 
 ### Requirement: Wait fallback for agents without an inbox
 `stargaze request wait [--done <id>] [--timeout <duration>]` SHALL first mark the given taken request done, then take the oldest queued request and print it, or block until one is queued. Without `--timeout` it SHALL wait indefinitely. It SHALL NOT require the dashboard server to be running. While a `wait` process is running for the project, the server SHALL leave new requests queued for it instead of delivering them to an inbox.
@@ -136,11 +140,15 @@ The dashboard SHALL show each request with its kind, change, text, state and tim
 - **THEN** request 3 shows as sent within a few seconds, without reloading the page
 
 ### Requirement: Agent connection status
-The dashboard SHALL show whether a session is connected for this project. When none is connected, it SHALL say that requests stay queued until one connects, and SHALL show the `connect` line to paste into Claude Code, with a copy button.
+The dashboard SHALL show whether a dashboard session is running or a terminal session is connected for this project. When neither is, it SHALL say that requests stay queued, SHALL offer to start a dashboard session, and SHALL show the `connect` line to paste into Claude Code, with a copy button. A connected terminal session SHALL be shown with the name of the project it is connected to.
 
 #### Scenario: No session connected
-- **WHEN** the user opens the dashboard and no session is connected
-- **THEN** the dashboard shows "No agent connected" and `! npx openspec-stargaze connect` with a copy button
+- **WHEN** the user opens the dashboard, no dashboard session runs and no terminal session is connected
+- **THEN** the dashboard shows "No agent connected", a "Start session" button, and `! npx openspec-stargaze connect` with a copy button
+
+#### Scenario: Dashboard session running
+- **WHEN** a dashboard session is running
+- **THEN** the dashboard shows the session state instead of "No agent connected"
 
 ### Requirement: Requests are optional
 The dashboard and the OpenSpec workflow SHALL work unchanged for people who keep using the terminal. Changes created, revised or implemented outside Stargaze SHALL appear as before.

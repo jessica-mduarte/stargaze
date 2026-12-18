@@ -12,6 +12,20 @@ import type { AgentRequest } from './requests.js';
  * on this format is in this module.
  */
 
+/**
+ * The onboarding instructions (add-project-onboarding D5): steering first, with constraints
+ * only, then the first change built from the features. Sent once, about 110 tokens.
+ */
+export const ONBOARD_LINE =
+  "Set up this project's OpenSpec steering from the answers below. " +
+  'In openspec/config.yaml, write `context` with only what an agent cannot infer from the code ' +
+  '(the product in one or two sentences, the artifact language if given, and any stack, ' +
+  'architecture, patterns, constraints and testing given, as constraints) and add `rules` ' +
+  'if the answers imply them; do not put the feature list in the context. ' +
+  "Then use openspec-propose for the project's first change, with the features as its " +
+  'capabilities and requirements. If stack or architecture are not given, suggest them in ' +
+  "that change's design.md with the alternatives considered, for me to approve.";
+
 /** The workflow line a request starts with: what the user would have typed. */
 export function workflowLine(request: Pick<AgentRequest, 'kind' | 'change' | 'options'>): string {
   const change = request.change ?? '';
@@ -34,6 +48,8 @@ export function workflowLine(request: Pick<AgentRequest, 'kind' | 'change' | 'op
       return `Use openspec-archive-change on change ${change}.`;
     case 'other':
       return `About change ${change}: do what the text below asks.`;
+    case 'onboard':
+      return ONBOARD_LINE;
   }
 }
 

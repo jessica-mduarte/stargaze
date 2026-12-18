@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, sep } from 'node:path';
@@ -10,6 +10,7 @@ import {
   type Scope,
 } from '../core/project.js';
 import { groupsOf, readGroups } from '../core/groups.js';
+import { OPENSPEC_DIR } from '../core/root.js';
 import { readDocument } from './documents.js';
 import {
   changeReview,
@@ -33,13 +34,17 @@ import { AgentSession, type SessionEvent, type SessionOptions } from '../stargaz
 import { completeSessionRequests } from '../stargaze/dispatch.js';
 import { CLAUDE_NOT_FOUND, NO_SESSION, parseAfter, parseAnswer, parseMessage } from './session.js';
 import { runArchive } from './archive.js';
+import { runInit } from './setup.js';
 import { cancelRequest, readRequest } from '../stargaze/requests.js';
 
 /** Loopback only: the dashboard is never reachable from another machine. */
 export const HOST = '127.0.0.1';
 
 export interface ServerOptions extends ReadOptions {
-  /** Project root (the folder that contains `openspec/`). */
+  /**
+   * Project root: the folder that contains `openspec/`, or, in setup mode, the folder where
+   * OpenSpec can be set up (design D1 of add-project-onboarding).
+   */
   root: string;
   /** Folder with the built web app (`dist/web`). */
   webDir: string;
@@ -91,6 +96,12 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
 };
+
+/**
+ * Project APIs, refused while the folder has no `openspec/`. Setup, health, events and the
+ * static page stay available.
+ */
+const SETUP_BLOCKED = /^\/api\/(?!setup(?:\/|$|\?)|health(?:$|\?)|events(?:$|\?))/;
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -174,6 +185,30 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
   /** One CLI action at a time. */
   let cliRunning = false;
 
+  /** Setup mode: the folder has no `openspec/` yet. Read from disk on each check. */
+  const inSetup = () => !existsSync(join(options.root, OPENSPEC_DIR));
+  /** Watch options once listening; the watcher starts when `openspec/` exists. */
+  let watchWanted: WatchOptions | undefined;
+  /** Leaves setup mode once `openspec/` exists: re-reads the project and starts watching. */
+  const activate = async (afterSetup: boolean) => {
+    if (inSetup() || watcher || !watchWanted) return;
+    watcher = watchProject(options.root, refresh, watchWanted);
+    await watcher.ready;
+    // Files written before the watcher was ready (by `openspec init`) are read here.
+    if (afterSetup) refresh(['*']);
+  };
+  let projectSeen = !inSetup();
+  /** Whether the project exists now; the first time it does, the model is read again. */
+  const projectReady = () => {
+    if (inSetup()) return false;
+    if (!projectSeen) {
+      projectSeen = true;
+      reader.refresh(['*']);
+      void activate(true);
+    }
+    return true;
+  };
+
   const token = createSessionToken();
   let ownOrigin = '';
   let ownPort = 0;
@@ -184,11 +219,34 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     .get('/api/health', ({ res }) =>
       sendJson(res, 200, { ok: true, root: options.root, version: options.version }),
     )
+    .get('/api/setup', ({ res }) =>
+      sendJson(res, 200, {
+        setup: !projectReady(),
+        folder: options.root,
+        cli: openspecCli() !== null,
+      }),
+    )
+    .post('/api/setup/init', async ({ res }) => {
+      if (projectReady()) throw new HttpError(409, 'OpenSpec is already set up in this folder');
+      const cli = openspecCli();
+      if (!cli) throw new HttpError(503, 'The OpenSpec CLI was not found.');
+      if (cliRunning) throw new HttpError(409, 'An OpenSpec action is already running');
+      cliRunning = true;
+      try {
+        const result = await runInit(options.root, cli, options.cliTimeoutMs);
+        // A failed run may still have created openspec/; the page follows the folder.
+        projectReady();
+        sendJson(res, 200, result);
+      } finally {
+        cliRunning = false;
+      }
+    })
     .get('/api/project', ({ res }) => {
       const all = groups().groups;
       sendJson(res, 200, {
         name: reader.model.name,
         store: reader.model.store,
+        steering: reader.model.context !== '',
         summary: reader.model.summary,
         changes: reader.model.changes.map((change) => ({
           ...listItem(change),
@@ -380,6 +438,10 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       sendJson(res, 403, { error: 'Forbidden: request did not come from the dashboard page' });
       return;
     }
+    if (SETUP_BLOCKED.test(req.url ?? '') && !projectReady()) {
+      sendJson(res, 409, { error: 'This folder is not an OpenSpec project yet', setup: true });
+      return;
+    }
     void router.handle(req, res);
   });
 
@@ -404,12 +466,8 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
             resolve(actual);
             return;
           }
-          watcher = watchProject(
-            options.root,
-            refresh,
-            options.watch === true ? {} : options.watch,
-          );
-          void watcher.ready.then(() => resolve(actual));
+          watchWanted = options.watch === true ? {} : options.watch;
+          void activate(false).then(() => resolve(actual));
         });
       }),
     startLogs: (onError) => {

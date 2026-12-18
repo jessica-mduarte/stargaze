@@ -48,6 +48,8 @@
 - **In the browser (2026-12-18, the user):** started a session, sent a message, got the answer, and allowed a Write prompt; the file was created and the cost estimate grew with each turn.
   - Found: the tool line ("Edited teste.md") showed above its prompt, as if the edit had already happened. Claude Code names the tool before asking, and `can_use_tool` carries the same `tool_use_id`, so the session now marks that line `replaced` and the panel hides it; the prompt card says what the tool does.
 
+- **CI, task 7.2 (2026-12-18):** lint, tests and size pass on Ubuntu and Windows. The first Linux run failed only because a test used `C:\work\app` as the project root, which is not absolute on Linux; the test now uses an absolute root on every system.
+
 ## Goals / Non-Goals
 
 **Goals:**

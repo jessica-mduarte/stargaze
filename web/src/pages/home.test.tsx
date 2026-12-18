@@ -58,6 +58,7 @@ function project(changes: ActiveChangeListItem[], overrides: Partial<ProjectResp
   return {
     name: 'sample',
     store: null,
+    steering: true,
     summary: {
       activeByState,
       tasks: {

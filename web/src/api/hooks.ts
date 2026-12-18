@@ -5,7 +5,7 @@ import type { SessionSnapshot } from './types';
 
 export const LiveContext = createContext<LiveData | null>(null);
 
-function useLive(): LiveData {
+export function useLive(): LiveData {
   const live = useContext(LiveContext);
   if (!live) throw new Error('useApi needs a <LiveContext.Provider>');
   return live;

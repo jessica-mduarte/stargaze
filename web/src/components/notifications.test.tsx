@@ -55,6 +55,7 @@ function project(changes: ActiveChangeListItem[]): ProjectResponse {
   return {
     name: 'sample',
     store: null,
+    steering: true,
     summary: {
       activeByState: { planning: changes.length, ready: 0, 'in-progress': 0, complete: 0 },
       tasks: { completed: 0, total: 0 },
@@ -85,6 +86,7 @@ async function renderApp() {
           if (path === '/api/agent') return { connected: true, connectedAt: null, waiting: false };
           if (path.startsWith('/api/requests')) return { requests: [] };
           if (path === '/api/specs') return { specs: [] };
+          if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project') return response;
           // Other pages (the review view a notification opens) stay loading: answering them
           // with the project list would make them fail after the test ends.

@@ -28,6 +28,7 @@ function project(overrides: Partial<ProjectResponse> = {}): ProjectResponse {
   return {
     name: 'sample',
     store: null,
+    steering: true,
     summary: {
       activeByState: { planning: 0, ready: 0, 'in-progress': 0, complete: 0 },
       tasks: { completed: 0, total: 0 },
@@ -58,6 +59,7 @@ async function renderApp() {
           if (path === '/api/agent') return { connected: true, connectedAt: null, waiting: false };
           if (path.startsWith('/api/requests')) return { requests: [] };
           if (path === '/api/session') return { state: 'none', waiting: 0, entries: [] };
+          if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           calls.push(path);
           return path === '/api/specs' ? { specs: [] } : response;
         },

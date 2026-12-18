@@ -37,7 +37,7 @@
 ## 7. Integration
 
 - [x] 7.1 End to end on Windows on a fixture project with the real Claude Code: start a session from the dashboard, ask a question, send a propose request and approve its file writes, answer a question from the agent, stop a turn, let a session stop when idle (with the timer lowered for the test), and stop the server. Compare the cache tokens of a short message with typing the same text in a terminal session. Record the result in the design
-- [ ] 7.2 Run `npm run lint`, `npm test` and `npm run size` on Windows and on Linux (CI), and verify all pass within the approved budgets
+- [x] 7.2 Run `npm run lint`, `npm test` and `npm run size` on Windows and on Linux (CI), and verify all pass within the approved budgets
 
 ## Workflow follow-up
 

@@ -19,7 +19,7 @@ import { HttpError } from './router.js';
 
 const MAX_TEXT = 20_000;
 /** Kinds that mean nothing without the user's text. */
-const NEEDS_TEXT: readonly RequestKind[] = ['propose', 'explore', 'revise', 'other'];
+const NEEDS_TEXT: readonly RequestKind[] = ['propose', 'explore', 'revise', 'other', 'onboard'];
 /** Kinds that are always about one active change. */
 const NEEDS_CHANGE: readonly RequestKind[] = ['revise', 'implement', 'verify', 'archive', 'other'];
 
@@ -73,6 +73,7 @@ export function parseNewRequest(
   if (input.change !== undefined && input.change !== null) {
     if (typeof input.change !== 'string') throw new HttpError(400, 'change must be a string');
     if (kind === 'propose') throw new HttpError(400, 'A propose request starts a new change');
+    if (kind === 'onboard') throw new HttpError(400, 'An onboard request is about the project');
     change = findChange(input.change);
   } else if (NEEDS_CHANGE.includes(kind)) {
     throw new HttpError(400, `A ${kind} request needs a change`);

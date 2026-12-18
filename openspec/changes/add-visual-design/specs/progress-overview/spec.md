@@ -54,11 +54,11 @@ The home page SHALL list active changes in one block per state, in the order in 
 - **THEN** the blocks appear as in progress, ready, planning, complete
 
 ### Requirement: Empty and warning states
-The dashboard SHALL show guidance when the project has no changes (how to start one with OpenSpec). Project-level reader warnings SHALL be listed above the change list. A change's reader warnings SHALL be collapsed behind a "⚠ N problems" button in its row, which expands them under the row.
+The dashboard SHALL show guidance when the project has no changes: while the steering is missing it offers the onboarding questionnaire, otherwise it explains how to start a first change. Project-level reader warnings SHALL be listed above the change list. A change's reader warnings SHALL be collapsed behind a "⚠ N problems" button in its row, which expands them under the row.
 
 #### Scenario: New project
-- **WHEN** the project has no changes and no specs
-- **THEN** the home page explains how to create a first change instead of showing an empty table
+- **WHEN** the project has no changes, no specs and no steering
+- **THEN** the home page offers the onboarding questionnaire instead of showing an empty table
 
 #### Scenario: Change with a warning
 - **WHEN** `add-login/tasks.md` has an unreadable checkbox line

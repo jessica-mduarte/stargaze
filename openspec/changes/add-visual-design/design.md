@@ -66,10 +66,16 @@
 
 Taken from the router in `web/src/app.tsx` on 2026-12-14 (task 1.1), with screenshots at 1280 px of a demo project: the `sample` fixture plus a groups file, a pending review on `add-login`, and a stale approval on `add-export`'s proposal. Every screen sits inside the shared shell (top bar with the project name, navigation to Changes, Specs, History and Logs, and the notifications button).
 
+Updated 2026-12-18 after add-dashboard-actions and add-dashboard-session: the routes are unchanged, but the shell and some screens gained elements, marked *(new)* below.
+
+- **Shell (new):** the agent line under the top bar (session state, Start session, Answer, the connected terminal session, the connect line with a copy button) and the session panel, which opens from every page as a full-height panel on the right.
+- **Planned by add-project-onboarding and add-practice-guidance (added 2026-12-18):** the setup page (folder path, confirm, running state, outcome), the `/onboarding` questionnaire, the tutorial dialog and its Guide button in the top bar, the structured New change form, the project health list and Validate result on the home page, the next-step line on change pages and home rows, the split hint, and the steering question in the archive dialog.
+- **Session panel (new):** header with the cost estimate, Stop, Stop session and Close; the conversation (user messages, Markdown answers, muted tool lines, turn notices); permission cards (summary, details, Allow, one button per broader choice, Deny); question cards (options, own answer, Send answer); the waiting count; the message box.
+
 | Route | Screen | Main elements |
 |---|---|---|
-| `/` | Home | Project summary cards, groups section, name and state filters, change rows (state and review badges, group tags, current section, artifact chips, progress bar, warnings), empty-project guidance |
-| `/changes/:id` | Change | Header (state, review and group badges, path, schema, log link, progress), artifact pipeline, tasks by section, delta specs, documents, review history |
+| `/` | Home | *(new)* New change and Ask the agent forms, the request list; project summary cards, groups section, name and state filters, change rows (state and review badges, group tags, current section, artifact chips, progress bar, warnings), empty-project guidance |
+| `/changes/:id` | Change | Header (state, review and group badges, path, schema, log link, progress), *(new)* agent actions (continue, apply, ask), the archive button and dialog (unfinished-work consent, command result), the change's request list, artifact pipeline, tasks by section, delta specs, documents, review history |
 | `/changes/:id/log` | Change log | Totals, task blocks with completions, labels, file lists with line counts, notes, warnings |
 | `/changes/:id/docs/*` | Document | Document list and table of contents, path and actions (raw markdown, changes since review, copy path), review panel (state, scope, message, approve or request changes, line comments), rendered markdown with spec structure highlighting |
 | `/changes/:id/docs/*`, diff on | Diff view | Change summary line and a line diff with unchanged lines folded |
@@ -90,7 +96,7 @@ Filled in by the tasks in section 1. Each row is completed with the option chose
 
 | Topic | Options considered | Chosen | Date |
 |---|---|---|---|
-| Layout and navigation (sidebar or top bar, content width, density, narrow-window behavior) | to explore | pending | |
+| Layout and navigation (sidebar or top bar, content width, density, narrow-window behavior) | A: top bar, conversation over the page; B: left sidebar, conversation docked right (three columns); C: top bar, conversation docked right on wide screens | C, the user's preference; confirmed after the structural changes the user wants to decide first. Session state moves into the top bar; with the conversation open the content narrows instead of being covered. Content up to about 1150 px, comfortable density, breadcrumbs `Changes › add-login › design.md`; at 640 px the navigation becomes a menu button and the conversation fills the screen | 2026-12-18 (preferred) |
 | Color palette (base, accent, state colors, light and dark) | Neutral placeholder colors; black and white with color only in badges | Black and white everywhere, color only inside badges (see Palette below). Light: maximum contrast. Dark: soft graphite, not pure black and white | 2026-12-14 |
 | Typography (text font, monospace font, type scale) | Wordmark: JetBrains Mono Bold as a font file (20–45 KB) or as outlines | Wordmark only: "Stargaze" in JetBrains Mono Bold (SIL OFL 1.1) converted to one SVG path, about 2.5 KB, no font file shipped. Text font, monospace font and type scale still pending | 2026-12-14 (wordmark) |
 | Icon set and state → icon mapping | to explore | pending | |

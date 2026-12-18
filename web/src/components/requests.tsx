@@ -29,6 +29,7 @@ export const KIND_LABELS: Record<RequestKind, string> = {
   verify: 'Verify',
   archive: 'Archive',
   other: 'Other',
+  onboard: 'Project setup',
 };
 
 const STATE_LABELS: Record<RequestState, string> = {
@@ -204,14 +205,52 @@ function CopyButton({ text }: { text: string }) {
 const NEEDS_TEXT: readonly RequestKind[] = ['propose', 'explore', 'revise', 'other'];
 
 const PLACEHOLDERS: Record<RequestKind, string> = {
-  propose: 'Describe the change you want, for example: Let users export reports as CSV',
+  propose: '',
   explore: 'Ask a question or describe an idea to think through',
   revise: 'What should change in the plan?',
   implement: 'Anything the agent should know (optional)',
   verify: 'Anything to check in particular (optional)',
   archive: '',
   other: 'What should the agent do?',
+  onboard: '',
 };
+
+/** The "New change" fields (add-project-onboarding D8), in the order of the request text. */
+export const PROPOSE_FIELDS = [
+  {
+    key: 'problem',
+    label: 'Problem',
+    required: true,
+    hint: 'What is wrong or missing today, and for whom.',
+  },
+  {
+    key: 'scope',
+    label: 'Scope',
+    required: true,
+    hint: 'What this change delivers, for example: export a report as CSV from the report page.',
+  },
+  {
+    key: 'outOfScope',
+    label: 'Out of scope',
+    required: false,
+    hint: 'What this change leaves for later.',
+  },
+  {
+    key: 'constraints',
+    label: 'Constraints',
+    required: false,
+    hint: 'Limits the plan must respect: compatibility, performance, deadlines.',
+  },
+] as const;
+
+type ProposeAnswers = Partial<Record<(typeof PROPOSE_FIELDS)[number]['key'], string>>;
+
+/** The propose request text: one `## <field>` heading per filled field, in form order. */
+export function proposeText(answers: ProposeAnswers): string {
+  return PROPOSE_FIELDS.filter((field) => answers[field.key]?.trim())
+    .map((field) => `## ${field.label}\n${answers[field.key]!.trim()}`)
+    .join('\n\n');
+}
 
 /** One request: optional section choice, the text and Send. */
 export function RequestForm({
@@ -226,6 +265,7 @@ export function RequestForm({
   onSent?: (request: AgentRequest) => void;
 }) {
   const [text, setText] = useState('');
+  const [answers, setAnswers] = useState<ProposeAnswers>({});
   const [section, setSection] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -233,7 +273,17 @@ export function RequestForm({
   const named = sections.filter((item) => item.heading !== null);
 
   const send = async () => {
-    if (NEEDS_TEXT.includes(kind) && !text.trim()) {
+    if (kind === 'propose') {
+      const missing = PROPOSE_FIELDS.filter(
+        (field) => field.required && !answers[field.key]?.trim(),
+      );
+      if (missing.length > 0) {
+        setError(
+          `Describe the ${missing.map((field) => field.label.toLowerCase()).join(' and the ')}.`,
+        );
+        return;
+      }
+    } else if (NEEDS_TEXT.includes(kind) && !text.trim()) {
       setError('Write what you want the agent to do.');
       return;
     }
@@ -243,11 +293,12 @@ export function RequestForm({
       const request = await postJson<AgentRequest>('/api/requests', {
         kind,
         change,
-        text,
+        text: kind === 'propose' ? proposeText(answers) : text,
         ...(kind === 'implement' && section ? { section } : {}),
       });
       setSent(request);
       setText('');
+      setAnswers({});
       onSent?.(request);
     } catch (caught) {
       setError((caught as Error).message);
@@ -282,16 +333,33 @@ export function RequestForm({
           </select>
         </label>
       )}
-      <label class="flex flex-col gap-1">
-        {NEEDS_TEXT.includes(kind) ? 'Your request' : 'Note for the agent'}
-        <textarea
-          rows={3}
-          value={text}
-          placeholder={PLACEHOLDERS[kind]}
-          onInput={(event) => setText(event.currentTarget.value)}
-          class="rounded-md border border-border p-2"
-        />
-      </label>
+      {kind === 'propose' ? (
+        PROPOSE_FIELDS.map((field) => (
+          <label key={field.key} class="flex flex-col gap-1">
+            {field.required ? field.label : `${field.label} (optional)`}
+            <textarea
+              rows={field.required ? 3 : 2}
+              value={answers[field.key] ?? ''}
+              placeholder={field.hint}
+              onInput={(event) =>
+                setAnswers({ ...answers, [field.key]: event.currentTarget.value })
+              }
+              class="rounded-md border border-border p-2"
+            />
+          </label>
+        ))
+      ) : (
+        <label class="flex flex-col gap-1">
+          {NEEDS_TEXT.includes(kind) ? 'Your request' : 'Note for the agent'}
+          <textarea
+            rows={3}
+            value={text}
+            placeholder={PLACEHOLDERS[kind]}
+            onInput={(event) => setText(event.currentTarget.value)}
+            class="rounded-md border border-border p-2"
+          />
+        </label>
+      )}
       <div class="flex flex-wrap items-center gap-3">
         <button
           type="submit"

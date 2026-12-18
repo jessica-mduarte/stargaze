@@ -61,6 +61,8 @@ export interface ProjectModel {
   root: string;
   /** Set when `config.yaml` declares a `store`, which this version does not read. */
   store: string | null;
+  /** The project context from `config.yaml`, trimmed; empty when the steering is missing. */
+  context: string;
   summary: ProjectSummary;
   /** Active changes, most recently modified first. */
   changes: ChangeModel[];
@@ -146,6 +148,7 @@ export type Scope =
 export class ProjectReader {
   private configSchema: string | undefined;
   private store: string | null = null;
+  private context = '';
   private configWarnings: ReaderWarning[] = [];
   private discoveryWarnings: ReaderWarning[] = [];
   private active = new Map<string, ChangeModel>();
@@ -201,6 +204,7 @@ export class ProjectReader {
     const config = loadProjectConfig(this.root);
     this.configSchema = config.config.schema;
     this.store = config.config.store ?? null;
+    this.context = config.config.context ?? '';
     this.configWarnings = config.warnings;
     const discovered = discoverChanges(this.root);
     this.discoveryWarnings = discovered.warnings;
@@ -244,6 +248,7 @@ export class ProjectReader {
       name: basename(this.root),
       root: this.root,
       store: this.store,
+      context: this.context,
       summary: {
         activeByState,
         tasks: {

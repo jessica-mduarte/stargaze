@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { launch, parsePort, PORT_SCAN, type LaunchDeps } from '../../src/cli/launch.js';
+import { canSetUp, launch, parsePort, PORT_SCAN, type LaunchDeps } from '../../src/cli/launch.js';
 import { findOpenSpecRoot } from '../../src/core/root.js';
 
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures');
@@ -62,21 +62,38 @@ async function freePort(): Promise<number> {
 }
 
 describe('no OpenSpec project', () => {
-  test('spec scenario: explains, exits non-zero, and creates no files', async () => {
+  test('spec scenario: a plain folder starts in setup mode and creates no files', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'stargaze-plain-'));
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
     mkdirSync(join(dir, 'src'));
     expect(findOpenSpecRoot(dir)).toBeNull(); // precondition: nothing above the temp folder
 
     const { deps: d, output } = deps({ cwd: join(dir, 'src') });
-    const result = await run({ open: true }, d);
+    const result = await run({ open: false }, d);
 
+    expect(result.code).toBe(0);
+    expect(result.root).toBe(join(dir, 'src'));
+    expect(output.out).toContain(`"${join(dir, 'src')}" is not an OpenSpec project yet`);
+    expect(output.out).toContain(`Dashboard: ${result.url}`);
+    const setup = (await (await fetch(`${result.url}api/setup`)).json()) as { setup: boolean };
+    expect(setup.setup).toBe(true);
+    expect(readdirSync(join(dir, 'src'))).toEqual([]);
+  });
+
+  test.each([
+    ['the home folder', (dir: string) => ({ cwd: dir, home: dir })],
+    ['a drive root', (dir: string) => ({ cwd: parse(dir).root, home: dir })],
+  ])('spec scenario: %s exits non-zero with the explanation', async (_, where) => {
+    const dir = mkdtempSync(join(tmpdir(), 'stargaze-home-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const { deps: d, output } = deps(where(dir));
+    if (findOpenSpecRoot(d.cwd)) return; // a drive root that is itself an OpenSpec project
+    const result = await run({ open: true }, d);
     expect(result.code).toBe(1);
     expect(output.err).toContain('no OpenSpec project found at or above');
     expect(output.err).toContain('openspec init');
     expect(output.opened).toEqual([]);
-    expect(readdirSync(dir)).toEqual(['src']);
-    expect(readdirSync(join(dir, 'src'))).toEqual([]);
+    expect(readdirSync(dir)).toEqual([]);
   });
 
   test('a path that does not exist', async () => {
@@ -165,5 +182,14 @@ describe('ports', () => {
     for (const bad of ['0', '65536', '-1', '80.5', 'abc', '']) {
       expect(typeof parsePort(bad)).toBe('string');
     }
+  });
+});
+
+describe('canSetUp', () => {
+  test('refuses the home folder and drive roots, allows other folders', () => {
+    const home = join(tmpdir(), 'someone');
+    expect(canSetUp(home, home)).toBe(false);
+    expect(canSetUp(parse(home).root, home)).toBe(false);
+    expect(canSetUp(join(home, 'work', 'shop'), home)).toBe(true);
   });
 });

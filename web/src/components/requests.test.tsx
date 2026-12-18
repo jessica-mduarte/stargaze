@@ -211,19 +211,55 @@ test('spec scenario: propose from the home page', async () => {
   renderWith(<HomePage />);
   fireEvent.click(await screen.findByRole('button', { name: 'New change' }));
   const form = screen.getByRole('form', { name: 'New change' });
-  fireEvent.input(within(form).getByRole('textbox'), {
-    target: { value: 'Let users export reports as CSV' },
+  fireEvent.input(within(form).getByRole('textbox', { name: 'Problem' }), {
+    target: { value: 'Users cannot get their reports out of the app' },
+  });
+  fireEvent.input(within(form).getByRole('textbox', { name: 'Scope' }), {
+    target: { value: 'Export a report as CSV from the report page' },
   });
   fireEvent.click(within(form).getByRole('button', { name: 'Send to agent' }));
   await waitFor(() =>
     expect(posts).toEqual([
       {
         url: '/api/requests',
-        body: { kind: 'propose', change: null, text: 'Let users export reports as CSV' },
+        body: {
+          kind: 'propose',
+          change: null,
+          text:
+            '## Problem\nUsers cannot get their reports out of the app\n\n' +
+            '## Scope\nExport a report as CSV from the report page',
+        },
       },
     ]),
   );
   expect(await screen.findByText('Request #7 sent to the agent.')).toBeTruthy();
+});
+
+test('spec scenario: a new change without a problem or a scope sends nothing', async () => {
+  renderWith(<RequestForm kind="propose" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Send to agent' }));
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Describe the problem and the scope.',
+  );
+  fireEvent.input(screen.getByRole('textbox', { name: 'Problem' }), { target: { value: 'x' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send to agent' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('Describe the scope.');
+  expect(posts).toEqual([]);
+});
+
+test('every filled field becomes a heading, in the form order; empty optional ones are left out', async () => {
+  renderWith(<RequestForm kind="propose" />);
+  const fill = (name: string, value: string) =>
+    fireEvent.input(screen.getByRole('textbox', { name }), { target: { value } });
+  fill('Constraints (optional)', ' Keep the API unchanged ');
+  fill('Scope', 'CSV export');
+  fill('Problem', 'No export');
+  fireEvent.click(screen.getByRole('button', { name: 'Send to agent' }));
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect((posts[0]!.body as { text: string }).text).toBe(
+    '## Problem\nNo export\n\n## Scope\nCSV export\n\n## Constraints\nKeep the API unchanged',
+  );
+  expect(screen.getByRole('textbox', { name: 'Out of scope (optional)' })).toBeTruthy();
 });
 
 test('spec scenario: an empty request asks for the text and sends nothing', async () => {
@@ -345,4 +381,9 @@ test('spec scenario: CLI missing', async () => {
   const { archive } = renderDialog(finished);
   expect((await screen.findByRole('status')).textContent).toContain('openspec archive add-login');
   expect((archive() as HTMLButtonElement).disabled).toBe(true);
+});
+
+test('an onboarding request is labeled as the project setup', () => {
+  renderWith(<RequestList requests={[request({ id: 1, kind: 'onboard', change: null })]} />);
+  expect(screen.getByText('#1 Project setup')).toBeTruthy();
 });

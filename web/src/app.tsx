@@ -1,13 +1,14 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Link, Route, Router, Switch, useLocation, useRoute } from 'wouter-preact';
 import { useHashLocation } from 'wouter-preact/use-hash-location';
 import { LiveContext, useApi, useConnection } from './api/hooks';
 import { LiveData, type LiveOptions } from './api/live';
-import type { ProjectResponse } from './api/types';
+import type { ProjectResponse, SetupResponse } from './api/types';
 import { ColorModeToggle } from './components/color-mode';
 import { StarMark, Wordmark } from './components/logo';
 import { StarField } from './components/star-field';
+import { Tutorial, tutorialDismissed } from './components/tutorial';
 import { NotificationToggle, useReviewNotifications } from './components/notifications';
 import { AgentStatusLine } from './components/requests';
 import { SessionPanel, SessionPanelProvider } from './components/session';
@@ -18,6 +19,8 @@ import { HistoryPage } from './pages/history';
 import { HomePage } from './pages/home';
 import { ChangeLogPage } from './pages/log';
 import { LogsPage } from './pages/logs';
+import { OnboardingPage } from './pages/onboarding';
+import { SetupPage } from './pages/setup';
 import { SpecsPage } from './pages/specs';
 
 export interface AppProps {
@@ -35,49 +38,74 @@ export function App({ live: options }: AppProps) {
   return (
     <LiveContext.Provider value={live}>
       <Router hook={useHashLocation}>
-        <Shell>
-          <Switch>
-            <Route path="/">
-              <HomePage />
-            </Route>
-            <Route path="/changes/:id">{(params) => <ChangePage id={params.id} />}</Route>
-            <Route path="/changes/:id/log">{(params) => <ChangeLogPage id={params.id} />}</Route>
-            <Route path="/changes/:id/docs/*">
-              {(params) => <ChangeDocumentPage id={params.id} path={params['*']} />}
-            </Route>
-            <Route path="/groups/:id">{(params) => <GroupPage id={params.id} />}</Route>
-            <Route path="/specs">
-              <SpecsPage />
-            </Route>
-            <Route path="/specs/*">{(params) => <SpecDocumentPage id={params['*']} />}</Route>
-            <Route path="/history">
-              <HistoryPage />
-            </Route>
-            <Route path="/logs">
-              <LogsPage />
-            </Route>
-            <Route path="/history/:id">{(params) => <ChangePage id={params.id} archived />}</Route>
-            <Route path="/history/:id/log">
-              {(params) => <ChangeLogPage id={params.id} archived />}
-            </Route>
-            <Route path="/history/:id/docs/*">
-              {(params) => <ChangeDocumentPage id={params.id} path={params['*']} archived />}
-            </Route>
-            <Route>
-              <Placeholder title="Page not found" />
-            </Route>
-          </Switch>
-        </Shell>
+        <SetupGate>
+          <Shell>
+            <Switch>
+              <Route path="/">
+                <HomePage />
+              </Route>
+              <Route path="/changes/:id">{(params) => <ChangePage id={params.id} />}</Route>
+              <Route path="/changes/:id/log">{(params) => <ChangeLogPage id={params.id} />}</Route>
+              <Route path="/changes/:id/docs/*">
+                {(params) => <ChangeDocumentPage id={params.id} path={params['*']} />}
+              </Route>
+              <Route path="/groups/:id">{(params) => <GroupPage id={params.id} />}</Route>
+              <Route path="/onboarding">
+                <OnboardingPage />
+              </Route>
+              <Route path="/specs">
+                <SpecsPage />
+              </Route>
+              <Route path="/specs/*">{(params) => <SpecDocumentPage id={params['*']} />}</Route>
+              <Route path="/history">
+                <HistoryPage />
+              </Route>
+              <Route path="/logs">
+                <LogsPage />
+              </Route>
+              <Route path="/history/:id">
+                {(params) => <ChangePage id={params.id} archived />}
+              </Route>
+              <Route path="/history/:id/log">
+                {(params) => <ChangeLogPage id={params.id} archived />}
+              </Route>
+              <Route path="/history/:id/docs/*">
+                {(params) => <ChangeDocumentPage id={params.id} path={params['*']} archived />}
+              </Route>
+              <Route>
+                <Placeholder title="Page not found" />
+              </Route>
+            </Switch>
+          </Shell>
+        </SetupGate>
       </Router>
     </LiveContext.Provider>
   );
 }
 
+/**
+ * Shows the setup page while the folder has no OpenSpec project, and the dashboard once it
+ * has one. After a setup, the questionnaire opens.
+ */
+function SetupGate({ children }: { children: ComponentChildren }) {
+  const setup = useApi<SetupResponse>('/api/setup');
+  const [, navigate] = useLocation();
+  if (!setup.data) {
+    return setup.error ? <Notice>Could not reach Stargaze: {setup.error}</Notice> : null;
+  }
+  if (setup.data.setup) {
+    return <SetupPage setup={setup.data} onDone={() => navigate('/onboarding')} />;
+  }
+  return <>{children}</>;
+}
+
 function Shell({ children }: { children: ComponentChildren }) {
   const project = useApi<ProjectResponse>('/api/project');
   const connection = useConnection();
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
   useReviewNotifications(project.data?.changes, navigate);
+  // Opens once per page load on the home page until dismissed for good.
+  const [guide, setGuide] = useState(() => location === '/' && !tutorialDismissed());
 
   return (
     <SessionPanelProvider>
@@ -95,6 +123,9 @@ function Shell({ children }: { children: ComponentChildren }) {
               <NavLink href="/specs">Specs</NavLink>
               <NavLink href="/history">History</NavLink>
               <NavLink href="/logs">Logs</NavLink>
+              <button type="button" class="text-text-muted" onClick={() => setGuide(true)}>
+                Guide
+              </button>
               <NotificationToggle />
               <ColorModeToggle />
             </div>
@@ -119,6 +150,7 @@ function Shell({ children }: { children: ComponentChildren }) {
 
         <main class="mx-auto max-w-5xl px-6 py-6">{children}</main>
         <SessionPanel />
+        {guide && <Tutorial onClose={() => setGuide(false)} />}
       </div>
     </SessionPanelProvider>
   );

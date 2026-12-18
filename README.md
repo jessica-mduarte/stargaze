@@ -29,6 +29,7 @@ Stargaze is being built around the following rules:
 - **Approvals:** review a plan in the browser, leave comments, approve it or ask for changes. Your agent waits for your answer with one short command.
 - **Implementation logs:** a record of what changed for each task, built automatically from git when a task gets checked off.
 - **Change groups:** put related changes together (a release, a milestone) and see how far along the whole thing is and which change comes next.
+- **Getting started:** run Stargaze in a folder without OpenSpec and set it up from the dashboard, then describe the product and its features; your agent writes the project's steering and its first change. A short guide walks through the OpenSpec cycle.
 - **Actions:** start a change, ask a question, revise, implement or verify from the dashboard; the requests go to your own Claude Code session. Archive a change with one click, with no agent and no tokens.
 
 The plan is that using it will look like this:
@@ -56,7 +57,7 @@ node path/to/stargaze/dist/cli/index.js
 node path/to/stargaze/dist/cli/index.js path/to/your-project
 ```
 
-Stargaze looks for an `openspec/` folder in that folder or one of its parents, prints the dashboard's address (`http://127.0.0.1:4747/` unless that port is busy) and opens it in your browser. Press Ctrl+C to stop it. Running it again in the same project while it is open just opens the running dashboard.
+Stargaze looks for an `openspec/` folder in that folder or one of its parents, prints the dashboard's address (`http://127.0.0.1:4747/` unless that port is busy) and opens it in your browser. If there is none, the dashboard opens a setup page for the folder instead (see [Starting a project](#starting-a-project)); your home folder and drive roots are never set up. Press Ctrl+C to stop it. Running it again in the same project while it is open just opens the running dashboard.
 
 > The look is a plain placeholder theme until the visual design lands.
 
@@ -116,6 +117,15 @@ task progress, and the change to work on next. Groups keep counting changes afte
 are archived, and can list changes that don't exist yet. You (or your agent) write the
 file; Stargaze only reads it. [`docs/groups.md`](docs/groups.md) has the details.
 
+### Starting a project
+
+Stargaze is for developers who already know how they want to build, and it nudges you toward the habits that make OpenSpec pay off.
+
+- **Setup:** in a folder without OpenSpec, the dashboard shows the folder's full path and, after you confirm, runs your own `openspec init --tools claude --scope project`. That creates `openspec/` and the OpenSpec skills in `.claude/skills/` and `.agents/skills/`.
+- **Steering:** while `openspec/config.yaml` has no project context, the home page offers **Set up the project's steering**. You describe the product and its features (required) and, if you like, the stack, architecture, patterns, constraints, testing and the language of the artifacts. The answers go to your agent as one request. It writes the context with constraints only, keeps the feature list out of it (the context is sent with every artifact), and proposes the first change with the features as its specs. When you leave stack or architecture empty, it suggests them in that change's design for you to approve.
+- **Guide:** a five-step guide (steering, propose, review, apply, archive) opens on your first visit. **Don't show again** hides it for good, and **Guide** in the top bar brings it back. It is remembered in your browser only.
+- **New change** asks for the problem and the scope, plus what is out of scope and the constraints if you have them, so every proposal starts from the same shape.
+
 ### Asking the agent and archiving
 
 Click **Start session** and Stargaze runs your own Claude Code for the project, inside the
@@ -148,9 +158,9 @@ has the details and what each request costs in tokens.
 
 ### What it touches
 
-- **Your project: only its own records, next to your changes.** Stargaze never changes your plan files, specs or code, and never commits, stages or stashes anything. It writes small files in each change's `.stargaze/` folder: implementation logs (`log.jsonl`) while the dashboard runs, and review files (`reviews/`) if you use approvals. Requests you send to the agent are kept in `openspec/.stargaze/requests/` (you may want to add that folder to `.gitignore`). `stargaze init` adds one line to `openspec/config.yaml` after you confirm. **Archive** changes your plan and specs only through the OpenSpec CLI, after you confirm. If you use change groups, Stargaze only reads `openspec/.stargaze/groups.yaml`.
+- **Your project: only its own records, next to your changes.** Stargaze never changes your plan files, specs or code, and never commits, stages or stashes anything. It writes small files in each change's `.stargaze/` folder: implementation logs (`log.jsonl`) while the dashboard runs, and review files (`reviews/`) if you use approvals. Requests you send to the agent are kept in `openspec/.stargaze/requests/` (you may want to add that folder to `.gitignore`). `stargaze init` adds one line to `openspec/config.yaml` after you confirm. **Archive** changes your plan and specs only through the OpenSpec CLI, after you confirm. **Setup** creates OpenSpec's files only through `openspec init`, after you confirm. If you use change groups, Stargaze only reads `openspec/.stargaze/groups.yaml`.
 - **Your git folder:** measuring what changed for a task leaves unreferenced objects in `.git/objects`, which git's normal cleanup removes. Without git, logs are kept without file statistics.
-- **Programs it runs:** the OpenSpec CLI when you archive, and your own Claude Code while a dashboard session runs. Both run only after you click.
+- **Programs it runs:** the OpenSpec CLI when you set up a folder or archive, and your own Claude Code while a dashboard session runs. Both run only after you click.
 - **Outside your project:** `stargaze connect` keeps the connected session's address in `~/.stargaze/connections/`, readable only by you; one small file in your system's temp folder (`stargaze/<id>.json`) that remembers the running dashboard, removed when you stop it, and a short-lived copy of git's index there while a log entry is measured.
 
 ### Privacy

@@ -83,6 +83,7 @@ function show(hash: string) {
         fetchJson: async (path) => {
           calls.push(path);
           if (path in responses) return responses[path];
+          if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project')
             return { name: 'sample', store: null, summary: null, changes: [], warnings: [] };
           if (path.endsWith('/reviews'))

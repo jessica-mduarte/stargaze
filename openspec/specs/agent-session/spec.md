@@ -1,0 +1,149 @@
+# agent-session Specification
+
+## Purpose
+
+Let the user run Claude Code from the dashboard, with no terminal: Stargaze starts the user's own installed Claude Code as one session per project when asked, shows the conversation live, and lets the user send messages, answer permission prompts and questions, stop a turn and stop the session, without adding tokens to what the agent reads.
+
+## Requirements
+
+### Requirement: Start a session from the dashboard
+The dashboard SHALL let the user start a Claude Code session for the current project. It SHALL run the Claude Code the user already has installed, in the project root, with the user's own settings, skills and login. Stargaze SHALL NOT start a session unless the user asks. There SHALL be at most one dashboard session per project.
+
+#### Scenario: Start a session
+- **WHEN** the user clicks "Start session" in the dashboard of a project with no running session
+- **THEN** a session starts, and the dashboard shows it as running and ready for a message within a few seconds
+
+#### Scenario: Claude Code not installed
+- **WHEN** the user clicks "Start session" and no `claude` executable can be found
+- **THEN** the dashboard says Claude Code was not found, explains how to install it, and starts nothing
+
+#### Scenario: Session already running
+- **WHEN** a session is running and the dashboard is opened in a second browser tab
+- **THEN** the second tab shows the same session and conversation, and does not offer to start another one
+
+### Requirement: Stop a session
+The user SHALL be able to stop the session from the dashboard. The session SHALL also stop when the dashboard server stops, and after 60 minutes with no message and no turn in progress. A stopped session's conversation SHALL stay readable in the dashboard until the server stops.
+
+#### Scenario: Stop by the user
+- **WHEN** the user clicks "Stop session"
+- **THEN** the Claude Code process ends, and the dashboard shows the session as stopped with the conversation still visible
+
+#### Scenario: Idle stop
+- **WHEN** a session receives no message for 60 minutes and no turn is in progress
+- **THEN** the session stops, and the dashboard says it stopped after being idle and offers to start a new one
+
+#### Scenario: Server stops
+- **WHEN** the user stops the dashboard server with Ctrl+C while a session runs
+- **THEN** the Claude Code process ends too, and no process is left behind
+
+### Requirement: Session ends unexpectedly
+When the Claude Code process exits without being asked to, the dashboard SHALL show the session as ended, with the last error output Claude Code printed, and SHALL offer to start a new session.
+
+#### Scenario: Not logged in
+- **WHEN** the session starts but Claude Code exits because the user is not logged in
+- **THEN** the dashboard shows the session as ended with Claude Code's message about logging in
+
+### Requirement: Send messages
+While a session runs, the dashboard SHALL let the user type a message and send it to the session as the user's own prompt, unchanged. Stargaze SHALL add nothing around a typed message. While a turn is in progress, a new message SHALL wait and be sent when the turn ends, in order.
+
+#### Scenario: Ask a question
+- **WHEN** the user types "Which tasks of add-login are still open?" and sends it
+- **THEN** the message appears in the conversation and the agent's answer follows it
+
+#### Scenario: Message during a turn
+- **WHEN** the agent is working on a turn and the user sends another message
+- **THEN** the message shows as waiting and is sent when the current turn ends
+
+#### Scenario: Empty message
+- **WHEN** the user sends a message with no text
+- **THEN** nothing is sent
+
+### Requirement: Live conversation
+The dashboard SHALL show the conversation as it happens: the user's messages, the agent's text answers as formatted text, and each tool step as one short line naming the tool and its target. It SHALL update in every open dashboard tab within a second of the session producing output, without reloading. Reloading the page SHALL show the conversation so far.
+
+#### Scenario: Agent edits a file
+- **WHEN** the agent edits `openspec/changes/add-login/tasks.md` during a turn
+- **THEN** the conversation shows one line saying it edited `tasks.md`, while the turn is still running
+
+#### Scenario: Page reloaded
+- **WHEN** the user reloads the dashboard during a session
+- **THEN** the conversation so far is shown again and new output keeps arriving
+
+### Requirement: Stop the current turn
+While a turn is in progress, the dashboard SHALL offer to stop it. Stopping a turn SHALL keep the session and its conversation, so the user can continue with another message.
+
+#### Scenario: Stop a long turn
+- **WHEN** the agent is implementing tasks and the user clicks "Stop"
+- **THEN** the agent stops working on the turn, the conversation says the turn was stopped, and the session accepts a new message
+
+### Requirement: Tool permissions in the dashboard
+When the agent asks to use a tool that needs the user's permission, the dashboard SHALL show the tool, what it would do (for example the file and the change, or the command), and buttons to allow or deny. The turn SHALL wait until the user answers. Stargaze SHALL NOT answer a permission prompt by itself.
+
+#### Scenario: Allow a file edit
+- **WHEN** the agent asks to write `openspec/changes/add-login/design.md` and the user clicks "Allow"
+- **THEN** the agent writes the file and the turn continues
+
+#### Scenario: Deny a command
+- **WHEN** the agent asks to run a command and the user clicks "Deny"
+- **THEN** the agent is told the user refused, the command does not run, and the turn continues
+
+#### Scenario: Prompt seen in two tabs
+- **WHEN** a permission prompt is open in two dashboard tabs and the user answers it in one
+- **THEN** the other tab shows it as answered, and a second answer is ignored
+
+### Requirement: Broader permission choices
+When Claude Code suggests broader choices with a permission prompt, such as accepting edits for the rest of the session or always allowing a tool, the dashboard SHALL offer each of them as its own choice. Each label SHALL say what it allows and whether it lasts for the session or is saved in a settings file.
+
+#### Scenario: Accept edits for the session
+- **WHEN** Claude Code suggests accepting edits for the session and the user chooses it
+- **THEN** later file edits in that session no longer ask for permission
+
+#### Scenario: A choice that is saved
+- **WHEN** Claude Code suggests always allowing the skill `openspec-propose` in the project's local settings
+- **THEN** the dashboard offers "Allow, and always allow Skill(openspec-propose) in this project (saved in .claude/settings.local.json)", and only that choice writes the rule
+
+### Requirement: Questions from the agent
+When the agent asks the user a question with choices, the dashboard SHALL show the question and its choices, let the user pick one or type their own answer, and send the answer back to the agent.
+
+#### Scenario: Choose an option
+- **WHEN** the agent asks "Which storage should the plan use?" with the choices "SQLite" and "JSON files", and the user picks "SQLite"
+- **THEN** the agent receives "SQLite" as the user's answer and continues
+
+### Requirement: Session cost
+The dashboard SHALL show the session's running cost as Claude Code reports it after each turn, labelled as an estimate.
+
+#### Scenario: After a turn
+- **WHEN** a turn ends and Claude Code reports a total cost of 0.14 USD for the session
+- **THEN** the dashboard shows the session cost as about 0.14 USD (estimate)
+
+### Requirement: No added tokens
+A message or request sent to the dashboard session SHALL cost the same tokens as typing the same text in a Claude Code terminal session. Stargaze SHALL send nothing to the session except what the user typed, a request the user sent, and the user's answers to permission prompts and questions. A running session with no message SHALL use no tokens.
+
+#### Scenario: Quiet session
+- **WHEN** a session runs and the user sends nothing for 30 minutes
+- **THEN** the session used no tokens during that time
+
+### Requirement: Requests use the dashboard session first
+When a dashboard session is running, a request created from the dashboard forms SHALL be delivered to it, using the same first line per request kind as inbox delivery, followed by the user's text. A request delivered this way SHALL show as sent, and SHALL show as done when the agent finishes that turn. When no dashboard session is running, requests SHALL be delivered as before: to a connected terminal session, or kept in the queue.
+
+#### Scenario: Implement request with a session running
+- **WHEN** a dashboard session is running and the user sends an implement request for `add-login` limited to section `2. Server`
+- **THEN** the session receives the implement message, the request shows as sent, the conversation shows the agent's work, and the request shows as done when the turn ends
+
+#### Scenario: No dashboard session
+- **WHEN** no dashboard session is running and a terminal session is connected
+- **THEN** a new request is delivered to the terminal session, as in `add-dashboard-actions`
+
+### Requirement: Session status in the dashboard
+The dashboard SHALL show on every page whether a dashboard session is running, busy, waiting for the user's answer, or stopped. When none is running, it SHALL offer "Start session". It SHALL still show a connected terminal session, if one exists.
+
+#### Scenario: Waiting for permission while on another page
+- **WHEN** the user is on a change page and the agent asks for permission
+- **THEN** the session status shows that the agent is waiting for the user, with a link to the prompt
+
+### Requirement: Local only
+The session endpoints SHALL be reachable only from the local dashboard, behind the same guard as other actions. A message, a permission answer or a stop SHALL be accepted only from the dashboard page.
+
+#### Scenario: Request from another site
+- **WHEN** a page from another origin posts a message to the session endpoint
+- **THEN** the server refuses it and the session receives nothing

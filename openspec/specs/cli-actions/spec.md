@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-dashboard-actions. Update Purpose after archive.
+Let the dashboard run the OpenSpec CLI actions that need no agent, such as archiving a finished change, through the user's own installed openspec command, with the outcome shown in the dashboard.
 
 ## Requirements
 

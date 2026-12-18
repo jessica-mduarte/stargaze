@@ -84,3 +84,37 @@ test('unrelated keys such as context and rules are ignored', () => {
   );
   expect(loadProjectConfig(dir)).toMatchObject({ config: { schema: 'spec-driven' }, warnings: [] });
 });
+
+// add-project-onboarding 3.1: steering detection
+
+const INIT_CONFIG = `schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+`;
+
+test.each([
+  ['the config openspec init writes', INIT_CONFIG, undefined],
+  ['a blank context', 'schema: spec-driven\ncontext: |\n  \n', undefined],
+  ['a null context', 'schema: spec-driven\ncontext:\n', undefined],
+  [
+    'a written context',
+    'schema: spec-driven\ncontext: |\n  Write artifacts in English.\n  Node 22.\n',
+    'Write artifacts in English.\nNode 22.',
+  ],
+])('steering: %s', (_, text, context) => {
+  const loaded = loadProjectConfig(projectWithConfig('config.yaml', text));
+  expect(loaded.config.context).toBe(context);
+  expect(loaded.warnings).toEqual([]);
+});
+
+test('a context that is not text is ignored with a warning', () => {
+  const loaded = loadProjectConfig(projectWithConfig('config.yaml', 'context:\n  - a\n'));
+  expect(loaded.config.context).toBeUndefined();
+  expect(loaded.warnings).toEqual([
+    { path: 'openspec/config.yaml', message: '"context" must be text; ignoring it' },
+  ]);
+});

@@ -8,6 +8,8 @@ import type { ReaderWarning } from './warnings.js';
 export interface ProjectConfig {
   schema?: string;
   store?: string;
+  /** The project context (steering), trimmed; absent when missing or blank. */
+  context?: string;
 }
 
 export interface LoadedConfig {
@@ -58,6 +60,12 @@ export function loadProjectConfig(root: string): LoadedConfig {
     } else {
       warnings.push(warn(`"${key}" must be a non-empty text value; ignoring it`));
     }
+  }
+  const context = (data as Record<string, unknown>).context;
+  if (typeof context === 'string') {
+    if (context.trim() !== '') config.context = context.trim();
+  } else if (context !== undefined && context !== null) {
+    warnings.push(warn('"context" must be text; ignoring it'));
   }
   return { config, path, warnings };
 }

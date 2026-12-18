@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Scope } from '../../src/core/project.js';
 import { createStargazeServer, HOST, type StargazeServer } from '../../src/server/server.js';
 import { writeConnection } from '../../src/stargaze/connection.js';
+import { ONBOARD_LINE } from '../../src/stargaze/inbox.js';
 import {
   readRequest,
   readRequests,
@@ -136,6 +137,22 @@ test('implement can stop after a section of the change', async () => {
     section: '9. No',
   });
   expect(bad.status).toBe(400);
+});
+
+test('an onboard request is about the project and is delivered like the others', async () => {
+  connect();
+  const text = '## Product\nA shop for local bakeries.\n\n## Features\n- Order bread';
+  const { status, body } = await post('/api/requests', { kind: 'onboard', text });
+  expect(status).toBe(201);
+  expect(body).toMatchObject({ kind: 'onboard', change: null, state: 'sent', text });
+  const [message] = await inbox.waitFor(1);
+  expect(messagesOf(message!).contents[0]).toBe(
+    `${ONBOARD_LINE}\n\n${text}\n\n(sent by the user from Stargaze, request 1)`,
+  );
+  expect((await post('/api/requests', { kind: 'onboard', text: ' ' })).status).toBe(400);
+  expect((await post('/api/requests', { kind: 'onboard', change: 'add-login', text })).status).toBe(
+    400,
+  );
 });
 
 test('input is validated', async () => {

@@ -58,14 +58,21 @@ dialog in that session for each request.
 
 ## Sending requests
 
-| Where       | Button     | What the agent is asked to do                                     |
-| ----------- | ---------- | ----------------------------------------------------------------- |
-| Home page   | New change | Propose a change from your description (`openspec-propose`)       |
-| Home page   | Ask        | Explore a question or idea (`openspec-explore`)                   |
-| Change page | Revise     | Update the plan with your message (`openspec-update-change`)      |
-| Change page | Implement  | Implement the tasks, or up to a section (`openspec-apply-change`) |
-| Change page | Verify     | Verify the implementation (`openspec-verify-change`)              |
-| Change page | Other      | Whatever you write, about that change                             |
+| Where       | Button            | What the agent is asked to do                                                                           |
+| ----------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
+| Home page   | New change        | Propose a change from the problem, scope, out of scope and constraints you fill in (`openspec-propose`) |
+| Home page   | Ask               | Explore a question or idea (`openspec-explore`)                                                         |
+| Change page | Revise            | Update the plan with your message (`openspec-update-change`)                                            |
+| Change page | Implement         | Implement the tasks, or up to a section (`openspec-apply-change`)                                       |
+| Change page | Verify            | Verify the implementation (`openspec-verify-change`)                                                    |
+| Change page | Other             | Whatever you write, about that change                                                                   |
+| Onboarding  | Send to the agent | Write the steering in `openspec/config.yaml`, then propose the first change                             |
+
+**New change** sends the fields you filled in as Markdown headings (`## Problem`, `## Scope`,
+then `## Out of scope` and `## Constraints` when given). The onboarding request starts with a
+few sentences telling the agent what to write: constraints only in the context, no feature
+list there, and the first change with the features as its specs. They are about 110 tokens,
+sent once.
 
 Each request arrives in the session as one line naming the workflow, your text unchanged,
 and `(sent by the user from Stargaze, request <id>)`. If the agent is busy, it reads the

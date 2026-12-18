@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { parse, resolve } from 'node:path';
 import { findOpenSpecRoot } from '../core/root.js';
 import { createStargazeServer, HOST, type StargazeServer } from '../server/server.js';
 import { findRunning, removeRecord, writeRecord } from './record.js';
@@ -32,6 +33,15 @@ export interface LaunchDeps {
   recordDir: string;
   /** Record implementation logs (the real CLI turns this on; tests opt in). */
   logs?: boolean;
+  /** The user's home folder, where setup mode is refused (default: the real one; tests). */
+  home?: string;
+}
+
+/** Whether `folder` may be set up from the dashboard: not a home folder, not a drive root. */
+export function canSetUp(folder: string, home = homedir()): boolean {
+  const same = (a: string, b: string) =>
+    process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+  return !same(resolve(folder), resolve(home)) && parse(resolve(folder)).root !== resolve(folder);
 }
 
 export type LaunchResult =
@@ -63,21 +73,28 @@ export function parsePort(value: string): number | string {
   return port;
 }
 
-/** Starts the dashboard for the OpenSpec project at or above `options.path`. */
+/**
+ * Starts the dashboard for the OpenSpec project at or above `options.path`, or in setup mode
+ * for that folder when there is none.
+ */
 export async function launch(options: LaunchOptions, deps: LaunchDeps): Promise<LaunchResult> {
   const start = resolve(deps.cwd, options.path ?? '.');
   if (!existsSync(start)) {
     deps.err(`stargaze: "${start}" does not exist.\n`);
     return { code: 1 };
   }
-  const root = findOpenSpecRoot(start);
-  if (!root) {
+  const found = findOpenSpecRoot(start);
+  const setup = !found;
+  if (setup && !canSetUp(start, deps.home)) {
     deps.err(
       `stargaze: no OpenSpec project found at or above "${start}".\n` +
-        'An OpenSpec project has an openspec/ folder. Run "openspec init" in your project to set one up.\n',
+        'An OpenSpec project has an openspec/ folder. Stargaze does not set up a home folder or a drive root:\n' +
+        'run "openspec init" in your project folder, or run stargaze there to set it up from the dashboard.\n',
     );
     return { code: 1 };
   }
+  // Without a project, the dashboard opens in setup mode for this folder.
+  const root = found ?? start;
 
   const running = await findRunning(root, deps.recordDir);
   if (running) {
@@ -117,7 +134,11 @@ export async function launch(options: LaunchOptions, deps: LaunchDeps): Promise<
     })());
 
   const model = server.model();
-  deps.out(`Stargaze is showing "${model.name}" (${root})\n`);
+  if (setup) {
+    deps.out(`"${root}" is not an OpenSpec project yet. You can set it up from the dashboard.\n`);
+  } else {
+    deps.out(`Stargaze is showing "${model.name}" (${root})\n`);
+  }
   if (model.store) {
     deps.out(
       `Note: openspec/config.yaml declares store "${model.store}". Changes kept in an OpenSpec store ` +

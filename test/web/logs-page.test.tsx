@@ -89,6 +89,7 @@ function show(fetchLogs: (path: string) => LogSearchResponse = search) {
         fetchJson: async (path) => {
           calls.push(path);
           if (path.startsWith('/api/logs')) return fetchLogs(path);
+          if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project') {
             return { name: 'sample', store: null, summary: null, changes: [], warnings: [] };
           }

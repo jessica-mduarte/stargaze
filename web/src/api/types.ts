@@ -126,6 +126,8 @@ export type ChangeResponse = Change & { groups: string[] };
 export interface ProjectResponse {
   name: string;
   store: string | null;
+  /** Whether `config.yaml` has a project context; false offers the onboarding. */
+  steering: boolean;
   summary: ProjectSummary;
   changes: ActiveChangeListItem[];
   warnings: Warning[];
@@ -315,7 +317,7 @@ export interface GroupsResponse {
 
 /** What the user asks the agent for from the dashboard (`GET /api/requests`). */
 export type RequestKind =
-  'propose' | 'explore' | 'revise' | 'implement' | 'verify' | 'archive' | 'other';
+  'propose' | 'explore' | 'revise' | 'implement' | 'verify' | 'archive' | 'other' | 'onboard';
 
 export type RequestState = 'queued' | 'sent' | 'taken' | 'done' | 'cancelled';
 
@@ -431,3 +433,16 @@ export interface SessionStreamEvent {
   type: 'session';
   event: SessionChange;
 }
+
+/** `GET /api/setup`: whether the folder still needs OpenSpec set up. */
+export interface SetupResponse {
+  setup: boolean;
+  /** The folder the dashboard serves. */
+  folder: string;
+  /** Whether the `openspec` CLI was found. */
+  cli: boolean;
+}
+
+/** `POST /api/setup/init`. */
+export type InitResult =
+  { ok: true; output: string } | { ok: false; error: string; output: string };

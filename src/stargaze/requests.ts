@@ -27,6 +27,7 @@ export const REQUEST_KINDS = [
   'verify',
   'archive',
   'other',
+  'onboard',
 ] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 

@@ -30,6 +30,7 @@ test('spec scenario: an archived change shows its log read-only, with the same t
         connect: () => ({ onopen: null, onmessage: null, onerror: null, close() {} }),
         fetchJson: async (path) => {
           requests.push(path);
+          if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project') {
             return { name: 'sample', store: null, summary: null, changes: [], warnings: [] };
           }
