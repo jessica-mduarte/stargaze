@@ -212,6 +212,12 @@ export function finishRequest(root: string, id: number, now = new Date()): Agent
   return updateRequest(root, id, { state: 'done', finishedAt: now.toISOString() });
 }
 
+/** Marks a request sent to the dashboard session done when its turn ends; null otherwise. */
+export function completeSent(root: string, id: number, now = new Date()): AgentRequest | null {
+  if (readRequest(root, id)?.state !== 'sent') return null;
+  return updateRequest(root, id, { state: 'done', finishedAt: now.toISOString() });
+}
+
 /** Cancels a queued request; null when it is not queued. */
 export function cancelRequest(root: string, id: number, now = new Date()): AgentRequest | null {
   if (readRequest(root, id)?.state !== 'queued') return null;

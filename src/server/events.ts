@@ -1,10 +1,17 @@
 import type { Scope } from '../core/project.js';
+import type { SessionEvent as SessionChange } from '../stargaze/session.js';
 import type { Handler } from './router.js';
 
 /** What the browser receives: the parts of the model to fetch again. */
 export interface ChangedEvent {
   type: 'changed';
   scopes: Scope[];
+}
+
+/** What the browser receives about the dashboard session: new entries and state changes. */
+export interface SessionStreamEvent {
+  type: 'session';
+  event: SessionChange;
 }
 
 /** Browsers reconnect after this many milliseconds when the stream drops. */
@@ -17,6 +24,7 @@ const RETRY_MS = 2000;
 export function eventsHandler(
   subscribe: (listener: (scopes: Scope[]) => void) => () => void,
   keepAliveMs = 25_000,
+  subscribeSession?: (listener: (event: SessionChange) => void) => () => void,
 ): Handler {
   return ({ req, res }) => {
     res.writeHead(200, {
@@ -30,11 +38,16 @@ export function eventsHandler(
       const event: ChangedEvent = { type: 'changed', scopes };
       res.write(`data: ${JSON.stringify(event)}\n\n`);
     });
+    const unsubscribeSession = subscribeSession?.((event) => {
+      const message: SessionStreamEvent = { type: 'session', event };
+      res.write(`data: ${JSON.stringify(message)}\n\n`);
+    });
     const keepAlive = setInterval(() => res.write(': keep-alive\n\n'), keepAliveMs);
 
     const stop = () => {
       clearInterval(keepAlive);
       unsubscribe();
+      unsubscribeSession?.();
     };
     req.once('close', stop);
     res.once('close', stop);

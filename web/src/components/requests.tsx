@@ -1,10 +1,12 @@
 import { useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
-import { useApi } from '../api/hooks';
+import { useApi, useSession } from '../api/hooks';
+import { isRunning, SessionStatus } from './session';
 import { postJson } from '../api/post';
 import type {
   AgentRequest,
   AgentStatus,
+  ProjectResponse,
   RequestKind,
   RequestState,
   SectionProgress,
@@ -141,23 +143,34 @@ function RequestItem({ request, showChange }: { request: AgentRequest; showChang
   );
 }
 
-/** Whether a Claude Code session receives the requests, and how to connect one. */
+/**
+ * Who receives the requests: the dashboard session, a connected terminal session or a
+ * waiting agent; with none, how to start or connect one.
+ */
 export function AgentStatusLine() {
   const agent = useApi<AgentStatus>('/api/agent');
+  const project = useApi<ProjectResponse>('/api/project');
+  const session = useSession();
   if (!agent.data) return null;
   const { connected, connectedAt, waiting } = agent.data;
-  if (connected || waiting) {
+  const other = connected
+    ? `A terminal session for ${project.data?.name ?? 'this project'} is connected since ${time(connectedAt ?? undefined)}.`
+    : waiting
+      ? 'An agent is waiting for requests (stargaze request wait).'
+      : null;
+  if (isRunning(session) || other) {
     return (
-      <p class="text-sm text-text-muted" aria-label="Agent status">
-        {connected
-          ? `Agent connected since ${time(connectedAt ?? undefined)}.`
-          : 'An agent is waiting for requests (stargaze request wait).'}
-      </p>
+      <div class="flex flex-wrap items-center gap-2 text-sm" aria-label="Agent status">
+        <SessionStatus />
+        {other && <span class="text-text-muted">{other}</span>}
+      </div>
     );
   }
   return (
     <div class="flex flex-wrap items-center gap-2 text-sm" aria-label="Agent status">
-      <span>No agent connected: requests stay queued until one connects. In Claude Code, type</span>
+      <span>No agent connected: requests stay queued.</span>
+      <SessionStatus />
+      <span>Or, in Claude Code, type</span>
       <code class="rounded-sm border border-border-subtle px-1.5 font-mono">{CONNECT_LINE}</code>
       <CopyButton text={CONNECT_LINE} />
     </div>

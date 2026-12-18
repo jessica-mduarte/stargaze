@@ -57,6 +57,7 @@ async function renderApp() {
           // The agent line and request lists; not counted here.
           if (path === '/api/agent') return { connected: true, connectedAt: null, waiting: false };
           if (path.startsWith('/api/requests')) return { requests: [] };
+          if (path === '/api/session') return { state: 'none', waiting: 0, entries: [] };
           calls.push(path);
           return path === '/api/specs' ? { specs: [] } : response;
         },

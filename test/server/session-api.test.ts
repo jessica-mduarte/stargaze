@@ -1,0 +1,278 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { createStargazeServer, HOST, type StargazeServer } from '../../src/server/server.js';
+import { readRequest } from '../../src/stargaze/requests.js';
+import type { Entry, SessionSnapshot } from '../../src/stargaze/session.js';
+
+const FIXTURES = join(import.meta.dirname, '..', 'fixtures');
+const NO_USER_DIR = join(FIXTURES, 'empty', 'openspec', 'specs');
+const FAKE = join(import.meta.dirname, '..', 'stargaze', 'fake-claude.mjs');
+
+let root: string;
+let home: string;
+let stargaze: StargazeServer;
+let base: string;
+
+async function start(
+  claude: { file: string; prefix: string[] } | null = { file: process.execPath, prefix: [FAKE] },
+) {
+  stargaze = createStargazeServer({
+    root,
+    webDir: root,
+    version: '0.0.0',
+    userDir: NO_USER_DIR,
+    home,
+    deliveryGapMs: 0,
+    claudeCli: claude,
+    session: { mcpPollMs: 20, stopGraceMs: 500 },
+  });
+  base = `http://${HOST}:${await stargaze.listen(0)}`;
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'stargaze-session-api-'));
+  home = mkdtempSync(join(tmpdir(), 'stargaze-session-home-'));
+  cpSync(join(FIXTURES, 'sample'), root, { recursive: true });
+});
+
+afterEach(async () => {
+  await stargaze.close();
+  rmSync(root, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true });
+});
+
+async function post(path: string, body: unknown = {}, origin = base) {
+  const response = await fetch(base + path, {
+    method: 'POST',
+    headers: {
+      Origin: origin,
+      'X-Stargaze-Token': stargaze.token,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+}
+
+const get = async (path = '/api/session') =>
+  (await (await fetch(base + path)).json()) as SessionSnapshot;
+
+async function until(check: () => Promise<boolean>, ms = 5000) {
+  const deadline = Date.now() + ms;
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error('timed out');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+const stateIs = (state: SessionSnapshot['state']) => async () => (await get()).state === state;
+const turnCount = async () => (await get()).entries.filter((entry) => entry.kind === 'turn').length;
+
+test('no session yet: the snapshot says none', async () => {
+  await start();
+  expect(await get()).toMatchObject({ state: 'none', entries: [] });
+});
+
+test('start, message, answer a prompt, interrupt and stop', async () => {
+  await start();
+  expect((await post('/api/session/start')).status).toBe(200);
+  expect((await post('/api/session/start')).status).toBe(409);
+  await until(stateIs('ready'));
+
+  expect((await post('/api/session/message', { text: 'say:hello' })).status).toBe(202);
+  await until(async () => (await turnCount()) === 1);
+  expect(
+    (await get()).entries.some((entry) => entry.kind === 'assistant' && entry.text === 'hello'),
+  ).toBe(true);
+
+  await post('/api/session/message', { text: 'edit:design.md' });
+  await until(stateIs('waiting'));
+  const prompt = (await get()).entries.find((entry) => entry.kind === 'prompt') as Extract<
+    Entry,
+    { kind: 'prompt' }
+  >;
+  expect(
+    (await post(`/api/session/prompts/${prompt.id}`, { answer: { kind: 'allow' } })).status,
+  ).toBe(200);
+  expect(
+    (await post(`/api/session/prompts/${prompt.id}`, { answer: { kind: 'deny' } })).status,
+  ).toBe(409);
+  expect((await post('/api/session/prompts/nope', { answer: { kind: 'deny' } })).status).toBe(404);
+  await until(async () => (await turnCount()) === 2);
+
+  expect((await post('/api/session/interrupt')).status).toBe(409);
+  await post('/api/session/message', { text: 'slow' });
+  await until(async () =>
+    (await get()).entries.some((entry) => entry.kind === 'tool' && entry.text.startsWith('Ran')),
+  );
+  expect((await post('/api/session/interrupt')).status).toBe(202);
+  await until(async () => (await turnCount()) === 3);
+
+  const stopped = await post('/api/session/stop');
+  expect(stopped.status).toBe(200);
+  expect(stopped.body.state).toBe('stopped');
+  expect((await post('/api/session/message', { text: 'say:late' })).status).toBe(409);
+});
+
+test('bad bodies are refused', async () => {
+  await start();
+  await post('/api/session/start');
+  expect((await post('/api/session/message', { text: '   ' })).status).toBe(400);
+  expect((await post('/api/session/message', {})).status).toBe(400);
+  expect((await post('/api/session/prompts/x', { answer: { kind: 'maybe' } })).status).toBe(400);
+  expect(
+    (await post('/api/session/prompts/x', { answer: { kind: 'allow', suggestion: -1 } })).status,
+  ).toBe(400);
+  expect(
+    (await post('/api/session/prompts/x', { answer: { kind: 'answers', answers: { a: 1 } } }))
+      .status,
+  ).toBe(400);
+  expect((await fetch(`${base}/api/session?after=-1`)).status).toBe(400);
+});
+
+test('the transcript can be read from a sequence number', async () => {
+  await start();
+  await post('/api/session/start');
+  await post('/api/session/message', { text: 'say:one' });
+  await until(async () => (await turnCount()) === 1);
+  const all = (await get()).entries;
+  const last = all.at(-1)!.seq;
+  expect((await get(`/api/session?after=${last - 1}`)).entries.map((entry) => entry.seq)).toEqual([
+    last,
+  ]);
+});
+
+test('Claude Code not found: 503 with how to install it, and nothing starts', async () => {
+  await start(null);
+  const response = await post('/api/session/start');
+  expect(response.status).toBe(503);
+  expect(String(response.body.error)).toContain('Claude Code was not found');
+  expect((await get()).state).toBe('none');
+});
+
+test('a post from another origin is refused and reaches no session', async () => {
+  await start();
+  await post('/api/session/start');
+  await until(stateIs('ready'));
+  const response = await post('/api/session/message', { text: 'say:evil' }, 'http://evil.example');
+  expect(response.status).toBe(403);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect((await get()).entries.filter((entry) => entry.kind === 'user')).toEqual([]);
+});
+
+test('a request created while the session runs goes to it and is done when the turn ends', async () => {
+  await start();
+  await post('/api/session/start');
+  await until(stateIs('ready'));
+  const created = await post('/api/requests', { kind: 'explore', text: 'Which tasks are open?' });
+  expect(created.status).toBe(201);
+  const id = created.body.id as number;
+  expect(created.body.state).toBe('sent');
+  await until(async () => readRequest(root, id)?.state === 'done');
+  const user = (await get()).entries.find((entry) => entry.kind === 'user') as Extract<
+    Entry,
+    { kind: 'user' }
+  >;
+  expect(user).toMatchObject({
+    text: 'Use openspec-explore on the text below.\n\nWhich tasks are open?',
+    requestId: id,
+  });
+});
+
+test('a request queued before the session starts is sent to it on start', async () => {
+  await start();
+  const created = await post('/api/requests', { kind: 'explore', text: 'Earlier question' });
+  expect(created.body.state).toBe('queued');
+  await post('/api/session/start');
+  await until(async () => readRequest(root, created.body.id as number)?.state === 'done');
+});
+
+/** A minimal SSE client over fetch. */
+async function events() {
+  const controller = new AbortController();
+  const response = await fetch(`${base}/api/events`, { signal: controller.signal });
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  const parsed = () =>
+    text
+      .split('\n\n')
+      .filter((block) => block.startsWith('data: '))
+      .map(
+        (block) =>
+          JSON.parse(block.slice('data: '.length)) as {
+            type: string;
+            event?: { type: string; entry?: Entry };
+          },
+      );
+  const waitFor = async (predicate: () => boolean) => {
+    const deadline = Date.now() + 8000;
+    while (!predicate()) {
+      if (Date.now() > deadline) throw new Error(`timed out: ${text}`);
+      const { value } = await reader.read();
+      text += decoder.decode(value, { stream: true });
+    }
+  };
+  return { parsed, waitFor, close: () => controller.abort() };
+}
+
+test('session entries reach event clients in order, and changed events still work', async () => {
+  await start();
+  const client = await events();
+  await post('/api/session/start');
+  await until(stateIs('ready'));
+  await post('/api/session/message', { text: 'say:streamed' });
+  const sessionEntries = () =>
+    client
+      .parsed()
+      .flatMap((message) =>
+        message.type === 'session' && message.event?.type === 'entry' ? [message.event.entry!] : [],
+      );
+  await client.waitFor(() => sessionEntries().some((entry) => entry.kind === 'turn'));
+  expect(sessionEntries().map((entry) => entry.kind)).toEqual([
+    'notice',
+    'user',
+    'assistant',
+    'turn',
+  ]);
+  const seqs = sessionEntries().map((entry) => entry.seq);
+  expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+  expect(
+    client
+      .parsed()
+      .some((message) => message.type === 'session' && message.event?.type === 'state'),
+  ).toBe(true);
+
+  stargaze.refresh(['groups']);
+  await client.waitFor(() => client.parsed().some((message) => message.type === 'changed'));
+  client.close();
+});
+
+test('closing the server stops the session and leaves no process behind', async () => {
+  const pidFile = join(root, 'fake.pid');
+  process.env.FAKE_CLAUDE_PID = pidFile;
+  try {
+    await start();
+    await post('/api/session/start');
+    await until(stateIs('ready'));
+  } finally {
+    delete process.env.FAKE_CLAUDE_PID;
+  }
+  await post('/api/session/message', { text: 'slow' });
+  await until(stateIs('busy'));
+  const pid = Number(readFileSync(pidFile, 'utf8'));
+  expect(isAlive(pid)).toBe(true);
+  await stargaze.close();
+  expect(isAlive(pid)).toBe(false);
+  await start(); // A fresh server so afterEach has one to close.
+});
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}

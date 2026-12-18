@@ -354,3 +354,80 @@ export interface CliResponse {
 export type ArchiveResult =
   | { ok: true; archivedAs: string; warnings: string[]; output: string }
   | { ok: false; error: string; output: string };
+
+/* The dashboard session (`/api/session` and `session` events). Mirrors src/stargaze/session.ts. */
+
+export type SessionState = 'none' | 'starting' | 'ready' | 'busy' | 'waiting' | 'stopped' | 'ended';
+
+export interface Question {
+  question: string;
+  header?: string;
+  multiSelect?: boolean;
+  options: { label: string; description?: string }[];
+}
+
+export type PromptAnswer =
+  | { kind: 'allow'; suggestion?: number }
+  | { kind: 'deny' }
+  | { kind: 'answers'; answers: Record<string, string> };
+
+interface EntryBase {
+  seq: number;
+  at: string;
+}
+
+export type SessionEntry = EntryBase &
+  (
+    | { kind: 'user'; text: string; requestId?: number }
+    | { kind: 'assistant'; text: string }
+    | {
+        kind: 'tool';
+        text: string;
+        error?: boolean;
+        /** True once a permission prompt for this same tool call replaced the line. */
+        replaced?: boolean;
+      }
+    | {
+        kind: 'prompt';
+        id: string;
+        tool: string;
+        summary: string;
+        input: Record<string, unknown>;
+        /** What each of Claude Code's broader choices would do, in words. */
+        suggestions: string[];
+        questions?: Question[];
+        status: 'open' | 'allowed' | 'denied' | 'answered' | 'cancelled';
+        /** The broader choice the user accepted, in words. */
+        applied?: string;
+      }
+    | {
+        kind: 'turn';
+        outcome: 'done' | 'stopped' | 'error';
+        error?: string;
+        cost?: number;
+        requestId?: number;
+      }
+    | { kind: 'notice'; text: string }
+  );
+
+export interface SessionSnapshot {
+  state: SessionState;
+  sessionId: string | null;
+  claudeVersion: string | null;
+  permissionMode: string | null;
+  startedAt: string | null;
+  cost: number | null;
+  reason: string | null;
+  waiting: number;
+  entries: SessionEntry[];
+}
+
+export type SessionChange =
+  | { type: 'entry'; entry: SessionEntry }
+  | { type: 'update'; entry: SessionEntry }
+  | { type: 'state'; snapshot: Omit<SessionSnapshot, 'entries'> };
+
+export interface SessionStreamEvent {
+  type: 'session';
+  event: SessionChange;
+}

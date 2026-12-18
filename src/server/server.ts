@@ -27,7 +27,11 @@ import { LogService } from '../stargaze/log-service.js';
 import { readChangeLog, searchLogs } from './logs.js';
 import { agentStatus, createFromPage, existingRequest, listRequests } from './requests.js';
 import { deliverQueued } from '../stargaze/dispatch.js';
-import { findOpenSpecCli, type OpenSpecCli } from '../stargaze/openspec-cli.js';
+import type { Command } from '../stargaze/command.js';
+import { findClaudeCli, findOpenSpecCli, type OpenSpecCli } from '../stargaze/openspec-cli.js';
+import { AgentSession, type SessionEvent, type SessionOptions } from '../stargaze/session.js';
+import { completeSessionRequests } from '../stargaze/dispatch.js';
+import { CLAUDE_NOT_FOUND, NO_SESSION, parseAfter, parseAnswer, parseMessage } from './session.js';
 import { runArchive } from './archive.js';
 import { cancelRequest, readRequest } from '../stargaze/requests.js';
 
@@ -54,6 +58,10 @@ export interface ServerOptions extends ReadOptions {
   openspecCli?: OpenSpecCli | null;
   /** Time limit of a CLI action (default 2 minutes). */
   cliTimeoutMs?: number;
+  /** The Claude Code program for the dashboard session (tests); found on start by default. */
+  claudeCli?: Command | null;
+  /** Session timings (tests). */
+  session?: Pick<SessionOptions, 'idleMs' | 'mcpWaitMs' | 'mcpPollMs' | 'stopGraceMs'>;
 }
 
 export interface StargazeServer {
@@ -145,10 +153,20 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     return change;
   };
 
-  /** Sends queued requests to the connected session, then tells the page. */
+  /** The dashboard session; created on the first start and kept for its transcript. */
+  let session: AgentSession | undefined;
+  const sessionListeners = new Set<(event: SessionEvent) => void>();
+  const killSession = () => session?.kill();
+
+  /** Sends queued requests to the dashboard session or the connected one, then tells the page. */
   const deliver = async () => {
-    await deliverQueued(options.root, options.home, options.deliveryGapMs);
+    await deliverQueued(options.root, options.home, options.deliveryGapMs, session);
     refresh(['requests']);
+  };
+
+  const runningSession = (): AgentSession => {
+    if (!session?.accepting) throw new HttpError(409, 'No session is running');
+    return session;
   };
 
   const openspecCli = () =>
@@ -245,6 +263,52 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       await deliver();
       sendJson(res, 200, readRequest(options.root, request.id) ?? request);
     })
+    .get('/api/session', ({ res, url }) =>
+      sendJson(
+        res,
+        200,
+        session?.snapshot(parseAfter(url.searchParams.get('after'))) ?? NO_SESSION,
+      ),
+    )
+    .post('/api/session/start', async ({ res }) => {
+      if (session?.running) throw new HttpError(409, 'A session is already running');
+      if (!session) {
+        const command =
+          options.claudeCli !== undefined ? options.claudeCli : findClaudeCli(options.root);
+        if (!command) throw new HttpError(503, CLAUDE_NOT_FOUND);
+        session = new AgentSession({ root: options.root, command, ...options.session });
+        session.subscribe((event) => {
+          for (const listener of sessionListeners) listener(event);
+        });
+        completeSessionRequests(options.root, (listener) => session!.subscribe(listener));
+      }
+      session.start();
+      process.off('exit', killSession);
+      process.once('exit', killSession);
+      // Requests queued before the session started go to it.
+      await deliver();
+      sendJson(res, 200, session.snapshot());
+    })
+    .post('/api/session/stop', async ({ res }) => {
+      await runningSession().stop('user');
+      sendJson(res, 200, session!.snapshot());
+    })
+    .post('/api/session/message', async ({ req, res }) => {
+      const text = parseMessage(await readJsonBody(req));
+      runningSession().send(text);
+      sendJson(res, 202, { ok: true });
+    })
+    .post('/api/session/interrupt', ({ res }) => {
+      if (!runningSession().interrupt()) throw new HttpError(409, 'No turn is running');
+      sendJson(res, 202, { ok: true });
+    })
+    .post('/api/session/prompts/:id', async ({ req, res, params }) => {
+      const answer = parseAnswer(await readJsonBody(req));
+      const result = session ? session.answer(params.id!, answer) : 'not-found';
+      if (result === 'not-found') throw new HttpError(404, 'No such prompt');
+      if (result === 'answered') throw new HttpError(409, 'This prompt was already answered');
+      sendJson(res, 200, { ok: true });
+    })
     .get('/api/cli', ({ res }) => sendJson(res, 200, { available: openspecCli() !== null }))
     .post('/api/changes/:id/archive', async ({ res, params }) => {
       const change = findChange(reader.model.changes, params.id);
@@ -289,10 +353,17 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     })
     .get(
       '/api/events',
-      eventsHandler((listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      }, options.keepAliveMs),
+      eventsHandler(
+        (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        options.keepAliveMs,
+        (listener) => {
+          sessionListeners.add(listener);
+          return () => sessionListeners.delete(listener);
+        },
+      ),
     )
     .get('/api/*', () => {
       throw new HttpError(404, 'Not found');
@@ -349,6 +420,9 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       return logsStarted!;
     },
     close: async () => {
+      await session?.stop('shutdown');
+      process.off('exit', killSession);
+      sessionListeners.clear();
       await watcher?.close();
       await logs?.idle();
       listeners.clear();

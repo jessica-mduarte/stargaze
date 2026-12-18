@@ -8,6 +8,12 @@ import type { ReviewOverview } from '../src/stargaze/reviews.js';
 import type { AgentRequest as ServerRequest } from '../src/stargaze/requests.js';
 import type { AgentStatus as ServerAgentStatus } from '../src/server/requests.js';
 import type { ArchiveResult as ServerArchiveResult } from '../src/server/archive.js';
+import type { SessionStreamEvent as ServerSessionStreamEvent } from '../src/server/events.js';
+import type {
+  Entry as ServerEntry,
+  PromptAnswer as ServerPromptAnswer,
+  SessionSnapshot as ServerSessionSnapshot,
+} from '../src/stargaze/session.js';
 import type {
   Change,
   ChangedEvent,
@@ -21,6 +27,10 @@ import type {
   LogSearchResponse,
   ProjectSummary as WebProjectSummary,
   ReviewsResponse,
+  PromptAnswer,
+  SessionEntry,
+  SessionSnapshot,
+  SessionStreamEvent,
   Spec,
 } from '../web/src/api/types.js';
 
@@ -38,6 +48,10 @@ test('web API types match what the server sends', () => {
   expectTypeOf<ChangeLog>().toEqualTypeOf<ChangeLogResponse>();
   expectTypeOf<LogSearch>().toEqualTypeOf<LogSearchResponse>();
   expectTypeOf<ResolvedGroup>().toEqualTypeOf<Group>();
+  expectTypeOf<ServerEntry>().toEqualTypeOf<SessionEntry>();
+  expectTypeOf<ServerSessionSnapshot>().toEqualTypeOf<SessionSnapshot>();
+  expectTypeOf<ServerPromptAnswer>().toEqualTypeOf<PromptAnswer>();
+  expectTypeOf<ServerSessionStreamEvent>().toEqualTypeOf<SessionStreamEvent>();
   expectTypeOf<GroupsOverview>().toEqualTypeOf<GroupsResponse>();
   expectTypeOf<ServerRequest>().toEqualTypeOf<AgentRequest>();
   expectTypeOf<ServerAgentStatus>().toEqualTypeOf<AgentStatus>();

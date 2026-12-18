@@ -1,6 +1,7 @@
 import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { LiveData, type Connection, type Entry } from './live';
+import type { SessionSnapshot } from './types';
 
 export const LiveContext = createContext<LiveData | null>(null);
 
@@ -30,4 +31,15 @@ export function useConnection(): Connection {
     return live.onConnection(() => setConnection(live.connection));
   }, [live]);
   return connection;
+}
+
+/** The dashboard session, kept up to date from `session` events. */
+export function useSession(): SessionSnapshot | undefined {
+  const live = useLive();
+  const [session, setSession] = useState(live.session);
+  useEffect(() => {
+    setSession(live.session);
+    return live.onSession(() => setSession(live.session));
+  }, [live]);
+  return session;
 }

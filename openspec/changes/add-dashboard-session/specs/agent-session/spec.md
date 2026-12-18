@@ -71,7 +71,7 @@ While a turn is in progress, the dashboard SHALL offer to stop it. Stopping a tu
 - **THEN** the agent stops working on the turn, the conversation says the turn was stopped, and the session accepts a new message
 
 ### Requirement: Tool permissions in the dashboard
-When the agent asks to use a tool that needs the user's permission, the dashboard SHALL show the tool, what it would do (for example the file and the change, or the command), and buttons to allow or deny. When Claude Code suggests a broader choice, such as accepting edits for the rest of the session, the dashboard SHALL offer it too. The turn SHALL wait until the user answers. Stargaze SHALL NOT answer a permission prompt by itself.
+When the agent asks to use a tool that needs the user's permission, the dashboard SHALL show the tool, what it would do (for example the file and the change, or the command), and buttons to allow or deny. The turn SHALL wait until the user answers. Stargaze SHALL NOT answer a permission prompt by itself.
 
 #### Scenario: Allow a file edit
 - **WHEN** the agent asks to write `openspec/changes/add-login/design.md` and the user clicks "Allow"
@@ -81,13 +81,20 @@ When the agent asks to use a tool that needs the user's permission, the dashboar
 - **WHEN** the agent asks to run a command and the user clicks "Deny"
 - **THEN** the agent is told the user refused, the command does not run, and the turn continues
 
+#### Scenario: Prompt seen in two tabs
+- **WHEN** a permission prompt is open in two dashboard tabs and the user answers it in one
+- **THEN** the other tab shows it as answered, and a second answer is ignored
+
+### Requirement: Broader permission choices
+When Claude Code suggests broader choices with a permission prompt, such as accepting edits for the rest of the session or always allowing a tool, the dashboard SHALL offer each of them as its own choice. Each label SHALL say what it allows and whether it lasts for the session or is saved in a settings file.
+
 #### Scenario: Accept edits for the session
 - **WHEN** Claude Code suggests accepting edits for the session and the user chooses it
 - **THEN** later file edits in that session no longer ask for permission
 
-#### Scenario: Prompt seen in two tabs
-- **WHEN** a permission prompt is open in two dashboard tabs and the user answers it in one
-- **THEN** the other tab shows it as answered, and a second answer is ignored
+#### Scenario: A choice that is saved
+- **WHEN** Claude Code suggests always allowing the skill `openspec-propose` in the project's local settings
+- **THEN** the dashboard offers "Allow, and always allow Skill(openspec-propose) in this project (saved in .claude/settings.local.json)", and only that choice writes the rule
 
 ### Requirement: Questions from the agent
 When the agent asks the user a question with choices, the dashboard SHALL show the question and its choices, let the user pick one or type their own answer, and send the answer back to the agent.

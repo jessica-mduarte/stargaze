@@ -1,8 +1,8 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
-import { findOpenSpecCli } from '../../src/stargaze/openspec-cli.js';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { findClaudeCli, findOpenSpecCli } from '../../src/stargaze/openspec-cli.js';
 
 let base: string;
 let root: string;
@@ -79,4 +79,54 @@ test.skipIf(process.platform === 'win32')(
 test('not found anywhere', () => {
   expect(findOpenSpecCli(root, env(join(base, 'nothing')), 'win32')).toBeNull();
   expect(findOpenSpecCli(root, env(join(base, 'nothing')), 'linux')).toBeNull();
+});
+
+describe('claude', () => {
+  test('Windows: the native installer folder is searched even when it is not on the PATH', () => {
+    const home = join(base, 'home');
+    file(join(home, '.local', 'bin', 'claude.exe'));
+    expect(findClaudeCli(root, env(join(base, 'empty')), 'win32', home)).toEqual({
+      file: join(home, '.local', 'bin', 'claude.exe'),
+      prefix: [],
+    });
+  });
+
+  test('Windows: an npm .cmd shim runs the claude-code bin script with Node', () => {
+    const npm = join(base, 'npm');
+    const packageDir = join(npm, 'node_modules', '@anthropic-ai', 'claude-code');
+    file(join(npm, 'claude.cmd'));
+    file(join(packageDir, 'package.json'), JSON.stringify({ bin: { claude: 'cli.js' } }));
+    file(join(packageDir, 'cli.js'));
+    expect(findClaudeCli(root, env(npm), 'win32', join(base, 'home'))).toEqual({
+      file: process.execPath,
+      prefix: [join(packageDir, 'cli.js')],
+    });
+  });
+
+  test('Windows: an npm package whose bin is a native executable runs it directly', () => {
+    const npm = join(base, 'npm');
+    const packageDir = join(npm, 'node_modules', '@anthropic-ai', 'claude-code');
+    file(join(npm, 'claude.cmd'));
+    file(join(packageDir, 'package.json'), JSON.stringify({ bin: { claude: 'bin/claude.exe' } }));
+    file(join(packageDir, 'bin', 'claude.exe'));
+    expect(findClaudeCli(root, env(npm), 'win32', join(base, 'home'))).toEqual({
+      file: join(packageDir, 'bin', 'claude.exe'),
+      prefix: [],
+    });
+  });
+
+  test.skipIf(process.platform === 'win32')('Linux: ~/.local/bin/claude is run directly', () => {
+    const home = join(base, 'home');
+    file(join(home, '.local', 'bin', 'claude'), '#!/bin/sh\n', 0o755);
+    expect(findClaudeCli(root, env(join(base, 'empty')), 'linux', home)).toEqual({
+      file: join(home, '.local', 'bin', 'claude'),
+      prefix: [],
+    });
+  });
+
+  test('not found anywhere', () => {
+    const home = join(base, 'home');
+    expect(findClaudeCli(root, env(join(base, 'nothing')), 'win32', home)).toBeNull();
+    expect(findClaudeCli(root, env(join(base, 'nothing')), 'linux', home)).toBeNull();
+  });
 });

@@ -1,0 +1,150 @@
+# agent-requests Specification
+
+## Purpose
+
+TBD - created by archiving change add-dashboard-actions. Update Purpose after archive.
+
+## Requirements
+
+### Requirement: Request kinds
+The dashboard SHALL let the user create requests of these kinds:
+- propose: a new change from a description
+- explore: a question, optionally about a change
+- revise: a plan, with a message
+- implement: all tasks or up to a chosen section
+- verify
+- other: free text about a change
+
+Propose and explore SHALL be available from the home page, the others from the change page of an active change.
+
+#### Scenario: Propose from the home page
+- **WHEN** the user opens "New change" on the home page, enters "Let users export reports as CSV" and sends it
+- **THEN** a propose request with that text is created and shown in the request list
+
+#### Scenario: Implement up to a section
+- **WHEN** the user chooses "Implement" on `add-login`, selects "up to 2. Server" and sends it
+- **THEN** an implement request for `add-login` limited to section `2. Server` is created
+
+#### Scenario: Empty request
+- **WHEN** the user sends a propose, explore, revise or other request with no text
+- **THEN** the dashboard asks for the text and creates nothing
+
+### Requirement: Connecting a Claude Code session
+`stargaze connect`, run inside a Claude Code session, SHALL record that session's inbox address and token for the current OpenSpec project in a file under the user's home `.stargaze/` folder, never inside the project. It SHALL then send a short test message to that session and print one line. When the session's inbox variables are missing, `connect` SHALL say so, record nothing, and point to `stargaze request wait`.
+
+#### Scenario: Connect from the session
+- **WHEN** the user types `! npx openspec-stargaze connect` in a Claude Code session opened in the project
+- **THEN** the connection is recorded, the session shows the test message, and the dashboard shows the agent as connected within a few seconds
+
+#### Scenario: No inbox available
+- **WHEN** `stargaze connect` runs where `CLAUDE_CODE_MESSAGING_SOCKET` is not set
+- **THEN** it prints that this session cannot receive messages, suggests `stargaze request wait`, writes no file and exits with code 1
+
+### Requirement: One connected session per project
+A new `stargaze connect` for the same project SHALL replace the previous connection. `stargaze disconnect` SHALL remove it.
+
+#### Scenario: Reconnect from a fresh session
+- **WHEN** a session is connected and the user runs `connect` in a new session for the same project
+- **THEN** later requests go to the new session only
+
+#### Scenario: Disconnect
+- **WHEN** the user runs `stargaze disconnect`
+- **THEN** the dashboard shows "No agent connected" and new requests stay queued
+
+### Requirement: Delivery into the connected session
+When a session is connected, creating a request SHALL deliver it at once into that session's inbox as a user message. The message SHALL be one line naming the OpenSpec workflow and its parameters, the user's text unchanged, and a closing line naming the dashboard and the request id. Delivery SHALL need no tool call or output from the agent. A delivered request SHALL be marked `sent`.
+
+#### Scenario: Revise request delivered
+- **WHEN** a session is connected and the user sends "Use SQLite instead of JSON files" as a revise request for `add-login`
+- **THEN** the session receives a message that asks it to update the plan of `add-login`, followed by that text, and the request shows as sent
+
+#### Scenario: Session closed
+- **WHEN** the connected session was closed and the user sends a request
+- **THEN** the request stays queued, and the dashboard shows the agent as not connected, with the `connect` line
+
+### Requirement: Queue stored as files
+Each request SHALL be stored as one human-readable JSON file under `openspec/.stargaze/requests/`, written atomically. The file SHALL record the id, kind, change (if any), text, options, state and times. Request ids SHALL be increasing integers. Creating a request SHALL NOT require an agent to be running. Queued requests SHALL be delivered oldest first when a session connects.
+
+#### Scenario: Request written
+- **WHEN** the user sends a revise request for `add-login` with "Use SQLite"
+- **THEN** a new JSON file containing kind `revise`, change `add-login` and the text appears under `openspec/.stargaze/requests/`
+
+#### Scenario: Delivered on connect
+- **WHEN** requests 3 and 4 are queued and the user connects a session
+- **THEN** the session receives request 3 and then request 4, and both show as sent
+
+#### Scenario: No requests used
+- **WHEN** a project never creates a request
+- **THEN** no `openspec/.stargaze/requests/` folder is created
+
+### Requirement: Request states
+A request SHALL be in one of these states:
+- `queued`: waiting for a connected session or for `wait`
+- `sent`: delivered into a session's inbox
+- `taken`: printed by `stargaze request wait`
+- `done`: finished through `wait --done`
+- `cancelled`
+
+The user SHALL be able to cancel or resend a queued request. A request SHALL reach only one agent.
+
+#### Scenario: Cancel before it is delivered
+- **WHEN** the user cancels queued request 4
+- **THEN** request 4 shows as cancelled and no agent receives it
+
+#### Scenario: Two waiting agents
+- **WHEN** two `stargaze request wait` commands are running and one request is queued
+- **THEN** exactly one of them receives it and the other keeps waiting
+
+### Requirement: Wait fallback for agents without an inbox
+`stargaze request wait [--done <id>] [--timeout <duration>]` SHALL first mark the given taken request done, then take the oldest queued request and print it, or block until one is queued. Without `--timeout` it SHALL wait indefinitely. It SHALL NOT require the dashboard server to be running. While a `wait` process is running for the project, the server SHALL leave new requests queued for it instead of delivering them to an inbox.
+
+#### Scenario: Request already queued
+- **WHEN** request 3 (implement `add-login`) is queued and the agent runs `stargaze request wait`
+- **THEN** request 3 becomes `taken`, the command prints it and exits with code 0
+
+#### Scenario: Finish one, get the next
+- **WHEN** the agent runs `stargaze request wait --done 3` while request 4 is queued
+- **THEN** request 3 becomes `done`, request 4 becomes `taken` and is printed
+
+#### Scenario: Nothing before the timeout
+- **WHEN** the agent runs `stargaze request wait --timeout 9m` and nothing is queued for 9 minutes
+- **THEN** the command prints a single line saying no request arrived and exits with code 2
+
+#### Scenario: Unknown request id
+- **WHEN** the agent runs `stargaze request wait --done 99` and request 99 does not exist or is not taken
+- **THEN** the command prints that request 99 is not taken, records nothing, and exits with code 1
+
+### Requirement: Token-light output
+A request printed by `wait` SHALL be plain text with no decoration: the same message as an inbox delivery, followed by one line telling the agent to run `stargaze request wait --done <id>` when finished. The lines Stargaze adds around the user's text SHALL stay under 200 characters together. All other `stargaze connect` and `stargaze request` output SHALL be a single line.
+
+#### Scenario: Status check
+- **WHEN** an agent runs `stargaze request status`
+- **THEN** one line gives the number of queued and taken requests and whether a session is connected
+
+### Requirement: No tokens while idle
+A connected session SHALL use no tokens while no request is sent. Stargaze SHALL never message the session except for a request the user sent and the `connect` test message.
+
+#### Scenario: Quiet hour
+- **WHEN** a session is connected and the user sends nothing for an hour
+- **THEN** the session received no message from Stargaze during that hour
+
+### Requirement: Live request list
+The dashboard SHALL show each request with its kind, change, text, state and times. The list SHALL update in the open dashboard within a few seconds of any request file changing. A change page SHALL show that change's requests. The home page SHALL show requests that are not finished, plus the most recent finished ones.
+
+#### Scenario: Request delivered on connect
+- **WHEN** request 3 is queued and the user connects a session while the dashboard is open
+- **THEN** request 3 shows as sent within a few seconds, without reloading the page
+
+### Requirement: Agent connection status
+The dashboard SHALL show whether a session is connected for this project. When none is connected, it SHALL say that requests stay queued until one connects, and SHALL show the `connect` line to paste into Claude Code, with a copy button.
+
+#### Scenario: No session connected
+- **WHEN** the user opens the dashboard and no session is connected
+- **THEN** the dashboard shows "No agent connected" and `! npx openspec-stargaze connect` with a copy button
+
+### Requirement: Requests are optional
+The dashboard and the OpenSpec workflow SHALL work unchanged for people who keep using the terminal. Changes created, revised or implemented outside Stargaze SHALL appear as before.
+
+#### Scenario: Terminal-only use
+- **WHEN** a user never connects a session or sends a request
+- **THEN** every page works as before and no request or connection files exist

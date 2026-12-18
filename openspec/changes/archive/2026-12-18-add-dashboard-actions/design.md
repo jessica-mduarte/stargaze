@@ -105,6 +105,14 @@ Compared with typing the same request in a terminal:
   - It blocks with `fs.watch` and the slow poll fallback.
   - The command form printed is the one used to start it.
   - The server does not deliver to the inbox while a `wait` process holds `requests/waiting-<pid>.json` with a live pid. That way a request goes to exactly one agent.
+- **Result of task 6.1 (2026-12-18, Claude Code 2.1.352, Windows, fixture project):**
+  - Inbox: a request queued before `connect` was delivered on `connect` and marked sent. The agent loaded openspec-explore and answered correctly.
+  - Two side effects:
+    - The agent answered the `!` command before the messages arrived, saying the request had not reached it yet. The inbox delivers between turns.
+    - Each message is framed as coming from another Claude session.
+  - `wait`: the request was taken within milliseconds and marked done.
+  - **Known limitation:** the agent ran `request wait --done <id>` in the same command as its work, before writing its answer. That marked the request done and blocked the turn on the next `wait` (no timeout), so the answer never appeared until the user pressed Esc. The printed `Then:` line invites this.
+  - Both points are left to `add-dashboard-session`, which replaces these paths as the main one and shows answers in the dashboard.
 - **Keeping the folder small:** finished requests older than the 50 most recent are deleted when a new request is created.
 - **Version control:** Stargaze doesn't touch `.gitignore`. The README suggests ignoring `openspec/.stargaze/requests/`.
 

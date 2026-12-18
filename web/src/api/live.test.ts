@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { isAffected, LiveData } from './live';
-import type { Scope } from './types';
+import type { Scope, SessionChange, SessionEntry, SessionSnapshot, SessionState } from './types';
 
 describe('isAffected', () => {
   test.each<[string, Scope[], boolean]>([
@@ -100,5 +100,103 @@ describe('LiveData', () => {
     expect(calls).toEqual(['/api/specs']);
     live.subscribe('/api/specs', () => {});
     expect(calls).toEqual(['/api/specs', '/api/specs']);
+  });
+});
+
+describe('session', () => {
+  const snapshot = (
+    entries: SessionEntry[] = [],
+    state: SessionState = 'ready',
+  ): SessionSnapshot => ({
+    state,
+    sessionId: null,
+    claudeVersion: null,
+    permissionMode: null,
+    startedAt: null,
+    cost: null,
+    reason: null,
+    waiting: 0,
+    entries,
+  });
+  const text = (seq: number, value: string): SessionEntry => ({
+    seq,
+    at: '',
+    kind: 'assistant',
+    text: value,
+  });
+
+  function setup(initial: SessionSnapshot) {
+    let source!: {
+      onopen: ((e: Event) => void) | null;
+      onmessage: ((e: MessageEvent<string>) => void) | null;
+      onerror: ((e: Event) => void) | null;
+      close(): void;
+    };
+    let response = initial;
+    let loads = 0;
+    const live = new LiveData({
+      connect: () => (source = { onopen: null, onmessage: null, onerror: null, close() {} }),
+      fetchJson: async () => {
+        loads++;
+        return response;
+      },
+    });
+    live.start();
+    const send = (event: SessionChange) =>
+      source.onmessage?.(
+        new MessageEvent('message', { data: JSON.stringify({ type: 'session', event }) }),
+      );
+    return {
+      live,
+      send,
+      source: () => source,
+      loads: () => loads,
+      setResponse: (next: SessionSnapshot) => (response = next),
+    };
+  }
+
+  test('entries append in order; repeats and older ones are ignored; updates replace', async () => {
+    const { live, send } = setup(snapshot([text(1, 'a')]));
+    live.onSession(() => {});
+    await new Promise((resolve) => setTimeout(resolve));
+    send({ type: 'entry', entry: text(2, 'b') });
+    send({ type: 'entry', entry: text(2, 'b again') });
+    send({ type: 'entry', entry: text(1, 'old') });
+    send({ type: 'entry', entry: text(3, 'c') });
+    send({ type: 'update', entry: text(2, 'B') });
+    expect(live.session!.entries.map((entry) => (entry as { text: string }).text)).toEqual([
+      'a',
+      'B',
+      'c',
+    ]);
+  });
+
+  test('a state change keeps the entries; a new start clears them', async () => {
+    const { live, send } = setup(snapshot([text(1, 'a')], 'stopped'));
+    live.onSession(() => {});
+    await new Promise((resolve) => setTimeout(resolve));
+    const rest: Omit<SessionSnapshot, 'entries'> = { ...snapshot([], 'stopped') };
+    delete (rest as Partial<SessionSnapshot>).entries;
+    send({ type: 'state', snapshot: { ...rest, cost: 0.5 } });
+    expect(live.session).toMatchObject({ cost: 0.5, entries: [text(1, 'a')] });
+    send({ type: 'state', snapshot: { ...rest, state: 'starting' } });
+    expect(live.session!.entries).toEqual([]);
+    send({ type: 'entry', entry: text(7, 'new session') });
+    expect(live.session!.entries).toEqual([text(7, 'new session')]);
+  });
+
+  test('events before the first load are ignored; a reconnect reloads the transcript', async () => {
+    const { live, send, source, loads, setResponse } = setup(snapshot([text(1, 'a')]));
+    send({ type: 'entry', entry: text(2, 'early') });
+    expect(live.session).toBeUndefined();
+    live.onSession(() => {});
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(loads()).toBe(1);
+    setResponse(snapshot([text(1, 'a'), text(2, 'b'), text(3, 'c')]));
+    source().onerror?.(new Event('error'));
+    source().onopen?.(new Event('open'));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(loads()).toBe(2);
+    expect(live.session!.entries).toHaveLength(3);
   });
 });

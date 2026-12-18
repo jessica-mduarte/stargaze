@@ -37,7 +37,7 @@ A prototype on 2026-12-18 (Claude Code 2.1.352, Windows) showed this is possible
 - `agent-session`: starting, running and stopping the dashboard's Claude Code session; the chat (messages, streamed answers, tool steps, stopping a turn, cost); tool permission and question prompts answered in the dashboard; and how requests are delivered to the session.
 
 ### Modified Capabilities
-<!-- None yet. `agent-requests` is not in openspec/specs until add-dashboard-actions is archived. Task 1.1 turns the request-state and connection-status changes into a MODIFIED delta of it at that point. -->
+- `agent-requests`: "Request states" (a request sent to the dashboard session becomes done when its turn ends) and "Agent connection status" (shows the dashboard session, offers to start one, and names the project a terminal session is connected to).
 
 ## Impact
 
@@ -57,7 +57,7 @@ A prototype on 2026-12-18 (Claude Code 2.1.352, Windows) showed this is possible
     - One `claude` process per project while a session runs. It uses memory but no CPU or tokens while waiting.
     - It starts only when the user asks, and stops on request, after 60 idle minutes, or when the server stops.
     - With no session, nothing changes.
-  - **Bundled assets:** the chat UI needs about 4 to 6 KB gzip. Web JavaScript is at 47.3 of 50 KB today, so **the budget must rise to about 56 KB**. The user approves the exact figure before apply.
+  - **Bundled assets:** the chat UI was estimated at 4 to 6 KB gzip, which would have needed a budget raise. Measured during apply, it added 1.1 KB (47.3 → 48.4 of 50 KB), so the budget stays as it is.
   - **Startup cost:** unchanged. The `claude` executable is found only when a session starts.
 - **Tokens:** a message costs what typing it in a terminal costs. Claude Code adds no notice around it. The starting context is smaller than an interactive session's.
 - **Still needs a terminal once:** starting the dashboard itself (`npx openspec-stargaze`). A launcher without a terminal is not part of this change.

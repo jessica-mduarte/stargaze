@@ -118,8 +118,13 @@ file; Stargaze only reads it. [`docs/groups.md`](docs/groups.md) has the details
 
 ### Asking the agent and archiving
 
-Stargaze never runs an agent itself. It sends your requests to the Claude Code session you
-already have open. Connect that session once by typing this in it:
+Click **Start session** and Stargaze runs your own Claude Code for the project, inside the
+dashboard: you chat, see each step, and **Allow** or **Deny** what the agent wants to do,
+without a terminal. It starts only when you click, stops when you ask, after an idle hour,
+or with the dashboard, and costs the same tokens as typing in a terminal.
+
+If you prefer your own terminal, connect the Claude Code session you already have open by
+typing this in it:
 
 ```text
 ! npx openspec-stargaze connect
@@ -128,7 +133,8 @@ already have open. Connect that session once by typing this in it:
 The `!` runs the command in your session's shell without the model, so it costs nothing.
 From then on, **New change** and **Ask** on the home page, and **Revise**, **Implement**,
 **Verify** and **Other** on a change page, arrive in that session as if you had typed
-them. The agent's answer appears in its terminal, and its work shows on the dashboard.
+them (a running dashboard session comes first). The agent's answer appears in its
+terminal, and its work shows on the dashboard.
 Requests sent while no session is connected wait in a queue and are delivered when you
 connect. A new `connect` replaces the previous session; `stargaze disconnect` stops it.
 
@@ -144,6 +150,7 @@ has the details and what each request costs in tokens.
 
 - **Your project: only its own records, next to your changes.** Stargaze never changes your plan files, specs or code, and never commits, stages or stashes anything. It writes small files in each change's `.stargaze/` folder: implementation logs (`log.jsonl`) while the dashboard runs, and review files (`reviews/`) if you use approvals. Requests you send to the agent are kept in `openspec/.stargaze/requests/` (you may want to add that folder to `.gitignore`). `stargaze init` adds one line to `openspec/config.yaml` after you confirm. **Archive** changes your plan and specs only through the OpenSpec CLI, after you confirm. If you use change groups, Stargaze only reads `openspec/.stargaze/groups.yaml`.
 - **Your git folder:** measuring what changed for a task leaves unreferenced objects in `.git/objects`, which git's normal cleanup removes. Without git, logs are kept without file statistics.
+- **Programs it runs:** the OpenSpec CLI when you archive, and your own Claude Code while a dashboard session runs. Both run only after you click.
 - **Outside your project:** `stargaze connect` keeps the connected session's address in `~/.stargaze/connections/`, readable only by you; one small file in your system's temp folder (`stargaze/<id>.json`) that remembers the running dashboard, removed when you stop it, and a short-lived copy of git's index there while a log entry is measured.
 
 ### Privacy
@@ -155,7 +162,7 @@ See [`docs/openspec-compat.md`](docs/openspec-compat.md) for which OpenSpec vers
 
 ## How this is being made
 
-I'm planning and building Stargaze with OpenSpec itself. So yes, it's a spec-driven tool built with spec-driven development.
+I'm planning and building Stargaze with OpenSpec itself. So it's a spec-driven tool built with spec-driven development.
 
 To be clear about the relationship: Stargaze is inspired by spec-workflow-mcp but written from scratch. It doesn't copy its code, and it isn't affiliated with that project or with OpenSpec.
 

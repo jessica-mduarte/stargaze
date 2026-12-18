@@ -37,6 +37,16 @@ export function workflowLine(request: Pick<AgentRequest, 'kind' | 'change' | 'op
   }
 }
 
+/**
+ * The message for the dashboard session: the workflow line and the user's text unchanged.
+ * No closing line, since it is the user's own turn in the user's own session (design D5).
+ */
+export function sessionMessage(request: AgentRequest): string {
+  const lines = [workflowLine(request)];
+  if (request.text.trim()) lines.push('', request.text);
+  return lines.join('\n');
+}
+
 /** The whole message: the workflow line, the user's text unchanged, and where it came from. */
 export function requestMessage(request: AgentRequest): string {
   const lines = [workflowLine(request)];

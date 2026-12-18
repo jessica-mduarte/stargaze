@@ -1,10 +1,37 @@
 # Asking the agent and archiving
 
 Stargaze is a window onto OpenSpec. You can drive the OpenSpec workflow from it without
-spending more tokens than you would typing in a terminal. It never starts an agent: your
-requests go to the Claude Code session you already run.
+spending more tokens than you would typing in a terminal. Your requests go either to a
+Claude Code session the dashboard runs for you, or to one you already run in a terminal.
 
-## Connecting a Claude Code session
+## The dashboard session
+
+Click **Start session** in the dashboard. Stargaze runs the Claude Code you already have
+installed, in your project folder, with your own settings, skills and login. Nothing starts
+until you click.
+
+- **Chat:** type a message and press Enter (Shift+Enter for a new line). Answers appear as
+  they arrive. Each tool step is one short line, such as "Edited tasks.md". Messages sent
+  while the agent works wait for the current turn to end.
+- **Approvals:** when the agent wants to edit a file or run a command that needs your
+  permission, the dashboard shows what it wants to do with **Allow** and **Deny**. When
+  Claude Code offers it, you can also accept edits for the rest of the session. Questions
+  the agent asks you (multiple choice) are answered there too. Nothing is answered for you.
+- **Stop:** **Stop** ends the current turn and keeps the session. **Stop session** ends
+  Claude Code. A session also stops after an hour with no message (Claude Code's prompt
+  cache lasts an hour, so this costs nothing) and when you stop the dashboard.
+- **Requests:** while the session runs, **New change**, **Ask**, **Revise**, **Implement**,
+  **Verify** and **Other** go to it, and show as done when the agent finishes that turn.
+- **Cost:** the panel shows the session's cost as Claude Code reports it, as an estimate.
+
+A message costs the same tokens as typing it in a terminal: Stargaze adds nothing around
+it. Slash commands and terminal-only features (`/context`, `/compact`) are not available
+in the dashboard session; use a terminal for those. You still start the dashboard itself
+from a terminal, once.
+
+## Connecting a Claude Code session from a terminal
+
+If you prefer your own terminal, connect it instead. Open Claude Code in your project, then type:
 
 Open Claude Code in your project, then type:
 
@@ -20,8 +47,9 @@ right away that delivery works. Requests that were already queued are delivered 
 
 - A new `connect` replaces the session that was connected before.
 - `stargaze disconnect` stops sending; new requests stay queued.
-- The dashboard's top bar says whether a session is connected. When none is, it shows the
-  line above with a copy button.
+- The dashboard's top bar says whether a session is connected. When none is, it offers
+  **Start session** and shows the line above with a copy button.
+- A running dashboard session comes first: requests go to it, not to the terminal.
 
 This needs Claude Code 2.1.234 or later on Windows (2.1.224 elsewhere). Messages from
 outside a session reach it through Claude Code's cross-session messaging. A session that

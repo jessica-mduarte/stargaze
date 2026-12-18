@@ -1,9 +1,17 @@
-import type { ChangedEvent, Scope } from './types';
+import type {
+  ChangedEvent,
+  Scope,
+  SessionChange,
+  SessionSnapshot,
+  SessionStreamEvent,
+} from './types';
 
 /*
  * Live data: one EventSource for the page, and a small cache of API responses keyed by
  * path. When the server reports changed scopes, every cached path those scopes affect is
  * fetched again; after a lost connection comes back, everything is fetched again.
+ * The dashboard session is kept apart: its transcript is loaded once, then grows from
+ * `session` events.
  */
 
 /** The part of EventSource this module uses, so tests can pass a fake. */
@@ -82,7 +90,10 @@ export class LiveData {
   private readonly fetchJson: (path: string) => Promise<unknown>;
   private source: EventSourceLike | undefined;
   private lostConnection = false;
+  private readonly sessionListeners = new Set<() => void>();
   connection: Connection = 'connecting';
+  /** The dashboard session, once loaded. */
+  session: SessionSnapshot | undefined;
 
   constructor(private readonly options: LiveOptions = {}) {
     this.fetchJson = options.fetchJson ?? defaultFetchJson;
@@ -97,20 +108,24 @@ export class LiveData {
       const reconnected = this.lostConnection;
       this.lostConnection = false;
       this.setConnection('live');
-      if (reconnected) this.refetch(() => true);
+      if (reconnected) {
+        this.refetch(() => true);
+        if (this.sessionListeners.size > 0) void this.loadSession();
+      }
     };
     source.onerror = () => {
       this.lostConnection = true;
       this.setConnection('reconnecting');
     };
     source.onmessage = (message) => {
-      let event: ChangedEvent;
+      let event: ChangedEvent | SessionStreamEvent;
       try {
-        event = JSON.parse(message.data) as ChangedEvent;
+        event = JSON.parse(message.data) as ChangedEvent | SessionStreamEvent;
       } catch {
         return;
       }
       if (event.type === 'changed') this.refetch((path) => isAffected(path, event.scopes));
+      else if (event.type === 'session') this.applySession(event.event);
     };
   }
 
@@ -142,6 +157,49 @@ export class LiveData {
     return () => {
       set.delete(listener);
     };
+  }
+
+  /** Watches the dashboard session; the first watcher loads it. */
+  onSession(listener: () => void): () => void {
+    this.sessionListeners.add(listener);
+    if (this.sessionListeners.size === 1) void this.loadSession();
+    return () => this.sessionListeners.delete(listener);
+  }
+
+  /** Loads the whole session, replacing what is kept. */
+  async loadSession(): Promise<void> {
+    try {
+      this.session = (await this.fetchJson('/api/session')) as SessionSnapshot;
+    } catch {
+      return; // The next event or reconnect tries again.
+    }
+    this.notifySession();
+  }
+
+  /** Applies one `session` event to the kept session. */
+  applySession(change: SessionChange): void {
+    const session = this.session;
+    if (!session) return; // Not loaded yet: the load brings it.
+    if (change.type === 'state') {
+      // A session starting again begins a new transcript.
+      const restarted = change.snapshot.state === 'starting' && session.state !== 'starting';
+      this.session = { ...change.snapshot, entries: restarted ? [] : session.entries };
+    } else if (change.type === 'entry') {
+      if (change.entry.seq <= (session.entries.at(-1)?.seq ?? 0)) return;
+      this.session = { ...session, entries: [...session.entries, change.entry] };
+    } else {
+      this.session = {
+        ...session,
+        entries: session.entries.map((entry) =>
+          entry.seq === change.entry.seq ? change.entry : entry,
+        ),
+      };
+    }
+    this.notifySession();
+  }
+
+  private notifySession(): void {
+    for (const listener of this.sessionListeners) listener();
   }
 
   onConnection(listener: () => void): () => void {

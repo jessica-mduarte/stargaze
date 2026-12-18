@@ -42,8 +42,8 @@
 
 ## 6. Integration checks
 
-- [ ] 6.1 End to end on a fixture project with a real Claude Code session on Windows, short version (the user decided on 2026-12-18 that the full flow is tested in `add-dashboard-session` 7.1). Connect the session and send one explore question from the dashboard. Verify that it arrives in the session as a message, the agent follows the named workflow, and the dashboard shows it as sent. Then repeat one request with the `wait` fallback in a session that is not connected
-- [ ] 6.2 Archive a finished fixture change from the dashboard on Windows and on Linux (CI) and verify the specs are updated and the change is listed in history. CI installs the real `openspec` CLI (pinned, CI only) for `test/server/archive-real-cli.test.ts`, which archives through the dashboard endpoint and is skipped where the CLI is missing. Then run `npm run lint`, `npm test`, `npm run size` and verify all pass within the existing budgets
+- [x] 6.1 End to end on a fixture project with a real Claude Code session on Windows, short version (the user decided on 2026-12-18 that the full flow is tested in `add-dashboard-session` 7.1). Connect the session and send one explore question from the dashboard. Verify that it arrives in the session as a message, the agent follows the named workflow, and the dashboard shows it as sent. Then repeat one request with the `wait` fallback in a session that is not connected
+- [x] 6.2 Archive a finished fixture change from the dashboard on Windows and on Linux (CI) and verify the specs are updated and the change is listed in history. CI installs the real `openspec` CLI (pinned, CI only) for `test/server/archive-real-cli.test.ts`, which archives through the dashboard endpoint and is skipped where the CLI is missing. Passed in CI on Ubuntu and Windows on 2026-12-18 (commit `df3a88a`, OpenSpec 2.3.0), after two flaky tests were fixed: the notification test's fake fetch, and review rounds written in the same millisecond. Then run `npm run lint`, `npm test`, `npm run size` and verify all pass within the existing budgets
 
 ## Workflow follow-up
 

@@ -187,7 +187,7 @@ test('no agent connected: the connect line with a copy button', async () => {
 test('a connected agent is shown with no instructions', async () => {
   gets['/api/agent'] = { connected: true, connectedAt: '2026-12-17T10:00:00.000Z', waiting: false };
   renderWith(<AgentStatusLine />);
-  expect(await screen.findByText(/Agent connected since/)).toBeTruthy();
+  expect(await screen.findByText(/terminal session for .* is connected since/)).toBeTruthy();
   expect(screen.queryByText(CONNECT_LINE)).toBeNull();
 });
 
