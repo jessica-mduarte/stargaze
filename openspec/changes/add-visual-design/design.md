@@ -50,7 +50,14 @@
 - One layout component owns the header (logo, color mode control), the navigation, breadcrumbs and the content area; pages render only their content.
 - Below a breakpoint (at or above 640 px) the navigation collapses into a menu button, and wide content scrolls inside its own box.
 
-### D7. Verification
+### D7. Home page change list for non-programmers
+- Decided 2026-12-14. One block per state, ordered by what is moving now: in progress, ready, planning, complete. Each block has a plain one-sentence hint and a table with the columns Change, Now working on, Tasks, Impact on specs and Documents. The state blocks replace the state filter, and a single summary line replaces the summary cards.
+- **Spec impact:** the requirements a change adds, modifies, removes and renames are summed. 0 is None, 1–3 Small, 4–9 Medium, 10+ Large, drawn as `▮▯▯` marks with the label. The server computes it from deltas the reader already parses, at no extra cost.
+- **Documents:** shows "N of M written" plus the names of blocked artifacts, not one chip per artifact. The change page still shows the full pipeline.
+- Warnings in a row are hidden behind a "⚠ N problems" button so they don't crowd the table.
+- The look will be polished after every implementation is done. The structure is settled now.
+
+### D8. Verification
 - **Contrast:** a unit test reads every text/background token pair for both modes and checks the ratios required by the spec.
 - **No external hosts:** a test scans the built `dist/web` files for URLs to other hosts; plus a manual offline check.
 - **Visual review:** screenshots of every route in light, dark and at 640 px, compared against the Decision record.

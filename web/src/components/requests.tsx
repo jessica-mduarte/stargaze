@@ -1,0 +1,306 @@
+import { useState } from 'preact/hooks';
+import { Link } from 'wouter-preact';
+import { useApi } from '../api/hooks';
+import { postJson } from '../api/post';
+import type {
+  AgentRequest,
+  AgentStatus,
+  RequestKind,
+  RequestState,
+  SectionProgress,
+} from '../api/types';
+
+/*
+ * Requests to the agent: the list, the agent connection line and the request form. A request
+ * is delivered into the user's connected Claude Code session, where it reads like typed text;
+ * the agent's answer appears in that session, and its work shows in the change's files.
+ */
+
+/** What the user types into Claude Code to connect it. */
+export const CONNECT_LINE = '! npx openspec-stargaze connect';
+
+export const KIND_LABELS: Record<RequestKind, string> = {
+  propose: 'New change',
+  explore: 'Question',
+  revise: 'Revise plan',
+  implement: 'Implement',
+  verify: 'Verify',
+  archive: 'Archive',
+  other: 'Other',
+};
+
+const STATE_LABELS: Record<RequestState, string> = {
+  queued: 'Queued',
+  sent: 'Sent to agent',
+  taken: 'Agent working',
+  done: 'Done',
+  cancelled: 'Cancelled',
+};
+
+function time(iso: string | undefined): string {
+  return iso ? new Date(iso).toLocaleString() : '';
+}
+
+/** The newest requests first. `limitFinished` keeps unfinished ones plus that many others. */
+export function RequestList({
+  requests,
+  showChange = true,
+  limitFinished,
+}: {
+  requests: AgentRequest[];
+  showChange?: boolean;
+  limitFinished?: number;
+}) {
+  const newest = [...requests].reverse();
+  const open = newest.filter((request) => request.state === 'queued' || request.state === 'taken');
+  const finished = newest.filter((request) => !open.includes(request));
+  const shown = [...open, ...finished.slice(0, limitFinished ?? finished.length)];
+  if (shown.length === 0) return null;
+  return (
+    <section class="flex flex-col gap-2" aria-labelledby="requests-heading">
+      <h2 id="requests-heading" class="text-lg font-semibold">
+        Requests to the agent
+      </h2>
+      <ul class="flex flex-col gap-2" aria-label="Requests">
+        {shown.map((request) => (
+          <RequestItem key={request.id} request={request} showChange={showChange} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function RequestItem({ request, showChange }: { request: AgentRequest; showChange: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const act = async (action: 'cancel' | 'resend') => {
+    setBusy(true);
+    setError(null);
+    try {
+      await postJson(`/api/requests/${request.id}/${action}`, {});
+    } catch (caught) {
+      setError((caught as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const when =
+    request.state === 'sent'
+      ? `sent ${time(request.sentAt)}`
+      : request.finishedAt
+        ? `${request.state} ${time(request.finishedAt)}`
+        : `asked ${time(request.createdAt)}`;
+  return (
+    <li
+      class="flex flex-col gap-1 rounded-md border border-border-subtle p-2 text-sm"
+      data-request={request.id}
+      data-state={request.state}
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-semibold">
+          #{request.id} {KIND_LABELS[request.kind]}
+        </span>
+        {showChange && request.change && (
+          <Link href={`/changes/${encodeURIComponent(request.change)}`}>{request.change}</Link>
+        )}
+        {request.options.section && (
+          <span class="text-text-muted">up to {request.options.section}</span>
+        )}
+        <span class="rounded-sm border border-border px-1.5 text-xs">
+          {STATE_LABELS[request.state]}
+        </span>
+        <span class="text-text-muted">{when}</span>
+        {request.state === 'queued' && (
+          <span class="ml-auto flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void act('resend')}
+              class="rounded-md border border-border px-2"
+            >
+              Send now
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void act('cancel')}
+              class="rounded-md border border-border px-2"
+            >
+              Cancel
+            </button>
+          </span>
+        )}
+      </div>
+      {request.text && <p class="whitespace-pre-wrap">{request.text}</p>}
+      {error && (
+        <p role="alert" class="text-warning">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** Whether a Claude Code session receives the requests, and how to connect one. */
+export function AgentStatusLine() {
+  const agent = useApi<AgentStatus>('/api/agent');
+  if (!agent.data) return null;
+  const { connected, connectedAt, waiting } = agent.data;
+  if (connected || waiting) {
+    return (
+      <p class="text-sm text-text-muted" aria-label="Agent status">
+        {connected
+          ? `Agent connected since ${time(connectedAt ?? undefined)}.`
+          : 'An agent is waiting for requests (stargaze request wait).'}
+      </p>
+    );
+  }
+  return (
+    <div class="flex flex-wrap items-center gap-2 text-sm" aria-label="Agent status">
+      <span>No agent connected: requests stay queued until one connects. In Claude Code, type</span>
+      <code class="rounded-sm border border-border-subtle px-1.5 font-mono">{CONNECT_LINE}</code>
+      <CopyButton text={CONNECT_LINE} />
+    </div>
+  );
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState('copied');
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={() => void copy()}
+      class="rounded-md border border-border px-2 py-0.5"
+    >
+      <span aria-live="polite">
+        {state === 'copied' ? 'Copied' : state === 'failed' ? 'Could not copy' : 'Copy'}
+      </span>
+    </button>
+  );
+}
+
+/** Kinds that mean nothing without the user's text. */
+const NEEDS_TEXT: readonly RequestKind[] = ['propose', 'explore', 'revise', 'other'];
+
+const PLACEHOLDERS: Record<RequestKind, string> = {
+  propose: 'Describe the change you want, for example: Let users export reports as CSV',
+  explore: 'Ask a question or describe an idea to think through',
+  revise: 'What should change in the plan?',
+  implement: 'Anything the agent should know (optional)',
+  verify: 'Anything to check in particular (optional)',
+  archive: '',
+  other: 'What should the agent do?',
+};
+
+/** One request: optional section choice, the text and Send. */
+export function RequestForm({
+  kind,
+  change = null,
+  sections = [],
+  onSent,
+}: {
+  kind: RequestKind;
+  change?: string | null;
+  sections?: SectionProgress[];
+  onSent?: (request: AgentRequest) => void;
+}) {
+  const [text, setText] = useState('');
+  const [section, setSection] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<AgentRequest | null>(null);
+  const named = sections.filter((item) => item.heading !== null);
+
+  const send = async () => {
+    if (NEEDS_TEXT.includes(kind) && !text.trim()) {
+      setError('Write what you want the agent to do.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const request = await postJson<AgentRequest>('/api/requests', {
+        kind,
+        change,
+        text,
+        ...(kind === 'implement' && section ? { section } : {}),
+      });
+      setSent(request);
+      setText('');
+      onSent?.(request);
+    } catch (caught) {
+      setError((caught as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      class="flex flex-col gap-2 text-sm"
+      aria-label={KIND_LABELS[kind]}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send();
+      }}
+    >
+      {kind === 'implement' && named.length > 0 && (
+        <label class="flex flex-col gap-1">
+          How far
+          <select
+            value={section}
+            onChange={(event) => setSection(event.currentTarget.value)}
+            class="rounded-md border border-border p-1"
+          >
+            <option value="">All remaining tasks</option>
+            {named.map((item) => (
+              <option key={item.heading} value={item.heading!}>
+                Up to {item.heading}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label class="flex flex-col gap-1">
+        {NEEDS_TEXT.includes(kind) ? 'Your request' : 'Note for the agent'}
+        <textarea
+          rows={3}
+          value={text}
+          placeholder={PLACEHOLDERS[kind]}
+          onInput={(event) => setText(event.currentTarget.value)}
+          class="rounded-md border border-border p-2"
+        />
+      </label>
+      <div class="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={busy}
+          class="rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast"
+        >
+          Send to agent
+        </button>
+        <span class="text-text-muted">
+          If the agent is busy, it reads this between the steps of its current work.
+        </span>
+      </div>
+      {sent && (
+        <p role="status">
+          Request #{sent.id} {sent.state === 'sent' ? 'sent to the agent.' : 'queued.'}
+        </p>
+      )}
+      {error && (
+        <p role="alert" class="text-warning">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}

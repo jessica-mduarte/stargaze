@@ -1,0 +1,90 @@
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import {
+  cancelRequest,
+  claimRequest,
+  createRequest,
+  finishRequest,
+  markSent,
+  pruneRequests,
+  queuedRequests,
+  readRequest,
+  readRequests,
+  requestsDir,
+} from '../../src/stargaze/requests.js';
+
+let root: string;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'stargaze-requests-'));
+});
+
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+const revise = { kind: 'revise' as const, change: 'add-login', text: 'Use SQLite' };
+
+test('no folder is created until the first request', () => {
+  expect(readRequests(root)).toEqual([]);
+  expect(queuedRequests(root)).toEqual([]);
+  expect(existsSync(requestsDir(root))).toBe(false);
+});
+
+test('a request is a readable JSON file with increasing ids', () => {
+  const first = createRequest(root, revise, new Date('2026-12-17T10:00:00Z'));
+  const second = createRequest(root, { kind: 'propose', change: null, text: 'CSV export' });
+  expect(first).toMatchObject({ id: 1, kind: 'revise', change: 'add-login', state: 'queued' });
+  expect(first.createdAt).toBe('2026-12-17T10:00:00.000Z');
+  expect(second.id).toBe(2);
+  expect(readdirSync(requestsDir(root)).sort()).toEqual(['1.json', '2.json']);
+  expect(readRequest(root, 1)).toEqual(first);
+});
+
+test('an id reserved by another writer is skipped', () => {
+  createRequest(root, revise);
+  // Another process reserved id 2 and has not written it yet.
+  writeFileSync(join(requestsDir(root), '2.json'), '');
+  expect(createRequest(root, revise).id).toBe(3);
+  expect(readRequests(root).map((request) => request.id)).toEqual([1, 3]);
+});
+
+test('writes are atomic: no temporary files are left', () => {
+  const { id } = createRequest(root, revise);
+  markSent(root, id);
+  expect(readdirSync(requestsDir(root)).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+});
+
+test('two claimers racing for one request: exactly one wins', () => {
+  const { id } = createRequest(root, revise);
+  const results = [claimRequest(root, id), claimRequest(root, id)];
+  expect(results.filter(Boolean)).toHaveLength(1);
+  expect(readRequest(root, id)?.state).toBe('taken');
+});
+
+test('finishing needs a taken request', () => {
+  const { id } = createRequest(root, revise);
+  expect(finishRequest(root, id)).toBeNull();
+  claimRequest(root, id);
+  expect(finishRequest(root, id)?.state).toBe('done');
+  expect(existsSync(join(requestsDir(root), `${id}.lock`))).toBe(false);
+  expect(finishRequest(root, 99)).toBeNull();
+});
+
+test('only queued requests can be cancelled, and they leave the queue', () => {
+  const queued = createRequest(root, revise);
+  const sent = createRequest(root, revise);
+  markSent(root, sent.id);
+  expect(cancelRequest(root, queued.id)?.state).toBe('cancelled');
+  expect(cancelRequest(root, sent.id)).toBeNull();
+  expect(queuedRequests(root)).toEqual([]);
+});
+
+test('finished requests beyond the newest ones are pruned; queued ones are kept', () => {
+  const queued = createRequest(root, revise);
+  for (let index = 0; index < 8; index++) markSent(root, createRequest(root, revise).id);
+  pruneRequests(root, 5);
+  const left = readRequests(root);
+  expect(left.map((request) => request.id)).toEqual([queued.id, 5, 6, 7, 8, 9]);
+  expect(readdirSync(requestsDir(root))).toHaveLength(6);
+});

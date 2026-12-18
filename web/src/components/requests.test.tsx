@@ -1,0 +1,348 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import type { ComponentChildren } from 'preact';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { Router } from 'wouter-preact';
+import { useHashLocation } from 'wouter-preact/use-hash-location';
+import { LiveContext } from '../api/hooks';
+import { LiveData, type EventSourceLike } from '../api/live';
+import type { AgentRequest, AgentStatus, Change, ReviewState } from '../api/types';
+import { ChangePage } from '../pages/change';
+import { HomePage } from '../pages/home';
+import { ArchiveDialog } from './archive-dialog';
+import { AgentStatusLine, CONNECT_LINE, RequestForm, RequestList } from './requests';
+
+const change: Change = {
+  id: 'add-login',
+  name: 'add-login',
+  archived: false,
+  archivedOn: null,
+  path: 'openspec/changes/add-login',
+  lastModified: '2026-12-01T00:00:00.000Z',
+  schema: { name: 'spec-driven', from: 'default', source: 'builtin' },
+  artifacts: [],
+  state: 'in-progress',
+  progress: { completed: 8, total: 10, inProgress: 0 },
+  tasks: [],
+  sections: [
+    {
+      file: 'tasks.md',
+      heading: '1. Setup',
+      completed: 2,
+      total: 2,
+      inProgress: false,
+      complete: true,
+    },
+    {
+      file: 'tasks.md',
+      heading: '2. Server',
+      completed: 6,
+      total: 8,
+      inProgress: false,
+      complete: false,
+    },
+  ],
+  currentTask: null,
+  deltas: [
+    {
+      id: 'user-auth',
+      path: 'specs/user-auth/spec.md',
+      added: [{ name: 'Passkeys', scenarios: 1 }],
+      modified: [{ name: 'Login', scenarios: 2 }],
+      removed: [],
+      renamed: [],
+    },
+  ] as unknown as Change['deltas'],
+  files: [],
+  warnings: [],
+};
+
+const finished: Change = { ...change, progress: { completed: 10, total: 10, inProgress: 0 } };
+
+function request(fields: Partial<AgentRequest>): AgentRequest {
+  return {
+    id: 1,
+    kind: 'revise',
+    change: 'add-login',
+    text: 'Use SQLite',
+    options: {},
+    state: 'queued',
+    createdAt: '2026-12-17T10:00:00.000Z',
+    ...fields,
+  };
+}
+
+let gets: Record<string, unknown>;
+let posts: { url: string; body: unknown }[];
+let answers: Record<string, { status: number; body: unknown }>;
+
+function renderWith(children: ComponentChildren) {
+  const live = new LiveData({
+    connect: () =>
+      ({ onopen: null, onmessage: null, onerror: null, close() {} }) as unknown as EventSourceLike,
+    fetchJson: async (path) => {
+      const key = Object.keys(gets).find(
+        (prefix) => path === prefix || path.startsWith(`${prefix}?`),
+      );
+      if (!key) throw new Error(`unexpected GET ${path}`);
+      return gets[key];
+    },
+  });
+  live.start();
+  return render(
+    <LiveContext.Provider value={live}>
+      <Router hook={useHashLocation}>{children}</Router>
+    </LiveContext.Provider>,
+  );
+}
+
+beforeEach(() => {
+  window.location.hash = '';
+  gets = {
+    '/api/agent': { connected: false, connectedAt: null, waiting: false } satisfies AgentStatus,
+    '/api/requests': { requests: [] },
+    '/api/cli': { available: true },
+  };
+  posts = [];
+  answers = {};
+  const meta = document.createElement('meta');
+  meta.name = 'stargaze-token';
+  meta.content = 'page-token';
+  document.head.append(meta);
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input);
+    posts.push({ url, body: JSON.parse(String(init?.body ?? '{}')) });
+    const answer = answers[url] ?? { status: 201, body: request({ id: 7, state: 'sent' }) };
+    return new Response(JSON.stringify(answer.body), { status: answer.status });
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  document.head.querySelector('meta[name="stargaze-token"]')?.remove();
+});
+
+// 5.1 The request list
+
+test('each state is shown, and only queued requests can be sent now or cancelled', async () => {
+  renderWith(
+    <RequestList
+      requests={[
+        request({ id: 1, state: 'queued' }),
+        request({ id: 2, state: 'sent', sentAt: '2026-12-17T10:01:00.000Z' }),
+        request({ id: 3, state: 'taken' }),
+        request({ id: 4, state: 'done', finishedAt: '2026-12-17T10:02:00.000Z' }),
+        request({ id: 5, state: 'cancelled', finishedAt: '2026-12-17T10:02:00.000Z' }),
+      ]}
+    />,
+  );
+  const item = (id: number) => document.querySelector<HTMLElement>(`[data-request="${id}"]`)!;
+  expect(within(item(1)).getByText('Queued')).toBeTruthy();
+  expect(within(item(2)).getByText('Sent to agent')).toBeTruthy();
+  expect(within(item(3)).getByText('Agent working')).toBeTruthy();
+  expect(within(item(4)).getByText('Done')).toBeTruthy();
+  expect(within(item(5)).getByText('Cancelled')).toBeTruthy();
+  expect(within(item(1)).getByText('Use SQLite')).toBeTruthy();
+  expect(within(item(2)).queryByRole('button')).toBeNull();
+
+  fireEvent.click(within(item(1)).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(posts.map((post) => post.url)).toEqual(['/api/requests/1/cancel']));
+  const sendNow = within(item(1)).getByRole('button', { name: 'Send now' }) as HTMLButtonElement;
+  await waitFor(() => expect(sendNow.disabled).toBe(false));
+  fireEvent.click(sendNow);
+  await waitFor(() => expect(posts.at(-1)?.url).toBe('/api/requests/1/resend'));
+});
+
+test('open requests come first, then the newest finished ones up to the limit', () => {
+  renderWith(
+    <RequestList
+      limitFinished={1}
+      requests={[
+        request({ id: 1, state: 'sent' }),
+        request({ id: 2, state: 'queued' }),
+        request({ id: 3, state: 'sent' }),
+      ]}
+    />,
+  );
+  const ids = [...document.querySelectorAll('[data-request]')].map((item) =>
+    item.getAttribute('data-request'),
+  );
+  expect(ids).toEqual(['2', '3']);
+});
+
+// 5.2 The agent connection line
+
+test('no agent connected: the connect line with a copy button', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  renderWith(<AgentStatusLine />);
+  expect(await screen.findByText(/No agent connected/)).toBeTruthy();
+  expect(screen.getByText(CONNECT_LINE)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(CONNECT_LINE));
+  expect(await screen.findByText('Copied')).toBeTruthy();
+});
+
+test('a connected agent is shown with no instructions', async () => {
+  gets['/api/agent'] = { connected: true, connectedAt: '2026-12-17T10:00:00.000Z', waiting: false };
+  renderWith(<AgentStatusLine />);
+  expect(await screen.findByText(/Agent connected since/)).toBeTruthy();
+  expect(screen.queryByText(CONNECT_LINE)).toBeNull();
+});
+
+// 5.3 Home: new change and ask
+
+test('spec scenario: propose from the home page', async () => {
+  gets['/api/project'] = {
+    name: 'sample',
+    store: null,
+    summary: {
+      activeByState: { planning: 0, ready: 0, 'in-progress': 0, complete: 0 },
+      tasks: { completed: 0, total: 0 },
+      specs: 0,
+      requirements: 0,
+      archived: 0,
+    },
+    changes: [],
+    warnings: [],
+  };
+  gets['/api/groups'] = { exists: false, groups: [], warnings: [] };
+  renderWith(<HomePage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'New change' }));
+  const form = screen.getByRole('form', { name: 'New change' });
+  fireEvent.input(within(form).getByRole('textbox'), {
+    target: { value: 'Let users export reports as CSV' },
+  });
+  fireEvent.click(within(form).getByRole('button', { name: 'Send to agent' }));
+  await waitFor(() =>
+    expect(posts).toEqual([
+      {
+        url: '/api/requests',
+        body: { kind: 'propose', change: null, text: 'Let users export reports as CSV' },
+      },
+    ]),
+  );
+  expect(await screen.findByText('Request #7 sent to the agent.')).toBeTruthy();
+});
+
+test('spec scenario: an empty request asks for the text and sends nothing', async () => {
+  renderWith(<RequestForm kind="explore" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Send to agent' }));
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Write what you want the agent to do.',
+  );
+  expect(posts).toEqual([]);
+});
+
+// 5.4 The change page request bar
+
+function renderChangePage(data: Change, archived = false) {
+  const base = archived ? '/api/history/add-login' : '/api/changes/add-login';
+  gets[base] = { ...data, archived, groups: [] };
+  gets[`${base}/reviews`] = {
+    rounds: [],
+    change: { state: 'none', roundId: null, changedFiles: [], files: [] },
+    artifacts: {},
+  };
+  return renderWith(<ChangePage id="add-login" archived={archived} />);
+}
+
+test('spec scenario: implement up to a section', async () => {
+  renderChangePage(change);
+  fireEvent.click(await screen.findByRole('button', { name: 'Implement' }));
+  const form = screen.getByRole('form', { name: 'Implement' });
+  fireEvent.change(within(form).getByRole('combobox'), { target: { value: '2. Server' } });
+  fireEvent.click(within(form).getByRole('button', { name: 'Send to agent' }));
+  await waitFor(() =>
+    expect(posts[0]?.body).toEqual({
+      kind: 'implement',
+      change: 'add-login',
+      text: '',
+      section: '2. Server',
+    }),
+  );
+});
+
+test('an archived change shows no actions', async () => {
+  renderChangePage({ ...change, archived: true }, true);
+  expect(await screen.findByRole('heading', { name: 'add-login' })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Actions' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+});
+
+// 5.5 The archive dialog (cli-actions scenarios)
+
+function renderDialog(data: Change, review: ReviewState = 'approved') {
+  const onClose = vi.fn();
+  renderWith(<ArchiveDialog change={data} review={review} onClose={onClose} />);
+  return { onClose, archive: () => screen.getByRole('button', { name: 'Archive' }) };
+}
+
+test('spec scenario: archive a finished change and open its archived page', async () => {
+  answers['/api/changes/add-login/archive'] = {
+    status: 200,
+    body: { ok: true, archivedAs: '2026-12-17-add-login', warnings: [], output: '' },
+  };
+  const { archive } = renderDialog(finished);
+  expect(screen.getByRole('list', { name: 'Spec updates' }).textContent).toBe(
+    'user-auth: 1 added, 1 changed',
+  );
+  expect(screen.getByText('10 of 10 done')).toBeTruthy();
+  await waitFor(() => expect((archive() as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(archive());
+  await waitFor(() => expect(window.location.hash).toBe('#/history/2026-12-17-add-login'));
+  expect(posts.map((post) => post.url)).toEqual(['/api/changes/add-login/archive']);
+  expect(screen.queryByRole('button', { name: 'Ask the agent to archive' })).toBeNull();
+});
+
+test('spec scenario: cancel the confirmation', async () => {
+  const { onClose } = renderDialog(finished);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onClose).toHaveBeenCalled();
+  expect(posts).toEqual([]);
+});
+
+test('spec scenario: incomplete tasks need "Archive anyway"', async () => {
+  const { archive } = renderDialog(change);
+  expect(screen.getByText('8 of 10 done (2 not done)')).toBeTruthy();
+  await screen.findByRole('checkbox');
+  expect((archive() as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox', { name: /2 tasks are not done/ }));
+  expect((archive() as HTMLButtonElement).disabled).toBe(false);
+});
+
+test('an unsettled review also needs "Archive anyway"', async () => {
+  const { archive } = renderDialog(finished, 'stale');
+  expect(screen.getByRole('checkbox', { name: /The review is not settled/ })).toBeTruthy();
+  expect((archive() as HTMLButtonElement).disabled).toBe(true);
+});
+
+test('spec scenario: validation fails, then the archive is handed to the agent', async () => {
+  answers['/api/changes/add-login/archive'] = {
+    status: 200,
+    body: { ok: false, error: 'user-auth MODIFIED failed', output: '{"status":[]}' },
+  };
+  const { archive } = renderDialog(finished);
+  await waitFor(() => expect((archive() as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(archive());
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('add-login was not archived. user-auth MODIFIED failed');
+  expect(alert.textContent).toContain('{"status":[]}');
+  expect(alert.textContent).toContain('uses model tokens');
+  fireEvent.click(screen.getByRole('button', { name: 'Ask the agent to archive' }));
+  await waitFor(() =>
+    expect(posts.at(-1)).toEqual({
+      url: '/api/requests',
+      body: { kind: 'archive', change: 'add-login' },
+    }),
+  );
+  expect(await screen.findByText('Request #7 sent to the agent.')).toBeTruthy();
+});
+
+test('spec scenario: CLI missing', async () => {
+  gets['/api/cli'] = { available: false };
+  const { archive } = renderDialog(finished);
+  expect((await screen.findByRole('status')).textContent).toContain('openspec archive add-login');
+  expect((archive() as HTMLButtonElement).disabled).toBe(true);
+});

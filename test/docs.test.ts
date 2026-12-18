@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { APPROVAL_USAGE, EXIT } from '../src/cli/approval.js';
+import { CONNECT_USAGE } from '../src/cli/connect.js';
+import { REQUEST_EXIT, REQUEST_USAGE } from '../src/cli/request.js';
 import { guidanceText } from '../src/cli/init.js';
 import { logCommand } from '../src/cli/log.js';
 import { GROUPS_FILE, parseGroups, resolveGroups } from '../src/core/groups.js';
@@ -136,4 +138,23 @@ test('the example in docs/groups.md loads without warnings and matches as the gu
   ]);
   expect(docs).toContain('`add-login` matches `openspec/changes/archive/2026-11-02-add-login/`');
   expect(docs).toContain(`\`${GROUPS_FILE}\``);
+});
+
+test('the actions guide and README use the commands the CLI documents', () => {
+  const CONNECT_LINE = '! npx openspec-stargaze connect';
+  // The dashboard shows the same line (the web app's code is not importable here).
+  expect(read('web/src/components/requests.tsx')).toContain(`CONNECT_LINE = '${CONNECT_LINE}'`);
+  const readme = read('README.md');
+  const actions = read('docs/actions.md');
+  for (const text of [readme, actions]) {
+    expect(text).toContain(CONNECT_LINE);
+    expect(text).toContain('stargaze request wait');
+    expect(text).toContain('stargaze disconnect');
+  }
+  expect(readme).toContain('[`docs/actions.md`](docs/actions.md)');
+  expect(CONNECT_USAGE).toContain(CONNECT_LINE);
+  expect(REQUEST_USAGE).toContain('stargaze request wait [--done <id>] [--timeout <duration>]');
+  expect(actions).toContain(
+    `Exit codes of \`wait\`: ${REQUEST_EXIT.request} a request was printed, ${REQUEST_EXIT.timeout} nothing arrived before \`--timeout\`, ${REQUEST_EXIT.error} error.`,
+  );
 });

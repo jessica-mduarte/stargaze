@@ -10,7 +10,7 @@ import type {
   GroupsResponse,
   ProjectResponse,
 } from '../api/types';
-import { HomePage } from './home';
+import { HomePage, impactSize } from './home';
 
 function artifacts(status: ArtifactStatus['status'] = 'done'): ArtifactStatus[] {
   return ['proposal', 'specs', 'design', 'tasks'].map((id) => ({
@@ -104,7 +104,8 @@ const NO_GROUPS: GroupsResponse = { exists: false, groups: [], warnings: [] };
 function renderHome(response: ProjectResponse, groups: GroupsResponse = NO_GROUPS) {
   const live = new LiveData({
     connect: () => ({ onopen: null, onmessage: null, onerror: null, close() {} }),
-    fetchJson: async (path) => (path === '/api/groups' ? groups : response),
+    fetchJson: async (path) =>
+      path === '/api/groups' ? groups : path === '/api/requests' ? { requests: [] } : response,
   });
   return render(
     <LiveContext.Provider value={live}>
@@ -118,19 +119,47 @@ const rowNames = () =>
 
 afterEach(cleanup);
 
-test('spec scenario: the summary shows counts and combined task completion', async () => {
+test('spec scenario: the summary line shows counts and combined task completion', async () => {
   renderHome(populated);
   const summary = await screen.findByLabelText('Project summary');
-  const text = summary.textContent ?? '';
-  expect(text).toContain('Active changes3');
-  expect(text).toContain('1 planning, 2 in progress');
   // 5 of 16 tasks across the active changes.
-  expect(text).toContain('Tasks done31%5 of 16');
-  expect(text).toContain('Specs27 requirements');
-  expect(text).toContain('Archived5');
+  expect(summary.textContent).toBe(
+    '3 active changes · 5 of 16 tasks done (31%) · 2 specs with 7 requirements · 5 archived',
+  );
+  // Counts by state sit in the block headings.
+  expect(screen.getByRole('region', { name: 'In progress 2' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Planning 1' })).toBeTruthy();
 });
 
-test('spec scenario: an in-progress row shows 4/10, a 40% bar, four done chips and its section', async () => {
+test('spec scenario: changes are grouped in state blocks, in progress first', async () => {
+  renderHome(
+    project([
+      change('add-done', 'complete', 3, 3),
+      change('add-plan', 'planning', 0, 0),
+      change('add-run', 'in-progress', 1, 2),
+      change('add-ready', 'ready', 0, 5),
+    ]),
+  );
+  await screen.findByLabelText('Active changes');
+  const blocks = [...document.querySelectorAll('section[aria-labelledby^="block-"]')];
+  expect(blocks.map((block) => block.getAttribute('aria-labelledby'))).toEqual([
+    'block-in-progress',
+    'block-ready',
+    'block-planning',
+    'block-complete',
+  ]);
+  expect(rowNames()).toEqual(['add-run', 'add-ready', 'add-plan', 'add-done']);
+  const headers = within(blocks[0] as HTMLElement).getAllByRole('columnheader');
+  expect(headers.map((header) => header.textContent)).toEqual([
+    'Change',
+    'Now working on',
+    'Tasks',
+    'Impact on specs',
+    'Documents',
+  ]);
+});
+
+test('spec scenario: an in-progress row shows its section, 4/10, a 40% bar and 4 of 4 written', async () => {
   renderHome(populated);
   await screen.findByLabelText('Active changes');
   expect(rowNames()).toEqual(['add-login', 'add-export', 'add-search']);
@@ -139,68 +168,88 @@ test('spec scenario: an in-progress row shows 4/10, a 40% bar, four done chips a
   expect(row.getByRole('link', { name: 'add-login' }).getAttribute('href')).toContain(
     '/changes/add-login',
   );
-  expect(row.getByText('In progress')).toBeTruthy();
+  expect(row.getByText('2. Server')).toBeTruthy();
   expect(row.getByText('4/10')).toBeTruthy();
   expect(row.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('40');
-  const chips = row.getByRole('list', { name: 'Artifacts' }).querySelectorAll('li');
-  expect([...chips].map((chip) => chip.textContent)).toEqual([
-    'proposal: done',
-    'specs: done',
-    'design: done',
-    'tasks: done',
-  ]);
-  expect(row.getByText('2. Server')).toBeTruthy();
+  expect(row.getByText('4 of 4 written')).toBeTruthy();
 });
 
-test('warnings show next to the affected change and for the project', async () => {
-  renderHome(populated);
-  await screen.findByLabelText('Active changes');
-  const row = within(document.querySelector('[data-change="add-login"]') as HTMLElement);
-  expect(row.getByRole('list', { name: 'Warnings' }).textContent).toContain('Odd checkbox');
-  const other = document.querySelector('[data-change="add-export"]') as HTMLElement;
-  expect(within(other).queryByRole('list', { name: 'Warnings' })).toBeNull();
-  expect(screen.getAllByRole('list', { name: 'Warnings' })[0]!.textContent).toContain(
-    'Unknown key "foo"',
-  );
-});
-
-test('a change without tasks and with a blocked artifact', async () => {
+test('spec scenario: a blocked artifact is named as waiting', async () => {
   renderHome(populated);
   await screen.findByLabelText('Active changes');
   const row = within(document.querySelector('[data-change="add-search"]') as HTMLElement);
   expect(row.getByText('No tasks')).toBeTruthy();
-  expect(row.getByTitle('tasks: blocked')).toBeTruthy();
+  expect(row.getByText('2 of 4 written')).toBeTruthy();
+  expect(row.getByText('Waiting: tasks')).toBeTruthy();
 });
 
-test('spec scenario: the "in progress" filter lists only in-progress changes', async () => {
+test('spec scenario: spec impact shows a size, marks and a detail line', async () => {
+  renderHome(
+    project([
+      change('add-login', 'in-progress', 0, 1, {
+        impact: { specs: 1, added: 3, modified: 2, removed: 0, renamed: 0 },
+      }),
+      change('add-docs', 'in-progress', 0, 1),
+    ]),
+  );
+  await screen.findByLabelText('Active changes');
+  const login = document.querySelector('[data-change="add-login"]') as HTMLElement;
+  expect(within(login).getByText('Medium')).toBeTruthy();
+  expect(login.textContent).toContain('▮▮▯');
+  expect(within(login).getByText('3 added, 2 changed in 1 spec')).toBeTruthy();
+  const docs = document.querySelector('[data-change="add-docs"]') as HTMLElement;
+  expect(within(docs).getByText('None')).toBeTruthy();
+  expect(docs.textContent).toContain('▯▯▯');
+  expect(within(docs).getByText('No spec changes')).toBeTruthy();
+});
+
+test('impact sizes follow the thresholds', () => {
+  const size = (touched: number) =>
+    impactSize({ specs: 1, added: touched, modified: 0, removed: 0, renamed: 0 });
+  expect([0, 1, 3, 4, 9, 10, 25].map(size)).toEqual([
+    'none',
+    'small',
+    'small',
+    'medium',
+    'medium',
+    'large',
+    'large',
+  ]);
+  expect(impactSize({ specs: 2, added: 1, modified: 1, removed: 1, renamed: 1 })).toBe('medium');
+});
+
+test('spec scenario: change warnings are collapsed behind a problems button; project warnings are listed', async () => {
   renderHome(populated);
   await screen.findByLabelText('Active changes');
-  const filters = within(screen.getByRole('group', { name: 'Filter by state' }));
+  expect(screen.getAllByRole('list', { name: 'Warnings' })).toHaveLength(1);
+  expect(screen.getByRole('list', { name: 'Warnings' }).textContent).toContain('Unknown key "foo"');
 
-  fireEvent.click(filters.getByRole('button', { name: 'In progress (2)' }));
-  expect(rowNames()).toEqual(['add-login', 'add-export']);
-  expect(
-    filters.getByRole('button', { name: 'In progress (2)' }).getAttribute('aria-pressed'),
-  ).toBe('true');
+  const row = within(document.querySelector('[data-change="add-login"]') as HTMLElement);
+  const button = row.getByRole('button', { name: '⚠ 1 problem' });
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(button);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  const lists = screen.getAllByRole('list', { name: 'Warnings' });
+  expect(lists).toHaveLength(2);
+  expect(lists[1]!.textContent).toContain('Odd checkbox');
 
-  fireEvent.click(filters.getByRole('button', { name: 'Planning (1)' }));
-  expect(rowNames()).toEqual(['add-search']);
-
-  fireEvent.click(filters.getByRole('button', { name: 'All (3)' }));
-  expect(rowNames()).toHaveLength(3);
+  const other = document.querySelector('[data-change="add-export"]') as HTMLElement;
+  expect(within(other).queryByRole('button')).toBeNull();
 });
 
-test('the name filter combines with the state filter', async () => {
+test('spec scenario: the name filter keeps the state blocks', async () => {
   renderHome(populated);
   await screen.findByLabelText('Active changes');
   const input = screen.getByRole('searchbox', { name: 'Filter by name' });
 
   fireEvent.input(input, { target: { value: 'EXP' } });
   expect(rowNames()).toEqual(['add-export']);
+  expect(screen.getByRole('region', { name: 'In progress 1' })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: /^Planning/ })).toBeNull();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Planning (1)' }));
+  fireEvent.input(input, { target: { value: 'nothing' } });
   expect(rowNames()).toEqual([]);
-  expect(screen.getByText('No changes match these filters.')).toBeTruthy();
+  expect(screen.getByText('No changes match this filter.')).toBeTruthy();
 });
 
 test('spec scenario: a new project explains how to create a first change', async () => {
@@ -220,7 +269,7 @@ test('spec scenario: a new project explains how to create a first change', async
   expect(guidance.textContent).toContain('openspec new change');
   expect(screen.queryByLabelText('Active changes')).toBeNull();
   expect(screen.queryByRole('searchbox')).toBeNull();
-  expect(screen.getByLabelText('Project summary').textContent).toContain('No tasks yet');
+  expect(screen.getByLabelText('Project summary').textContent).toContain('no tasks yet');
 });
 
 test('with only archived changes, the guidance points to history', async () => {

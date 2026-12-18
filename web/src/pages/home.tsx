@@ -7,6 +7,8 @@ import type {
   GroupsResponse,
   ProjectResponse,
   ProjectSummary,
+  RequestKind,
+  RequestsResponse,
   SpecImpact,
 } from '../api/types';
 import {
@@ -19,6 +21,7 @@ import {
 import { GroupsSection, GroupTags } from '../components/groups';
 import { StarCluster } from '../components/star-field';
 import { ReviewBadge, reviewHref } from '../components/review';
+import { RequestForm, RequestList } from '../components/requests';
 
 const STATES = Object.keys(STATE_LABELS) as ChangeState[];
 
@@ -37,6 +40,7 @@ export function HomePage() {
         <StarCluster seed={11} />
       </div>
       <Summary summary={summary} />
+      <AskAgent />
       <WarningList warnings={warnings} />
       <GroupsSection data={groups.data} />
       {changes.length === 0 ? (
@@ -45,6 +49,37 @@ export function HomePage() {
         <ChangeList changes={changes} />
       )}
     </div>
+  );
+}
+
+/** Start a new change or ask a question; the agent's open and recent requests below. */
+function AskAgent() {
+  const [open, setOpen] = useState<RequestKind | null>(null);
+  const requests = useApi<RequestsResponse>('/api/requests');
+  const toggle = (kind: RequestKind) => setOpen(open === kind ? null : kind);
+  return (
+    <section class="flex flex-col gap-3" aria-label="Ask the agent">
+      <div class="flex flex-wrap gap-2 text-sm">
+        <button
+          type="button"
+          aria-expanded={open === 'propose'}
+          onClick={() => toggle('propose')}
+          class="rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast"
+        >
+          New change
+        </button>
+        <button
+          type="button"
+          aria-expanded={open === 'explore'}
+          onClick={() => toggle('explore')}
+          class="rounded-md border border-border px-3 py-1"
+        >
+          Ask
+        </button>
+      </div>
+      {open && <RequestForm key={open} kind={open} />}
+      {requests.data && <RequestList requests={requests.data.requests} limitFinished={5} />}
+    </section>
   );
 }
 

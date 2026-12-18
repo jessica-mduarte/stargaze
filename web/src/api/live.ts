@@ -33,6 +33,7 @@ export function isAffected(path: string, scopes: readonly Scope[]): boolean {
   if (path === '/api/specs') {
     return scopes.some((scope) => scope === 'specs' || scope.startsWith('change:'));
   }
+  if (path === '/api/agent' || path.startsWith('/api/requests')) return scopes.includes('requests');
   // Groups, and the group tags in change responses, follow the groups file and its members.
   if (path === '/api/groups' || path.startsWith('/api/groups/')) return scopes.includes('groups');
   if (path === '/api/history' || path.startsWith('/api/history/')) {

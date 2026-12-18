@@ -157,7 +157,14 @@ export interface DocumentResponse {
 
 /** What a file change affects. `reviews:<id>` and `log:<id>` are a change's review state and log only. */
 export type Scope =
-  '*' | 'specs' | 'history' | 'groups' | `change:${string}` | `reviews:${string}` | `log:${string}`;
+  | '*'
+  | 'specs'
+  | 'history'
+  | 'groups'
+  | 'requests'
+  | `change:${string}`
+  | `reviews:${string}`
+  | `log:${string}`;
 
 export interface ChangedEvent {
   type: 'changed';
@@ -305,3 +312,45 @@ export interface GroupsResponse {
   groups: Group[];
   warnings: Warning[];
 }
+
+/** What the user asks the agent for from the dashboard (`GET /api/requests`). */
+export type RequestKind =
+  'propose' | 'explore' | 'revise' | 'implement' | 'verify' | 'archive' | 'other';
+
+export type RequestState = 'queued' | 'sent' | 'taken' | 'done' | 'cancelled';
+
+export interface AgentRequest {
+  id: number;
+  kind: RequestKind;
+  /** The change it is about; null for a new change or a general question. */
+  change: string | null;
+  text: string;
+  options: { section?: string };
+  state: RequestState;
+  createdAt: string;
+  sentAt?: string;
+  takenAt?: string;
+  finishedAt?: string;
+}
+
+export interface RequestsResponse {
+  requests: AgentRequest[];
+}
+
+/** `GET /api/agent`: whether a Claude Code session receives the requests. */
+export interface AgentStatus {
+  connected: boolean;
+  connectedAt: string | null;
+  /** A `stargaze request wait` process is serving the queue. */
+  waiting: boolean;
+}
+
+/** `GET /api/cli`: whether the dashboard can run the OpenSpec CLI. */
+export interface CliResponse {
+  available: boolean;
+}
+
+/** `POST /api/changes/:id/archive`. */
+export type ArchiveResult =
+  | { ok: true; archivedAs: string; warnings: string[]; output: string }
+  | { ok: false; error: string; output: string };

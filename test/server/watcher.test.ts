@@ -13,6 +13,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { ProjectReader, type Scope } from '../../src/core/project.js';
 import { createStargazeServer } from '../../src/server/server.js';
 import { scopesForPath, watchProject } from '../../src/server/watcher.js';
+import { createRequest } from '../../src/stargaze/requests.js';
 import { appendEntries } from '../../src/stargaze/logs.js';
 import { decide, requestReview } from '../../src/stargaze/reviews.js';
 
@@ -66,6 +67,9 @@ describe('scope table', () => {
     ['changes/archive/2026-11-02-add-signup/.stargaze/log.jsonl', ['history', 'groups']],
     ['.stargaze/groups.yaml', ['groups']],
     [join('.stargaze', 'groups.yaml'), ['groups']],
+    ['.stargaze/requests/3.json', ['requests']],
+    ['.stargaze/requests/session.json', ['requests']],
+    ['.stargaze/requests', ['requests']],
     ['.stargaze', ['groups']],
     ['.stargaze/groups.yml', []],
     ['.stargaze/other.yaml', []],
@@ -283,6 +287,19 @@ describe('watching files', () => {
     expect(await first).toEqual(['change:add-export', 'change:add-search', 'groups', 'specs']);
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(batches).toHaveLength(1);
+  });
+
+  test('a new request file emits only the requests scope', async () => {
+    const root = copySample();
+    // The first request also creates `.stargaze/`, which counts for groups; this checks the next one.
+    createRequest(root, { kind: 'propose', change: null, text: 'first' });
+    let notify: (scopes: Scope[]) => void = () => {};
+    const batch = nextBatch((listener) => (notify = listener));
+    const watcher = watchProject(root, (scopes) => notify(scopes), FAST);
+    cleanups.push(() => watcher.close());
+    await watcher.ready;
+    createRequest(root, { kind: 'propose', change: null, text: 'CSV export' });
+    expect(await batch).toEqual(['requests']);
   });
 
   test('files outside the scope table are ignored, and nothing is reported after close', async () => {

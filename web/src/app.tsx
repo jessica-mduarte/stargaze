@@ -9,6 +9,7 @@ import { ColorModeToggle } from './components/color-mode';
 import { StarMark, Wordmark } from './components/logo';
 import { StarField } from './components/star-field';
 import { NotificationToggle, useReviewNotifications } from './components/notifications';
+import { AgentStatusLine } from './components/requests';
 import { ChangePage } from './pages/change';
 import { ChangeDocumentPage, SpecDocumentPage } from './pages/document';
 import { GroupPage } from './pages/group';
@@ -96,6 +97,9 @@ function Shell({ children }: { children: ComponentChildren }) {
             <ColorModeToggle />
           </div>
         </nav>
+        <div class="mx-auto max-w-5xl px-6 pb-2">
+          <AgentStatusLine />
+        </div>
       </header>
 
       {connection === 'reconnecting' && (

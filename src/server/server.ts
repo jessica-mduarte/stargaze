@@ -25,6 +25,11 @@ import { watchProject, type ProjectWatcher, type WatchOptions } from './watcher.
 import { findGitProject } from '../stargaze/git-checkpoint.js';
 import { LogService } from '../stargaze/log-service.js';
 import { readChangeLog, searchLogs } from './logs.js';
+import { agentStatus, createFromPage, existingRequest, listRequests } from './requests.js';
+import { deliverQueued } from '../stargaze/dispatch.js';
+import { findOpenSpecCli, type OpenSpecCli } from '../stargaze/openspec-cli.js';
+import { runArchive } from './archive.js';
+import { cancelRequest, readRequest } from '../stargaze/requests.js';
 
 /** Loopback only: the dashboard is never reachable from another machine. */
 export const HOST = '127.0.0.1';
@@ -41,6 +46,14 @@ export interface ServerOptions extends ReadOptions {
   watch?: WatchOptions | boolean;
   /** Interval of the keep-alive comment on `/api/events` (default 25 s). */
   keepAliveMs?: number;
+  /** Home folder that holds the session connection (default: the user's; tests). */
+  home?: string;
+  /** Pause between deliveries of several queued requests (tests). */
+  deliveryGapMs?: number;
+  /** The OpenSpec CLI to run (tests); found on each use by default. */
+  openspecCli?: OpenSpecCli | null;
+  /** Time limit of a CLI action (default 2 minutes). */
+  cliTimeoutMs?: number;
 }
 
 export interface StargazeServer {
@@ -132,6 +145,17 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     return change;
   };
 
+  /** Sends queued requests to the connected session, then tells the page. */
+  const deliver = async () => {
+    await deliverQueued(options.root, options.home, options.deliveryGapMs);
+    refresh(['requests']);
+  };
+
+  const openspecCli = () =>
+    options.openspecCli !== undefined ? options.openspecCli : findOpenSpecCli(options.root);
+  /** One CLI action at a time. */
+  let cliRunning = false;
+
   const token = createSessionToken();
   let ownOrigin = '';
   let ownPort = 0;
@@ -196,6 +220,51 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         ),
       ),
     )
+    .get('/api/agent', async ({ res }) =>
+      sendJson(res, 200, await agentStatus(options.root, options.home)),
+    )
+    .get('/api/requests', ({ res, url }) =>
+      sendJson(res, 200, listRequests(options.root, url.searchParams.get('change') || null)),
+    )
+    .post('/api/requests', async ({ req, res }) => {
+      const created = createFromPage(options.root, await readJsonBody(req), (id) =>
+        findChange(reader.model.changes, id),
+      );
+      await deliver();
+      sendJson(res, 201, readRequest(options.root, created.id) ?? created);
+    })
+    .post('/api/requests/:id/cancel', ({ res, params }) => {
+      const request = existingRequest(options.root, params.id!, true);
+      const cancelled = cancelRequest(options.root, request.id);
+      if (!cancelled) throw new HttpError(409, `Request ${request.id} is no longer queued`);
+      refresh(['requests']);
+      sendJson(res, 200, cancelled);
+    })
+    .post('/api/requests/:id/resend', async ({ res, params }) => {
+      const request = existingRequest(options.root, params.id!, true);
+      await deliver();
+      sendJson(res, 200, readRequest(options.root, request.id) ?? request);
+    })
+    .get('/api/cli', ({ res }) => sendJson(res, 200, { available: openspecCli() !== null }))
+    .post('/api/changes/:id/archive', async ({ res, params }) => {
+      const change = findChange(reader.model.changes, params.id);
+      const cli = openspecCli();
+      if (!cli) {
+        throw new HttpError(
+          503,
+          `The OpenSpec CLI was not found. Run: openspec archive ${change.id}`,
+        );
+      }
+      if (cliRunning) throw new HttpError(409, 'An OpenSpec action is already running');
+      cliRunning = true;
+      try {
+        const result = await runArchive(options.root, change.id, cli, options.cliTimeoutMs);
+        if (result.ok) refresh([`change:${change.id}`, 'history', 'specs']);
+        sendJson(res, 200, result);
+      } finally {
+        cliRunning = false;
+      }
+    })
     .get('/api/specs', ({ res }) => sendJson(res, 200, { specs: reader.model.specs }))
     .get('/api/history', ({ res }) =>
       sendJson(res, 200, { changes: reader.model.archived.map(listItem) }),

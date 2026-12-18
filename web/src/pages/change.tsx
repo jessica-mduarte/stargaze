@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import { useApi } from '../api/hooks';
 import type {
@@ -8,6 +9,9 @@ import type {
   ChangeResponse,
   DeltaSpec,
   ReviewRound,
+  RequestKind,
+  RequestsResponse,
+  ReviewState,
   ReviewsResponse,
   SectionProgress,
   Task,
@@ -16,6 +20,8 @@ import { docHref, documentList, encodePath, type DocumentEntry } from '../compon
 import { ARTIFACT_CLASSES, ProgressBar, StateBadge, WarningList } from '../components/progress';
 import { GroupTags } from '../components/groups';
 import { ReviewBadge } from '../components/review';
+import { ArchiveDialog } from '../components/archive-dialog';
+import { KIND_LABELS, RequestForm, RequestList } from '../components/requests';
 
 /*
  * One change: its artifact pipeline, tasks grouped by section, delta specs and documents.
@@ -54,6 +60,7 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
   return (
     <div class="flex flex-col gap-8">
       <Header change={data} review={review} logHref={`${base}/log`} groups={data.groups} />
+      {!archived && <RequestBar change={data} review={reviews.data?.change.state ?? 'none'} />}
       <Pipeline artifacts={data.artifacts} schema={data.schema.name} />
       <Tasks change={data} />
       <Deltas deltas={data.deltas} change={data} docsBase={`${base}/docs`} />
@@ -62,6 +69,40 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
         <ReviewHistory rounds={reviews.data.rounds} docsBase={`${base}/docs`} />
       )}
     </div>
+  );
+}
+
+/** The actions of an active change: requests to the agent, and archiving with no agent. */
+const BAR_KINDS: RequestKind[] = ['revise', 'implement', 'verify', 'other'];
+
+function RequestBar({ change, review }: { change: Change; review: ReviewState }) {
+  const [open, setOpen] = useState<RequestKind | null>(null);
+  const requests = useApi<RequestsResponse>(
+    `/api/requests?change=${encodeURIComponent(change.id)}`,
+  );
+  const toggle = (kind: RequestKind) => setOpen(open === kind ? null : kind);
+  return (
+    <section class="flex flex-col gap-3" aria-label="Actions">
+      <div class="flex flex-wrap gap-2 text-sm">
+        {[...BAR_KINDS, 'archive' as const].map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            aria-expanded={open === kind}
+            onClick={() => toggle(kind)}
+            class="rounded-md border border-border px-3 py-1"
+          >
+            {KIND_LABELS[kind]}
+          </button>
+        ))}
+      </div>
+      {open === 'archive' ? (
+        <ArchiveDialog change={change} review={review} onClose={() => setOpen(null)} />
+      ) : (
+        open && <RequestForm key={open} kind={open} change={change.id} sections={change.sections} />
+      )}
+      {requests.data && <RequestList requests={requests.data.requests} showChange={false} />}
+    </section>
   );
 }
 

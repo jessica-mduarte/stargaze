@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import open from 'open';
 import { approvalCommand } from './approval.js';
+import { connectCommand } from './connect.js';
+import { requestCommand } from './request.js';
 import { initCommand } from './init.js';
 import { logCommand } from './log.js';
 import { launch, parsePort } from './launch.js';
@@ -20,12 +22,16 @@ const USAGE = `Usage: stargaze [path] [options]
        stargaze approval wait|status <change> [options]
        stargaze init [path] [--yes]
        stargaze log <change> <task> "<note>"
+       stargaze connect|disconnect
+       stargaze request wait|status [options]
 
 Open a live dashboard for the OpenSpec project at or above [path]
 (default: the current directory). "stargaze approval --help" describes the
 review commands for agents; "stargaze init --help" the optional agent setup;
-"stargaze log --help" the optional task notes. To open a project folder named
-"approval", "init" or "log", give it as ./approval.
+"stargaze log --help" the optional task notes; "stargaze connect --help" how
+dashboard requests reach a Claude Code session, and "stargaze request --help"
+the fallback for other agents. To open a project folder named "approval",
+"init", "log", "connect", "disconnect" or "request", give it as ./approval.
 
 Options:
   --port <n>     Use exactly this port instead of picking a free one
@@ -38,6 +44,22 @@ async function main(argv: string[]): Promise<number> {
   if (argv[0] === 'approval') {
     return approvalCommand(argv.slice(1), {
       cwd: process.cwd(),
+      out: (text) => process.stdout.write(text),
+      err: (text) => process.stderr.write(text),
+    });
+  }
+  if (argv[0] === 'connect' || argv[0] === 'disconnect') {
+    return connectCommand(argv[0], argv.slice(1), {
+      cwd: process.cwd(),
+      env: process.env,
+      out: (text) => process.stdout.write(text),
+      err: (text) => process.stderr.write(text),
+    });
+  }
+  if (argv[0] === 'request') {
+    return requestCommand(argv.slice(1), {
+      cwd: process.cwd(),
+      env: process.env,
       out: (text) => process.stdout.write(text),
       err: (text) => process.stderr.write(text),
     });

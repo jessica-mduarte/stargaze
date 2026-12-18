@@ -54,6 +54,9 @@ async function renderApp() {
         fetchJson: async (path) => {
           // The home page also asks for groups; this project has none.
           if (path === '/api/groups') return { exists: false, groups: [], warnings: [] };
+          // The agent line and request lists; not counted here.
+          if (path === '/api/agent') return { connected: true, connectedAt: null, waiting: false };
+          if (path.startsWith('/api/requests')) return { requests: [] };
           calls.push(path);
           return path === '/api/specs' ? { specs: [] } : response;
         },

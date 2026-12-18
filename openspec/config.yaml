@@ -6,10 +6,10 @@ context: |
   Write all planning artifacts (proposal, specs, design, tasks) in English.
   Designs and tasks must work on Windows and Linux; CI runs on Ubuntu and Windows with Node 22.
   Stargaze makes no network calls of its own (no telemetry, no update checks) and the dashboard loads no resources from other hosts.
-  In user projects, Stargaze never modifies plan files, specs, or code; it writes only inside `.stargaze/` folders, and to `openspec/config.yaml` only through `stargaze init` after confirmation.
+  In user projects, Stargaze writes its own files only inside `.stargaze/` folders (`openspec/.stargaze/` and `~/.stargaze/`). It changes other files (plan files, specs, `openspec/config.yaml`) only through a deterministic action the user could do by hand or with the `openspec` CLI, such as `stargaze init` or archiving from the dashboard, and only after the user confirms. New content (proposals, specs, designs, tasks, code) is always written by the user's own agent, never by Stargaze.
   spec-workflow-mcp (GPL-3.0) is a reference for features only: do not copy its code, wording, or visual identity.
   Stargaze must stay extremely lightweight: few runtime dependencies, small install size, fast startup, and near-zero CPU and memory use while idle. Anything that could compromise this (a new dependency, larger bundled assets, extra background work such as polling or processes, slower startup) must be called out explicitly so the developer can approve it before it is adopted. Dependencies and assets already named in an approved plan count as approved.
-  v1 is planned as five changes, implemented in order: add-stargaze-dashboard, add-artifact-approvals, add-implementation-logs, add-change-groups, add-visual-design. Each change archives before the ones that depend on it are applied.
+  v1 is planned as these changes, implemented in order: add-stargaze-dashboard, add-artifact-approvals, add-implementation-logs, add-change-groups, add-dashboard-actions, then add-visual-design, which is finished and archived last. `openspec init` from the dashboard comes at the end of v1, as its own change. Each change archives before the ones that depend on it are applied.
 
 # Per-artifact rules.
 rules:

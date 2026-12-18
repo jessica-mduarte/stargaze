@@ -81,6 +81,9 @@ async function renderApp() {
         fetchJson: async (path) => {
           if (path === '/api/project') fetches++;
           if (path === '/api/groups') return { exists: false, groups: [], warnings: [] };
+          // The agent line and request lists; not counted here.
+          if (path === '/api/agent') return { connected: true, connectedAt: null, waiting: false };
+          if (path.startsWith('/api/requests')) return { requests: [] };
           return path === '/api/specs' ? { specs: [] } : response;
         },
       }}

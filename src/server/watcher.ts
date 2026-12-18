@@ -13,6 +13,8 @@ import { OPENSPEC_DIR } from '../core/root.js';
 export const SCOPE_TABLE: { pattern: RegExp; scopes: (match: RegExpExecArray) => Scope[] }[] = [
   { pattern: /^config\.ya?ml$/, scopes: () => ['*'] },
   { pattern: /^schemas(?:\/|$)/, scopes: () => ['*'] },
+  // Dashboard requests, the waiting and session markers.
+  { pattern: /^\.stargaze\/requests(?:\/|$)/, scopes: () => ['requests'] },
   // The groups file, or its folder created or deleted.
   { pattern: /^\.stargaze(?:\/groups\.yaml)?$/, scopes: () => ['groups'] },
   { pattern: /^specs(?:\/|$)/, scopes: () => ['specs'] },

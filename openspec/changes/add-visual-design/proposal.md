@@ -13,6 +13,7 @@
 - **Layout:** page structure, content width, density, and behavior in narrow windows next to an editor.
 - **Icons:** one icon set, with each state always shown as icon + text, never color alone.
 - **Navigation:** persistent navigation with the current section marked, breadcrumbs on change and document pages, and full keyboard access.
+- **Home page change list:** changes shown in one table per state (in progress, ready, planning, complete) with the columns Change, Now working on, Tasks, Impact on specs and Documents, warnings collapsed behind a "⚠ N problems" button, and a one-line project summary. The audience includes people who use only the OpenSpec side and do not program. Each change gets a spec impact size (None, Small, Medium, Large) from the number of requirements it touches.
 - Applies to every screen, including the approval, log, and group screens from the earlier changes.
 - All fonts, icons, and images ship inside the package: the dashboard still makes no requests outside the local server.
 - The specific choices (which colors, fonts, icons, layout) are decided during this change and recorded in `design.md` before being built.
@@ -23,12 +24,12 @@
 - `dashboard-appearance`: Color modes, contrast and state presentation, brand identity, typography, self-contained assets, navigation, keyboard access, and narrow-window layout of the dashboard.
 
 ### Modified Capabilities
-<!-- None: the content of each page stays as specified by its own capability; this change owns how pages look and how they are reached. -->
+- `progress-overview`: the home page summary becomes one line; the active change list is grouped into state blocks with a table per block, artifact chips are replaced by a written count, and spec impact is added; the state filter is replaced by the blocks; change warnings are collapsed in their row.
 
 ## Impact
 
 - Depends on `add-stargaze-dashboard`, `add-artifact-approvals`, `add-implementation-logs`, and `add-change-groups` being implemented, so every screen exists when it is restyled.
-- Frontend only (`web/`): theme values, layout and navigation components, badges, brand assets (`web/public/brand/`), and font files. No changes to the reader, server API, or CLI, apart from serving the new static files.
+- Mostly frontend (`web/`): theme values, layout and navigation components, badges, brand assets (`web/public/brand/`), and font files. The server adds an `impact` field to each `/api/project` change item, computed from the deltas the reader already parses. No changes to the reader or CLI.
 - **Lightweight impact:**
   - New dependencies: an icon library with Preact support, tree-shaken so only the icons used are bundled, and self-hosted font files (chosen in this change; open licenses only).
   - Budget: fonts and icons together at most 100 KB in the package. Choices that would exceed it need the developer's approval.

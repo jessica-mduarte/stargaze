@@ -5,9 +5,15 @@ import type { ChangedEvent as ServerChangedEvent } from '../src/server/events.js
 import type { DocumentFile } from '../src/server/documents.js';
 import type { ChangeLog, LogSearch } from '../src/server/logs.js';
 import type { ReviewOverview } from '../src/stargaze/reviews.js';
+import type { AgentRequest as ServerRequest } from '../src/stargaze/requests.js';
+import type { AgentStatus as ServerAgentStatus } from '../src/server/requests.js';
+import type { ArchiveResult as ServerArchiveResult } from '../src/server/archive.js';
 import type {
   Change,
   ChangedEvent,
+  AgentRequest,
+  AgentStatus,
+  ArchiveResult,
   ChangeLogResponse,
   DocumentResponse,
   Group,
@@ -33,4 +39,7 @@ test('web API types match what the server sends', () => {
   expectTypeOf<LogSearch>().toEqualTypeOf<LogSearchResponse>();
   expectTypeOf<ResolvedGroup>().toEqualTypeOf<Group>();
   expectTypeOf<GroupsOverview>().toEqualTypeOf<GroupsResponse>();
+  expectTypeOf<ServerRequest>().toEqualTypeOf<AgentRequest>();
+  expectTypeOf<ServerAgentStatus>().toEqualTypeOf<AgentStatus>();
+  expectTypeOf<ServerArchiveResult>().toEqualTypeOf<ArchiveResult>();
 });

@@ -26,6 +26,9 @@ jobs:
           cache: npm
 
       - run: npm ci
+      # The real OpenSpec CLI, for test/server/archive-real-cli.test.ts only. It is not a
+      # dependency of Stargaze; the test is skipped where the CLI is missing.
+      - run: npm install --global @fission-ai/openspec@2.3.0
       - run: npm run lint
       - run: npm test
       - run: npm run build

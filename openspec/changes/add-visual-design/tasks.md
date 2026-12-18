@@ -30,7 +30,8 @@
 - [ ] 4.1 Restyle the home and change pages with the new tokens, registry, and layout; verify their component tests still pass and review screenshots in light and dark
 - [ ] 4.2 Restyle the document viewer (headings, tables, code blocks, spec structure highlighting, raw view) and the review panel and diff view; verify their component tests still pass and review screenshots in light and dark
 - [ ] 4.3 Restyle the specs, history, archived change, change log, logs, and group pages, plus the home groups section and group tags; verify their component tests still pass and review screenshots in light and dark
-- [ ] 4.4 Update the README with screenshots in light and dark mode, and verify the images render on the repository page
+- [x] 4.4 Rebuild the home change list as state blocks with a table each (Change, Now working on, Tasks, Impact on specs, Documents), the one-line summary, collapsed change warnings, and the server's `impact` field; verify the home component tests cover every progress-overview scenario of this change and pass
+- [ ] 4.5 Update the README with screenshots in light and dark mode, and verify the images render on the repository page
 
 ## 5. Integration checks
 
