@@ -29,7 +29,7 @@
 ### D2. Two token sets, switched by an attribute
 - The theme defines base colors once and semantic tokens (`surface`, `text`, `muted`, `border`, `accent`, `focus`, state tokens) twice: under `:root` (light) and `[data-theme="dark"]`.
 - **System mode:** `prefers-color-scheme` decides which set applies, and a `matchMedia` listener switches live.
-- **Manual choice:** one button toggles Light and Dark (decided 2026-12-14: no separate System option; the system setting applies until the first switch). Stored in `localStorage` (`stargaze.colorMode` = `light|dark`), so nothing is written to the project.
+- **Manual choice:** one switch toggles Light and Dark, with the current mode written beside it ("Light mode" or "Dark mode"; switch changed 2026-12-18 from a button labeled with the other mode; decided 2026-12-14: no separate System option; the system setting applies until the first switch). Stored in `localStorage` (`stargaze.colorMode` = `light|dark`), so nothing is written to the project.
 - **No flash:** a tiny script file (`theme-init.js`, served from the same origin, so it passes the CSP) runs in `<head>` before the app and sets `data-theme` from the stored choice.
 - **Alternative: Tailwind's `dark:` variant on every element.** Doubles class names on every component; switching values in one place is simpler.
 
@@ -49,6 +49,7 @@
 ### D6. Layout and navigation shell
 - One layout component owns the header (logo, color mode control), the navigation, breadcrumbs and the content area; pages render only their content.
 - Below a breakpoint (at or above 640 px) the navigation collapses into a menu button, and wide content scrolls inside its own box.
+- The dashboard calls the coding agent "the agent", never "Claude" or "Claude Code" (decided 2026-12-18). The only exception is the message that says which program to install when it is missing.
 
 ### D7. Home page change list for non-programmers
 - Decided 2026-12-14. One block per state, ordered by what is moving now: in progress, ready, planning, complete. Each block has a plain one-sentence hint and a table with the columns Change, Now working on, Tasks, Impact on specs and Documents. The state blocks replace the state filter, and a single summary line replaces the summary cards.
@@ -70,7 +71,7 @@ Updated 2026-12-18 after add-dashboard-actions and add-dashboard-session: the ro
 
 - **Shell (new):** the agent line under the top bar (session state, Start session, Answer, the connected terminal session, the connect line with a copy button) and the session panel, which opens from every page as a full-height panel on the right.
 - **Planned by add-project-onboarding and add-practice-guidance (added 2026-12-18):** the setup page (folder path, confirm, running state, outcome), the `/onboarding` questionnaire, the tutorial dialog and its Guide button in the top bar, the structured New change form, the project health list and Validate result on the home page, the next-step line on change pages and home rows, the split hint, and the steering question in the archive dialog.
-- **Session panel (new):** header with the cost estimate, Stop, Stop session and Close; the conversation (user messages, Markdown answers, muted tool lines, turn notices); permission cards (summary, details, Allow, one button per broader choice, Deny); question cards (options, own answer, Send answer); the waiting count; the message box.
+- **Session panel (new):** header with Stop, Stop session and Close; the conversation (user messages, Markdown answers, muted tool lines, turn notices); permission cards (summary, details, Allow, one button per broader choice, Deny); question cards (options, own answer, Send answer); the waiting count; the message box.
 
 | Route | Screen | Main elements |
 |---|---|---|
@@ -96,12 +97,12 @@ Filled in by the tasks in section 1. Each row is completed with the option chose
 
 | Topic | Options considered | Chosen | Date |
 |---|---|---|---|
-| Layout and navigation (sidebar or top bar, content width, density, narrow-window behavior) | A: top bar, conversation over the page; B: left sidebar, conversation docked right (three columns); C: top bar, conversation docked right on wide screens | C, the user's preference; confirmed after the structural changes the user wants to decide first. Session state moves into the top bar; with the conversation open the content narrows instead of being covered. Content up to about 1150 px, comfortable density, breadcrumbs `Changes › add-login › design.md`; at 640 px the navigation becomes a menu button and the conversation fills the screen | 2026-12-18 (preferred) |
+| Layout and navigation (sidebar or top bar, content width, density, narrow-window behavior) | A: top bar, conversation over the page; B: left sidebar, conversation docked right (three columns); C: top bar, conversation docked right on wide screens | C, confirmed by the user on 2026-12-18 from the sketch of real screens. Top bar: logo, project name, navigation, then on the right the session button (state and waiting count; it opens the conversation), Guide and the color mode switch; at 640 px Guide and the switch move into the menu. Home: New change, Ask and Validate beside the heading; project health in a box between the summary line and the state blocks; each change's next step under its name in the Change column. The conversation panel is 420 px, titled Conversation, with no cost and no product name; the message box says "Message Agent". With the conversation open the content narrows instead of being covered. Content up to about 1150 px, comfortable density, breadcrumbs `Changes › add-login › design.md`; at 640 px the navigation becomes a menu button and the conversation fills the screen | 2026-12-18 |
 | Color palette (base, accent, state colors, light and dark) | Neutral placeholder colors; black and white with color only in badges | Black and white everywhere, color only inside badges (see Palette below). Light: maximum contrast. Dark: soft graphite, not pure black and white | 2026-12-14 |
 | Typography (text font, monospace font, type scale) | Wordmark: JetBrains Mono Bold as a font file (20–45 KB) or as outlines | Wordmark only: "Stargaze" in JetBrains Mono Bold (SIL OFL 1.1) converted to one SVG path, about 2.5 KB, no font file shipped. Text font, monospace font and type scale still pending | 2026-12-14 (wordmark) |
 | Icon set and state → icon mapping | to explore | pending | |
 | Logo and favicon | — | A four-pointed star shaped like a diamond (straight edges), next to the wordmark; both use the text color, so black in light mode and light in dark mode. 22 px star, 20 px tall wordmark in the header. Favicon: the same star in `web/public/brand/favicon.svg` (dark on a light system theme, light on a dark one) and `favicon-32.png` (dark star with a thin white outline), checked at 16 and 32 px on light and dark tabs. Star field: text stars in the side margins (see below) | 2026-12-14 |
-| Placement of the color mode control | A System / Light / Dark selector; a two-way button | A button at the right end of the top bar, after the notifications button, labeled with the mode it switches to ("Dark" or "Light") | 2026-12-14 |
+| Placement of the color mode control | A System / Light / Dark selector; a two-way button | A switch at the right end of the top bar, after the notifications button, with the current mode written beside it ("Light mode" or "Dark mode") | 2026-12-14, switch 2026-12-18 |
 
 ### Palette
 
@@ -135,7 +136,7 @@ Chosen 2026-12-14. Every pair below was checked with the WCAG formula: text at l
 
 ### Star field
 
-Chosen 2026-12-14, to live up to the name. Text characters scattered in both side margins, outside the content column: mostly four-pointed stars (`✦` `✧` `⊹` `✢`) plus `+` and `·` specks, never five-pointed ones. 18 per side, from about 7 to 36 px (mostly small, a few large) and with varied opacity for depth, in the text color (dark in light mode, light in dark mode). Fixed while the page scrolls, same layout on every visit (seeded), no animation, hidden from assistive technology and from pointer events. Shown only when the window is at least 1120 px wide (changed from 1280 px on 2026-12-14 so it shows on common laptop windows), so it never overlaps content. Margin stars keep 4 rem clear under the top of the window, and the header sits above them on an opaque background, so no star crosses the header. Small clusters (6 or 7 stars, up to 18 px) also fill the empty right half of the home page's "Changes" and "Groups" heading lines and the gap above them.
+Chosen 2026-12-14, to live up to the name. Text characters scattered in both side margins, outside the content column: mostly four-pointed stars (`✦` `✧` `⊹` `✢`) plus `+` and `·` specks, never five-pointed ones. 18 per side, from about 5 to 22 px (made smaller on 2026-12-18: the larger ones distracted) (mostly small, a few large) and with varied opacity for depth, in the text color (dark in light mode, light in dark mode). Fixed while the page scrolls, same layout on every visit (seeded), no animation, hidden from assistive technology and from pointer events. Shown only when the window is at least 1120 px wide (changed from 1280 px on 2026-12-14 so it shows on common laptop windows), so it never overlaps content. Margin stars keep 4 rem clear under the top of the window, and the header sits above them on an opaque background, so no star crosses the header. Small clusters (6 or 7 stars, up to 12 px) also fill the empty right half of the home page's "Changes" and "Groups" heading lines and the gap above them.
 
 ## Risks / Trade-offs
 

@@ -171,7 +171,7 @@ export function AgentStatusLine() {
     <div class="flex flex-wrap items-center gap-2 text-sm" aria-label="Agent status">
       <span>No agent connected: requests stay queued.</span>
       <SessionStatus />
-      <span>Or, in Claude Code, type</span>
+      <span>Or, in your agent's session, type</span>
       <code class="rounded-sm border border-border-subtle px-1.5 font-mono">{CONNECT_LINE}</code>
       <CopyButton text={CONNECT_LINE} />
     </div>

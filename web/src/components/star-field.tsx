@@ -47,7 +47,7 @@ function layout(seed: number, count: number, spread: 'x' | 'y', maxSize: number)
       x: spread === 'y' ? free : band,
       y: spread === 'y' ? band : free,
       // Squaring the random value skews sizes toward small.
-      size: speck ? 8 + next() * 8 : 9 + next() ** 2 * (maxSize - 9),
+      size: speck ? 5 + next() * 5 : 6 + next() ** 2 * (maxSize - 6),
       opacity: 0.3 + next() * 0.6,
     };
   });
@@ -76,8 +76,8 @@ function Stars({ stars, top = '0px' }: { stars: Star[]; top?: string }) {
 }
 
 const SIDES = [
-  { side: 'left', stars: layout(7, PER_SIDE, 'y', 36) },
-  { side: 'right', stars: layout(42, PER_SIDE, 'y', 36) },
+  { side: 'left', stars: layout(7, PER_SIDE, 'y', 22) },
+  { side: 'right', stars: layout(42, PER_SIDE, 'y', 22) },
 ] as const;
 
 /** Stars in both side margins, when the window is wide enough to have them. */
@@ -104,7 +104,7 @@ export function StarField() {
  * that element plus the 20 px above it (inside the page's own spacing, below the header).
  */
 export function StarCluster({ seed, count = 7 }: { seed: number; count?: number }) {
-  const stars = layout(seed, count, 'x', 18);
+  const stars = layout(seed, count, 'x', 12);
   return (
     <div
       aria-hidden="true"

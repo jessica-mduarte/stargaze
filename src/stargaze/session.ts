@@ -459,7 +459,7 @@ export class AgentSession {
       return;
     }
     const detail = this.stderr.join('\n') || this.lastError;
-    this.reason = detail || `Claude Code exited with code ${code ?? 'unknown'}.`;
+    this.reason = detail || `The agent exited with code ${code ?? 'unknown'}.`;
     this.add({ kind: 'notice', text: `Session ended: ${this.reason}` });
     this.setState('ended');
   }

@@ -81,7 +81,7 @@ test.each([
       behavior: 'allow',
       destination: 'userSettings',
     },
-    'always allow WebFetch(domain:example.com), Read in all your projects (saved in your Claude Code settings)',
+    "always allow WebFetch(domain:example.com), Read in all your projects (saved in your agent's settings)",
   ],
   [
     {
@@ -96,7 +96,7 @@ test.each([
     { type: 'addDirectories', directories: ['C:/data'], destination: 'session' },
     'allow access to C:/data for this session',
   ],
-  [{ type: 'somethingNew' }, "apply Claude Code's suggestion for this session"],
+  [{ type: 'somethingNew' }, "apply the agent's suggestion for this session"],
 ])('suggestion %j reads "%s"', (suggestion, label) => {
   expect(suggestionLabel(suggestion)).toBe(label);
 });

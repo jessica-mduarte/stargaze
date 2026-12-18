@@ -74,7 +74,7 @@ export function SessionStatus() {
     </button>
   );
   const labels: Partial<Record<SessionSnapshot['state'], string>> = {
-    starting: 'Starting Claude Code…',
+    starting: 'Starting the agent…',
     ready: 'Session ready.',
     busy: 'The agent is working.',
   };
@@ -123,9 +123,6 @@ export function SessionPanel() {
     >
       <header class="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-sm">
         <h2 class="text-lg font-semibold">Session</h2>
-        {session.cost !== null && (
-          <span class="text-text-muted">about {session.cost.toFixed(2)} USD (estimate)</span>
-        )}
         <span class="ml-auto flex gap-2">
           {working && (
             <button type="button" class={button} onClick={() => void run('/api/session/interrupt')}>
@@ -362,7 +359,7 @@ function MessageBox() {
         aria-label="Message to the agent"
         rows={3}
         class="rounded-md border border-border bg-surface px-2 py-1"
-        placeholder="Message Claude Code (Enter to send, Shift+Enter for a new line)"
+        placeholder="Message Agent (Enter to send, Shift+Enter for a new line)"
         value={text}
         onInput={(event) => setText((event.target as HTMLTextAreaElement).value)}
         onKeyDown={(event) => {

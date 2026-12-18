@@ -73,7 +73,7 @@ function where(destination: unknown): string {
     case 'projectSettings':
       return " in this project (saved in .claude/settings.json, shared with the project's users)";
     case 'userSettings':
-      return ' in all your projects (saved in your Claude Code settings)';
+      return " in all your projects (saved in your agent's settings)";
     default:
       return ' for this session';
   }
@@ -100,5 +100,5 @@ export function suggestionLabel(suggestion: unknown): string {
   if (item.type === 'addDirectories' && Array.isArray(item.directories)) {
     return `allow access to ${(item.directories as string[]).join(', ')}${where(item.destination)}`;
   }
-  return `apply Claude Code's suggestion${where(item.destination)}`;
+  return `apply the agent's suggestion${where(item.destination)}`;
 }

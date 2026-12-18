@@ -53,7 +53,7 @@ export function SetupPage({ setup, onDone }: { setup: SetupResponse; onDone: () 
           <>
             <p class="text-text-muted">
               Stargaze runs your own <code class="font-mono">openspec init</code> here. It creates{' '}
-              <code class="font-mono">openspec/</code> and the OpenSpec skills for Claude Code in{' '}
+              <code class="font-mono">openspec/</code> and the OpenSpec skills for the agent in{' '}
               <code class="font-mono">.claude/skills/</code> and{' '}
               <code class="font-mono">.agents/skills/</code>. Then you describe the project, and the
               agent writes its steering and first proposal.

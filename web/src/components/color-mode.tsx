@@ -48,23 +48,32 @@ export function ColorModeToggle() {
     return () => query.removeEventListener('change', follow);
   }, []);
 
-  const next: ColorMode = mode === 'dark' ? 'light' : 'dark';
+  const dark = mode === 'dark';
+  const next: ColorMode = dark ? 'light' : 'dark';
+  // A switch (on = dark) with the current mode written beside it (decided 2026-12-18).
   return (
-    <button
-      type="button"
-      onClick={() => {
-        try {
-          localStorage.setItem(COLOR_MODE_KEY, next);
-        } catch {
-          // Not remembered, but still switched.
-        }
-        setMode(next);
-      }}
-      aria-label={`Switch to ${next} mode`}
-      title={`Switch to ${next} mode`}
-      class="rounded-md border border-border px-2 py-0.5 text-sm"
-    >
-      {mode === 'dark' ? 'Light' : 'Dark'}
-    </button>
+    <label class="flex cursor-pointer items-center gap-2 text-sm">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={dark}
+        aria-label="Dark mode"
+        onClick={() => {
+          try {
+            localStorage.setItem(COLOR_MODE_KEY, next);
+          } catch {
+            // Not remembered, but still switched.
+          }
+          setMode(next);
+        }}
+        class="relative h-5 w-9 shrink-0 rounded-full border border-border"
+      >
+        <span
+          aria-hidden="true"
+          class={`absolute top-0.5 left-0.5 h-3.5 w-3.5 rounded-full bg-text transition-transform ${dark ? 'translate-x-4' : ''}`}
+        />
+      </button>
+      <span aria-hidden="true">{dark ? 'Dark mode' : 'Light mode'}</span>
+    </label>
   );
 }

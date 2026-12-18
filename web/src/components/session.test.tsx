@@ -146,7 +146,7 @@ test('Claude Code not found: the error is shown and nothing opens', async () => 
 });
 
 test.each<[SessionState, string]>([
-  ['starting', 'Starting Claude Code…'],
+  ['starting', 'Starting the agent…'],
   ['ready', 'Session ready.'],
   ['busy', 'The agent is working.'],
   ['waiting', 'The agent is waiting for you.'],
@@ -239,7 +239,8 @@ test('the conversation shows each kind of entry; waiting messages are counted', 
     expect(within(panel).getByText(text)).toBeTruthy();
   expect(within(panel).getByText('section 1').tagName).toBe('STRONG');
   expect(within(panel).queryByText('Edited design.md')).toBeNull();
-  expect(within(panel).getByText('about 0.14 USD (estimate)')).toBeTruthy();
+  // The cost is not shown in the panel (decided 2026-12-18; a usage view comes later).
+  expect(within(panel).queryByText(/USD/)).toBeNull();
 });
 
 test('Stop ends the turn and Stop session ends the session', async () => {

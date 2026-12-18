@@ -22,7 +22,6 @@ until you click.
   cache lasts an hour, so this costs nothing) and when you stop the dashboard.
 - **Requests:** while the session runs, **New change**, **Ask**, **Revise**, **Implement**,
   **Verify** and **Other** go to it, and show as done when the agent finishes that turn.
-- **Cost:** the panel shows the session's cost as Claude Code reports it, as an estimate.
 
 A message costs the same tokens as typing it in a terminal: Stargaze adds nothing around
 it. Slash commands and terminal-only features (`/context`, `/compact`) are not available

@@ -26,7 +26,7 @@
 - [x] 5.1 Update the README and `docs/actions.md` with project health, validation, next steps, the split hint and the steering question. Verify the docs tests pass
 - [x] 5.2 Run `npm run build` and `npm run size`. If web JavaScript exceeds the budget, ask the user to approve the exact new figure before changing `size-budget.json`. Verify `npm run size` passes
 - [x] 5.3 Check on this repository with the real CLI: the health list, Validate, the next step of the active changes, and the steering question after archiving a fixture change in a copy. Record the result in the design
-- [ ] 5.4 Run `npm run lint`, `npm test` and `npm run size` on Windows and Linux CI (the user pushes). Verify both jobs pass
+- [x] 5.4 Run `npm run lint`, `npm test` and `npm run size` on Windows and Linux CI (the user pushes). Verify both jobs pass
 
 ## Workflow follow-up
 

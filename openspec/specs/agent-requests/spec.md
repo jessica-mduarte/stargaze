@@ -13,10 +13,10 @@ The dashboard SHALL let the user create requests of these kinds:
 - revise: a plan, with a message
 - implement: all tasks or up to a chosen section
 - verify
-- other: free text about a change
+- other: free text about a change or the project
 - onboard: the onboarding answers
 
-Propose and explore SHALL be available from the home page, onboard from the onboarding questionnaire, and the others from an active change's page.
+Propose and explore SHALL be on the home page, onboard on the questionnaire, project-level other on health fixes, and the rest on an active change's page.
 
 #### Scenario: Propose from the home page
 - **WHEN** the user opens "New change" on the home page, fills in the form and sends it
@@ -29,6 +29,10 @@ Propose and explore SHALL be available from the home page, onboard from the onbo
 #### Scenario: Empty request
 - **WHEN** the user sends an explore, revise or other request with no text
 - **THEN** the dashboard asks for the text and creates nothing
+
+#### Scenario: Other about the project
+- **WHEN** the user presses the fix button of the health problem "spec `agent-session` has no purpose"
+- **THEN** an other request with no change is created, asking the agent to write that spec's purpose
 
 ### Requirement: Connecting a Claude Code session
 `stargaze connect`, run inside a Claude Code session, SHALL record that session's inbox address and token for the current OpenSpec project in a file under the user's home `.stargaze/` folder, never inside the project. It SHALL then send a short test message to that session and print one line. When the session's inbox variables are missing, `connect` SHALL say so, record nothing, and point to `stargaze request wait`.
