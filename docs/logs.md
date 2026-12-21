@@ -18,7 +18,8 @@ running, Stargaze adds an entry with:
   added and removed (binary files are listed without line counts). New files count
   even if git does not track them yet; files your `.gitignore` excludes do not.
 
-Some entries are labeled in the timeline:
+Some entries carry a label, shown the same way in the timeline and on the Logs page
+("Reopened" only in the timeline):
 
 | Label                                    | Meaning                                                                                                                                                              |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

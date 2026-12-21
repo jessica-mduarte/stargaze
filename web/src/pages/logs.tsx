@@ -4,6 +4,7 @@ import { useApi } from '../api/hooks';
 import type { LogSearchResponse } from '../api/types';
 import { WarningList } from '../components/progress';
 import { formatTime, formatTotals } from '../log/timeline';
+import { LogLabels } from '../log/labels';
 
 /*
  * Every change's implementation log in one list, newest first, searchable by task text,
@@ -62,9 +63,7 @@ export function LogsPage() {
           </select>
         </label>
       </form>
-      {search.error && !data && (
-        <p class="text-warning">Could not search the logs: {search.error}</p>
-      )}
+      {search.error && !data && <p class="text-error">Could not search the logs: {search.error}</p>}
       {data && <Results data={data} query={debounced} />}
     </div>
   );
@@ -104,7 +103,7 @@ function Results({ data, query }: { data: LogSearchResponse; query: string }) {
               data-result
             >
               <p>
-                <Link href={`${base}/log`} class="font-semibold">
+                <Link href={`${base}/log`} class="font-mono font-semibold">
                   {change.name}
                 </Link>
                 {change.archived && <span class="text-text-muted"> (archived)</span>}
@@ -115,9 +114,9 @@ function Results({ data, query }: { data: LogSearchResponse; query: string }) {
               <p class="text-text-muted">
                 {formatTime(entry.at)}
                 {entry.type === 'note' && ' · note'}
-                {entry.type === 'reconciled' && ' · completed while the dashboard was closed'}
                 {entry.totals && ` · ${formatTotals(entry.totals)}`}
               </p>
+              <LogLabels entry={entry} />
               {entry.note && <p>{entry.note}</p>}
               {files.length > 0 && (
                 <ul aria-label="Matching files" class="font-mono text-xs">

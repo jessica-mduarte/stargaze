@@ -241,14 +241,14 @@ function EntryView({ entry }: { entry: SessionEntry }) {
     case 'tool':
       if (entry.replaced) return null;
       return (
-        <p class={`text-sm ${entry.error ? 'text-warning' : 'text-text-muted'}`}>{entry.text}</p>
+        <p class={`text-sm ${entry.error ? 'text-error' : 'text-text-muted'}`}>{entry.text}</p>
       );
     case 'prompt':
       return <PromptCard prompt={entry} />;
     case 'turn':
       if (entry.outcome === 'stopped')
         return <p class="text-sm text-text-muted">Stopped by you.</p>;
-      if (entry.outcome === 'error') return <p class="text-sm text-warning">{entry.error}</p>;
+      if (entry.outcome === 'error') return <p class="text-sm text-error">{entry.error}</p>;
       return null;
     case 'notice':
       return <p class="text-sm text-text-muted">{entry.text}</p>;

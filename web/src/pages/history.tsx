@@ -3,6 +3,7 @@ import { Link } from 'wouter-preact';
 import { useApi } from '../api/hooks';
 import type { ChangeListItem, HistoryResponse } from '../api/types';
 import { ProgressBar, WarningList } from '../components/progress';
+import { MEMBER_STATES } from '../theme/states';
 
 /** Archived changes, newest archive date first (the order the server sends). */
 export function HistoryPage() {
@@ -10,7 +11,7 @@ export function HistoryPage() {
   const [text, setText] = useState('');
   if (!history.data) {
     return history.error ? (
-      <p class="text-warning">Could not load the history: {history.error}</p>
+      <p class="text-error">Could not load the history: {history.error}</p>
     ) : (
       <p class="text-text-muted">Loading…</p>
     );
@@ -66,7 +67,7 @@ function ArchiveRow({ change }: { change: ChangeListItem }) {
   return (
     <li class="flex flex-col gap-2 rounded-md border border-border p-3" data-change={change.id}>
       <div class="flex flex-wrap items-center gap-3">
-        <Link href={`/history/${encodeURIComponent(change.id)}`} class="font-semibold">
+        <Link href={`/history/${encodeURIComponent(change.id)}`} class="font-mono font-semibold">
           {change.name}
         </Link>
         <span class="text-sm tabular-nums text-text-muted">
@@ -81,6 +82,7 @@ function ArchiveRow({ change }: { change: ChangeListItem }) {
         completed={change.progress.completed}
         total={change.progress.total}
         label={`${change.name} tasks`}
+        look={MEMBER_STATES.archived}
       />
       <WarningList warnings={change.warnings} />
     </li>

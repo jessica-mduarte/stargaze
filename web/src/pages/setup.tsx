@@ -97,7 +97,7 @@ export function SetupPage({ setup, onDone }: { setup: SetupResponse; onDone: () 
         )}
         {result && !result.ok && (
           <div role="alert" class="flex flex-col gap-2">
-            <p class="text-warning">Setup failed: {result.error}</p>
+            <p class="text-error">Setup failed: {result.error}</p>
             {result.output && (
               <pre class="overflow-x-auto whitespace-pre-wrap rounded-md border border-border-subtle p-2 font-mono text-xs">
                 {result.output}

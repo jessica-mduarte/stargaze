@@ -8,7 +8,7 @@ export function SpecsPage() {
   const specs = useApi<SpecsResponse>('/api/specs');
   if (!specs.data) {
     return specs.error ? (
-      <p class="text-warning">Could not load the specs: {specs.error}</p>
+      <p class="text-error">Could not load the specs: {specs.error}</p>
     ) : (
       <p class="text-text-muted">Loading…</p>
     );
@@ -49,7 +49,7 @@ function SpecRow({ spec }: { spec: Spec }) {
       <div class="flex flex-wrap items-center gap-3">
         <Link
           href={`/specs/${spec.id.split('/').map(encodeURIComponent).join('/')}`}
-          class="font-semibold"
+          class="font-mono font-semibold"
           title={spec.path}
         >
           {spec.id}
@@ -65,7 +65,9 @@ function SpecRow({ spec }: { spec: Spec }) {
           <ul class="flex flex-wrap gap-2" aria-label="In-flight changes">
             {spec.changes.map((id) => (
               <li key={id}>
-                <Link href={`/changes/${encodeURIComponent(id)}`}>{id}</Link>
+                <Link href={`/changes/${encodeURIComponent(id)}`} class="font-mono">
+                  {id}
+                </Link>
               </li>
             ))}
           </ul>

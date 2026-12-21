@@ -72,9 +72,13 @@ function GroupRow({ group }: { group: Group }) {
             <>
               Current:{' '}
               {currentHref ? (
-                <Link href={currentHref}>{current.name}</Link>
+                <Link href={currentHref} class="font-mono">
+                  {current.name}
+                </Link>
               ) : (
-                <span>{current.name} (planned)</span>
+                <span>
+                  <span class="font-mono">{current.name}</span> (planned)
+                </span>
               )}
             </>
           ) : group.members.length > 0 ? (

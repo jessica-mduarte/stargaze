@@ -101,14 +101,24 @@ export function StarField() {
 /**
  * A few small stars in the empty right part of a heading's line and the gap above it.
  * Put it inside a `relative` element that holds the heading; it covers the right half of
- * that element plus the 20 px above it (inside the page's own spacing, below the header).
+ * that element (or the part given by `place`) plus the 20 px above it (inside the page's own
+ * spacing, below the header).
  */
-export function StarCluster({ seed, count = 7 }: { seed: number; count?: number }) {
+export function StarCluster({
+  seed,
+  count = 7,
+  place = 'right-0 w-1/2',
+}: {
+  seed: number;
+  count?: number;
+  /** Where across the line the cluster sits, when the right half is not empty. */
+  place?: string;
+}) {
   const stars = layout(seed, count, 'x', 12);
   return (
     <div
       aria-hidden="true"
-      class="pointer-events-none absolute right-0 bottom-0 -top-5 w-1/2 select-none text-text"
+      class={`pointer-events-none absolute bottom-0 -top-5 select-none text-text ${place}`}
     >
       <Stars stars={stars} />
     </div>

@@ -134,6 +134,11 @@
   samp {
     font-family: var(--font-mono);
   }
+  /* Radio buttons, checkboxes and range inputs in the theme's accent, not the browser's blue. */
+  input,
+  progress {
+    accent-color: var(--color-accent);
+  }
   /* A visible ring on whatever the keyboard reaches, in every mode (at least 3:1). */
   :focus-visible {
     outline: 2px solid var(--color-focus);

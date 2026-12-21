@@ -86,7 +86,8 @@ test('the stargaze log command in docs/logs.md runs as written and prints the do
 
 test('the timeline labels described in docs/logs.md are the ones the page shows', () => {
   const docs = read('docs/logs.md');
-  const page = read('web/src/pages/log.tsx');
+  // The labels are drawn by web/src/log/labels.tsx from the state registry.
+  const page = read('web/src/log/labels.tsx') + read('web/src/theme/states.tsx');
   const labels = [...docs.matchAll(/^\| ([A-Z][^|]*?) +\| /gm)].map((match) =>
     match[1]!.replace(/ …$/, ''),
   );

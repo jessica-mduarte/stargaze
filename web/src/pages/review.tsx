@@ -98,7 +98,7 @@ export function useDocumentReview(changeId: string, file: string): DocumentRevie
       </div>
       {summary?.state === 'stale' && (
         <p class="text-sm text-text-muted">
-          Changed since approval: {summary.changedFiles.join(', ')}
+          Changed since approval: <span class="font-mono">{summary.changedFiles.join(', ')}</span>
         </p>
       )}
       {artifact && (

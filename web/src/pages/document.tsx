@@ -239,7 +239,7 @@ function DocumentView({
           <div ref={body}>
             {content === undefined ? (
               file.error ? (
-                <p class="text-warning">Could not load this document: {file.error}</p>
+                <p class="text-error">Could not load this document: {file.error}</p>
               ) : (
                 <p class="text-text-muted">Loading…</p>
               )

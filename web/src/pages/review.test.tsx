@@ -253,7 +253,12 @@ test('the scope state is shown, with the changed files of a stale approval', asy
   expect(
     within(panel).getByText('Changed since approval', { selector: '[data-review]' }),
   ).toBeTruthy();
-  expect(within(panel).getByText('Changed since approval: design.md')).toBeTruthy();
+  expect(
+    within(panel).getByText(
+      (_, element) =>
+        element?.tagName === 'P' && element.textContent === 'Changed since approval: design.md',
+    ),
+  ).toBeTruthy();
 });
 
 test('a refused request shows the server message', async () => {

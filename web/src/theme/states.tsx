@@ -111,6 +111,17 @@ export const REVIEW_STATES: Record<ReviewState, StateLook> = {
   },
 };
 
+/** Labels on implementation log entries: outline badges, no fill (decided 2026-12-21). */
+export type LogLabel = 'reconciled' | 'reopened' | 'shared' | 'no-git' | 'git-error';
+
+export const LOG_LABELS: Record<LogLabel, StateLook> = {
+  reconciled: { label: 'Completed while the dashboard was closed', icon: 'clock', ...OUTLINE },
+  reopened: { label: 'Reopened', icon: 'rotate-ccw', ...OUTLINE },
+  shared: { label: 'Checked in the same save', icon: 'link', ...OUTLINE },
+  'no-git': { label: 'Statistics need git', icon: 'circle-slash', ...OUTLINE },
+  'git-error': { label: 'Statistics unavailable: git failed', icon: 'circle-slash', ...OUTLINE },
+};
+
 /** The dot on the header's session button: gray when idle, amber at work or waiting, green ready. */
 export const SESSION_DOTS: Record<SessionState, string> = {
   none: GRAY.bar,

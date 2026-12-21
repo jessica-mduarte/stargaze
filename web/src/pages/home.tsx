@@ -23,7 +23,7 @@ import { StarCluster } from '../components/star-field';
 import { ReviewBadge, reviewHref } from '../components/review';
 import { RequestForm, RequestList } from '../components/requests';
 import { HealthList } from '../components/health';
-import { ValidateProject } from '../components/validate';
+import { useValidation } from '../components/validate';
 import { NextStepLine } from '../components/next-step';
 import { useGuidedSetup } from '../components/guided-setup';
 import { impactSize, type ImpactSize } from '../components/impact';
@@ -44,15 +44,11 @@ export function HomePage() {
 
   return (
     <div class="flex flex-col gap-6">
-      <div class="relative">
-        <h1 class="text-2xl font-semibold">Changes</h1>
-        <StarCluster seed={11} />
-      </div>
+      <HomeHeader />
       <Summary summary={summary} />
       {!steering && <SteeringOffer />}
-      <AskAgent />
-      <HealthList />
-      <ValidateProject />
+      {/* The steering offer above already says what the health check would. */}
+      <HealthList hide={steering ? [] : ['steering']} />
       <WarningList warnings={warnings} />
       <GroupsSection data={groups.data} />
       {changes.length === 0 ? (
@@ -61,6 +57,49 @@ export function HomePage() {
         <ChangeList changes={changes} />
       )}
     </div>
+  );
+}
+
+/*
+ * Layout C: the page title with New change, Ask and Validate beside it; their forms, the
+ * agent's requests and the validation result open under the title line.
+ */
+function HomeHeader() {
+  const [open, setOpen] = useState<RequestKind | null>(null);
+  const requests = useApi<RequestsResponse>('/api/requests');
+  const validation = useValidation();
+  const toggle = (kind: RequestKind) => setOpen(open === kind ? null : kind);
+  return (
+    <section class="flex flex-col gap-3" aria-label="Ask the agent">
+      <div class="relative flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-semibold">Changes</h1>
+        <StarCluster seed={11} place="left-[22%] w-[40%]" />
+        <div class="relative flex flex-wrap gap-2 text-sm">
+          <button
+            type="button"
+            aria-expanded={open === 'propose'}
+            onClick={() => toggle('propose')}
+            class="inline-flex items-center gap-1.5 rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast"
+          >
+            <Icon name="plus" size={14} />
+            New change
+          </button>
+          <button
+            type="button"
+            aria-expanded={open === 'explore'}
+            onClick={() => toggle('explore')}
+            class="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1"
+          >
+            <Icon name="message-circle" size={14} />
+            Ask
+          </button>
+          {validation.button}
+        </div>
+      </div>
+      {open && <RequestForm key={open} kind={open} />}
+      {validation.result}
+      {requests.data && <RequestList requests={requests.data.requests} limitFinished={5} />}
+    </section>
   );
 }
 
@@ -98,37 +137,6 @@ function SteeringOffer() {
           {setup.available ? 'All questions on one page' : "Set up the project's steering"}
         </Link>
       </div>
-    </section>
-  );
-}
-
-/** Start a new change or ask a question; the agent's open and recent requests below. */
-function AskAgent() {
-  const [open, setOpen] = useState<RequestKind | null>(null);
-  const requests = useApi<RequestsResponse>('/api/requests');
-  const toggle = (kind: RequestKind) => setOpen(open === kind ? null : kind);
-  return (
-    <section class="flex flex-col gap-3" aria-label="Ask the agent">
-      <div class="flex flex-wrap gap-2 text-sm">
-        <button
-          type="button"
-          aria-expanded={open === 'propose'}
-          onClick={() => toggle('propose')}
-          class="rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast"
-        >
-          New change
-        </button>
-        <button
-          type="button"
-          aria-expanded={open === 'explore'}
-          onClick={() => toggle('explore')}
-          class="rounded-md border border-border px-3 py-1"
-        >
-          Ask
-        </button>
-      </div>
-      {open && <RequestForm key={open} kind={open} />}
-      {requests.data && <RequestList requests={requests.data.requests} limitFinished={5} />}
     </section>
   );
 }

@@ -7,11 +7,12 @@ import { useState } from 'preact/hooks';
 
 export const TUTORIAL_KEY = 'stargaze.tutorial';
 
+/** Step texts; a path between backticks is shown in the monospace font. */
 export const TUTORIAL_STEPS: { title: string; text: string }[] = [
   {
     title: 'Steering',
     text:
-      'Start with the steering: the context in openspec/config.yaml holds the constraints every ' +
+      'Start with the steering: the context in `openspec/config.yaml` holds the constraints every ' +
       'change is planned against, such as stack, architecture and rules. Keep it short, since it ' +
       'is sent with every artifact.',
   },
@@ -73,7 +74,17 @@ export function Tutorial({
           Step {step + 1} of {TUTORIAL_STEPS.length}
         </p>
         <h2 class="text-xl font-semibold">{current.title}</h2>
-        <p>{current.text}</p>
+        <p>
+          {current.text.split('`').map((part, index) =>
+            index % 2 === 1 ? (
+              <code key={index} class="font-mono">
+                {part}
+              </code>
+            ) : (
+              part
+            ),
+          )}
+        </p>
         {step === 0 && onSetUp && (
           <button
             type="button"

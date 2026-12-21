@@ -10,6 +10,7 @@ import {
   type TaskGroup,
   type TimelineItem,
 } from '../log/timeline';
+import { LogLabels } from '../log/labels';
 
 /*
  * A change's implementation log: one block per task, its completions in time order, with
@@ -31,7 +32,7 @@ export function ChangeLogPage({ id, archived = false }: ChangeLogPageProps) {
     return (
       <div class="flex flex-col gap-2">
         <h1 class="text-2xl font-semibold">{id}</h1>
-        <p class="text-warning">Could not load this log: {failed}</p>
+        <p class="text-error">Could not load this log: {failed}</p>
       </div>
     );
   }
@@ -48,7 +49,9 @@ export function ChangeLogPage({ id, archived = false }: ChangeLogPageProps) {
             { label: 'Implementation log' },
           ]}
         />
-        <h1 class="text-2xl font-semibold">Implementation log: {change.data.name}</h1>
+        <h1 class="text-2xl font-semibold">
+          Implementation log: <span class="font-mono">{change.data.name}</span>
+        </h1>
         {archived && <p class="text-sm text-text-muted">Archived change (read-only)</p>}
         {completions.length > 0 && (
           <p class="text-sm text-text-muted" data-totals>
@@ -101,29 +104,13 @@ function TaskBlock({ group }: { group: TaskGroup }) {
 
 function Completion({ item }: { item: TimelineItem }) {
   const { entry } = item;
-  const labels = [
-    entry.type === 'reconciled' && 'Completed while the dashboard was closed',
-    item.reopened && 'Reopened',
-    entry.sharedWith &&
-      `Checked in the same save as ${entry.sharedWith}; its statistics cover both`,
-    entry.noStats === 'no-git' && 'Statistics need git',
-    entry.noStats === 'git-error' && 'Statistics unavailable: git failed',
-  ].filter((label): label is string => Boolean(label));
   return (
     <li class="flex flex-col gap-1 border-l-2 border-border pl-3 text-sm" data-entry={entry.type}>
       <p>
         <span class="text-text-muted">{formatTime(entry.at)}</span>
         {entry.totals && <span> · {formatTotals(entry.totals)}</span>}
       </p>
-      {labels.length > 0 && (
-        <ul class="flex flex-wrap gap-2" aria-label="Labels">
-          {labels.map((label) => (
-            <li key={label} class="rounded bg-surface-muted px-2 text-text-muted">
-              {label}
-            </li>
-          ))}
-        </ul>
-      )}
+      <LogLabels entry={entry} reopened={item.reopened} />
       {entry.files && entry.files.length > 0 && (
         <ul aria-label="Files" class="font-mono text-xs">
           {entry.files.map((file) => (

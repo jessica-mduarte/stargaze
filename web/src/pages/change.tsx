@@ -18,7 +18,7 @@ import type {
 import { docHref, documentList, encodePath, type DocumentEntry } from '../components/documents';
 import { ProgressBar, StateBadge, WarningList } from '../components/progress';
 import { Breadcrumbs } from '../components/breadcrumbs';
-import { ARTIFACT_STATES, CHANGE_STATES, StateMark } from '../theme/states';
+import { ARTIFACT_STATES, CHANGE_STATES, StateMark, type StateLook } from '../theme/states';
 import { GroupTags } from '../components/groups';
 import { ReviewBadge } from '../components/review';
 import { ArchiveDialog, SteeringQuestion } from '../components/archive-dialog';
@@ -44,7 +44,7 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
     return (
       <div class="flex flex-col gap-2">
         <h1 class="text-2xl font-semibold">{id}</h1>
-        <p class="text-warning">Could not load this change: {change.error}</p>
+        <p class="text-error">Could not load this change: {change.error}</p>
         <Link href={archived ? '/history' : '/'}>Back to {archived ? 'history' : 'changes'}</Link>
       </div>
     );
@@ -216,6 +216,7 @@ function Tasks({ change }: { change: Change }) {
               (task) => task.file === section.file && task.section === section.heading,
             )}
             current={change.currentTask}
+            look={CHANGE_STATES[change.state]}
             showFile={files.size > 1}
           />
         ))
@@ -229,11 +230,14 @@ function Section({
   tasks,
   current,
   showFile,
+  look,
 }: {
   section: SectionProgress;
   tasks: Task[];
   current: Task | null;
   showFile: boolean;
+  /** The change's state: its bars fill in that state's color. */
+  look: StateLook;
 }) {
   const isCurrent = sameSection(current, section);
   const title = section.heading ?? 'Tasks';
@@ -252,7 +256,12 @@ function Section({
           <span class="rounded-sm border border-accent px-2 text-xs text-accent">Current</span>
         )}
       </div>
-      <ProgressBar completed={section.completed} total={section.total} label={`${title} tasks`} />
+      <ProgressBar
+        completed={section.completed}
+        total={section.total}
+        label={`${title} tasks`}
+        look={look}
+      />
       <ul class="flex flex-col gap-1">
         {tasks.map((task) => (
           <TaskRow
@@ -324,7 +333,7 @@ function Deltas({
         <ul class="flex flex-col gap-2">
           {deltas.map((delta) => (
             <li key={delta.id} class="rounded-md border border-border p-3" data-delta={delta.id}>
-              <Link href={docHref(docsBase, change, delta.path)} class="font-semibold">
+              <Link href={docHref(docsBase, change, delta.path)} class="font-mono font-semibold">
                 {delta.id}
               </Link>
               <dl class="mt-1 flex flex-col gap-1 text-sm">

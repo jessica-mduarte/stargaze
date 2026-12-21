@@ -2,13 +2,18 @@
 
 Stargaze is a live web dashboard for [OpenSpec](https://github.com/Fission-AI/OpenSpec) projects.
 
-> **Status:** under active development. The dashboard, approvals, implementation logs, change groups and agent actions work; the visual design is in progress. Built features are specified in [`openspec/specs/`](openspec/specs/), planned ones in [`openspec/changes/`](openspec/changes/).
+> **Status:** under active development. The dashboard, approvals, implementation logs, change groups and agent actions work, with light and dark modes. Built features are specified in [`openspec/specs/`](openspec/specs/), planned ones in [`openspec/changes/`](openspec/changes/).
 
 ## Principles
 
 1. **Simple setup.** One command in the project opens the dashboard: no configuration files, no MCP server, no project conversion.
 2. **No extra tokens.** The dashboard reads the project files directly; the agent never reports progress just to update a page.
 3. **Compatible with existing projects.** It works with projects that already use OpenSpec and respects the flexibility of its workflow.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
+  <img alt="The Stargaze home page: changes grouped by state, each with its next step, task progress, spec impact and documents" src="docs/images/home-light.png">
+</picture>
 
 ## Features
 
@@ -47,7 +52,9 @@ node path/to/stargaze/dist/cli/index.js path/to/your-project
 
 Stargaze looks for an `openspec/` folder in that folder or one of its parents, prints the dashboard's address (`http://127.0.0.1:4747/` unless that port is busy) and opens it in your browser. If none is found, the dashboard opens a setup page for the folder instead (see [`docs/guidance.md`](docs/guidance.md)); your home folder and drive roots are never set up. Press Ctrl+C to stop it. Running it again in the same project while it is open just opens the running dashboard.
 
-The interface uses a placeholder theme until the visual design is complete.
+The dashboard follows the system's light or dark mode; the switch at the right of the top bar changes it, and the browser remembers the choice.
+
+The npm package is about 180 kB (520 kB unpacked). About 45 kB of that is the visual design: the JetBrains Mono font (31 kB), the icons, the favicons and their licenses. All of it is served by Stargaze itself, so the dashboard works offline and loads nothing from other hosts.
 
 ### Options
 

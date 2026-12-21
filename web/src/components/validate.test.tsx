@@ -40,6 +40,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** A failing item's list entry, found by its title line (the name is set apart in monospace). */
+const itemTitled = (title: string) =>
+  screen
+    .getByText((_, element) => element?.tagName === 'P' && element.textContent === title)
+    .closest('li')!;
+
 const press = async () => fireEvent.click(await screen.findByRole('button', { name: 'Validate' }));
 
 test('nothing runs until the user presses Validate, which shows it is running', async () => {
@@ -79,10 +85,10 @@ test('spec scenario: a failing change is listed with its issue and a revise fix'
   expect((await screen.findByRole('status')).textContent).toBe(
     '2 of 5 items fail strict validation.',
   );
-  const change = screen.getByText('Change add-login').closest('li')!;
+  const change = itemTitled('Change add-login');
   expect(change.textContent).toContain('ERROR user-auth/spec.md: Requirement has no scenario');
   fireEvent.click(within(change).getByRole('button', { name: 'Ask the agent to fix it' }));
-  const spec = screen.getByText('Spec user-auth').closest('li')!;
+  const spec = itemTitled('Spec user-auth');
   fireEvent.click(within(spec).getByRole('button', { name: 'Ask the agent to fix it' }));
   await waitFor(() => expect(posts).toHaveLength(3));
   expect(posts.slice(1)).toEqual([

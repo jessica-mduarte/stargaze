@@ -141,7 +141,7 @@ export function NextStepLine({
           ),
         )
       )}
-      {error && <span class="text-warning">{error}</span>}
+      {error && <span class="text-error">{error}</span>}
     </p>
   );
 }
@@ -195,7 +195,7 @@ export function SplitHint({
           Ask how to split it
         </button>
       )}
-      {error && <span class="text-warning">{error}</span>}
+      {error && <span class="text-error">{error}</span>}
     </aside>
   );
 }
