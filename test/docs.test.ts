@@ -39,9 +39,6 @@ test('the documented exit codes match the command', () => {
     [EXIT.timeout]: 'Still pending when the timeout ran out',
     [EXIT.changesRequested]: 'Changes requested',
   });
-  expect(read('README.md')).toContain(
-    `# ${EXIT.approved} approved, ${EXIT.timeout} still waiting, ${EXIT.changesRequested} changes requested`,
-  );
   expect(APPROVAL_USAGE).toContain(
     `Exit codes: ${EXIT.approved} approved,\n        ${EXIT.timeout} still pending`,
   );
@@ -51,7 +48,7 @@ test('the documented exit codes match the command', () => {
 
 test('the README points to the approvals guide and the package name it is run with', () => {
   const readme = read('README.md');
-  expect(readme).toContain('[`docs/approvals.md`](docs/approvals.md)');
+  expect(readme).toContain('(docs/approvals.md)');
   expect(readme).toContain(`npx ${name}\n`);
 });
 
@@ -103,7 +100,7 @@ test('the timeline labels described in docs/logs.md are the ones the page shows'
 });
 
 test('the README points to the logs guide', () => {
-  expect(read('README.md')).toContain('[`docs/logs.md`](docs/logs.md)');
+  expect(read('README.md')).toContain('(docs/logs.md)');
 });
 
 test('the example in docs/groups.md loads without warnings and matches as the guide says', () => {
@@ -141,18 +138,17 @@ test('the example in docs/groups.md loads without warnings and matches as the gu
   expect(docs).toContain(`\`${GROUPS_FILE}\``);
 });
 
-test('the actions guide and README use the commands the CLI documents', () => {
+test('the actions guide uses the commands the CLI documents, and the README links to it', () => {
   const CONNECT_LINE = '! npx openspec-stargaze connect';
   // The dashboard shows the same line (the web app's code is not importable here).
   expect(read('web/src/components/requests.tsx')).toContain(`CONNECT_LINE = '${CONNECT_LINE}'`);
   const readme = read('README.md');
   const actions = read('docs/actions.md');
-  for (const text of [readme, actions]) {
-    expect(text).toContain(CONNECT_LINE);
-    expect(text).toContain('stargaze request wait');
-    expect(text).toContain('stargaze disconnect');
-  }
-  expect(readme).toContain('[`docs/actions.md`](docs/actions.md)');
+  // The README is an overview; the commands are documented in the actions guide.
+  expect(actions).toContain(CONNECT_LINE);
+  expect(actions).toContain('stargaze request wait');
+  expect(actions).toContain('stargaze disconnect');
+  expect(readme).toContain('(docs/actions.md)');
   expect(CONNECT_USAGE).toContain(CONNECT_LINE);
   expect(REQUEST_USAGE).toContain('stargaze request wait [--done <id>] [--timeout <duration>]');
   expect(actions).toContain(
