@@ -4,8 +4,17 @@
  * https://github.com/JetBrains/JetBrainsMono), converted to outlines: no font file ships.
  */
 
-/** A four-pointed star shaped like a diamond. */
-export function StarMark({ size = 18 }: { size?: number }) {
+/*
+ * The mark (decided 2026-12-21): a solid eye tilted up to the right, with a round pupil cut
+ * out and a five-pointed star in it, looking up at the stars. The pupil is a hole in the
+ * eye's path (even-odd fill), so the background shows through without a mask.
+ */
+const EYE_PATH =
+  'M0.5 12C4.64 0.5 19.36 0.5 23.5 12C19.36 23.5 4.64 23.5 0.5 12ZM8.7 11.3a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z';
+const STAR_PATH =
+  'M14.94 8.67L14.51 10.81L16.31 12.05L14.14 12.30L13.52 14.39L12.61 12.40L10.43 12.46L12.04 10.99L11.31 8.93L13.21 10.00Z';
+
+export function EyeMark({ size = 18 }: { size?: number }) {
   return (
     <svg
       width={size}
@@ -15,7 +24,10 @@ export function StarMark({ size = 18 }: { size?: number }) {
       focusable="false"
       class="shrink-0"
     >
-      <path d="M12 0 L15 9 L24 12 L15 15 L12 24 L9 15 L0 12 L9 9 Z" fill="currentColor" />
+      <g transform="rotate(-32 12 12)" fill="currentColor">
+        <path d={EYE_PATH} fill-rule="evenodd" />
+        <path d={STAR_PATH} />
+      </g>
     </svg>
   );
 }

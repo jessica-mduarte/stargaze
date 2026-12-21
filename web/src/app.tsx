@@ -6,7 +6,7 @@ import { LiveContext, useApi, useConnection } from './api/hooks';
 import { LiveData, type LiveOptions } from './api/live';
 import type { ProjectResponse, SetupResponse } from './api/types';
 import { ColorModeToggle } from './components/color-mode';
-import { StarMark, Wordmark } from './components/logo';
+import { EyeMark, Wordmark } from './components/logo';
 import { StarField } from './components/star-field';
 import { Tutorial, tutorialDismissed } from './components/tutorial';
 import { GuidedSetup, GuidedSetupContext } from './components/guided-setup';
@@ -141,7 +141,6 @@ function Shell({ children }: { children: ComponentChildren }) {
     <GuidedSetupContext.Provider value={{ available: empty, open: openSetup }}>
       <SessionPanelProvider>
         <div class="min-h-screen bg-surface text-text">
-          <StarField />
           <TopBar
             project={project.data?.name}
             menuOpen={menuOpen}
@@ -163,8 +162,11 @@ function Shell({ children }: { children: ComponentChildren }) {
           )}
 
           <div class="flex items-start">
-            <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">
-              <div class="mx-auto max-w-[72rem]">{children}</div>
+            <main class="@container min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">
+              <div class="relative mx-auto max-w-[72rem]">
+                <StarField />
+                {children}
+              </div>
             </main>
             <SessionPanel />
           </div>
@@ -211,7 +213,7 @@ function TopBar({
     <header class="sticky top-0 z-20 border-b border-border-subtle bg-surface">
       <div class="flex h-14 items-center gap-4 px-4 sm:px-6 lg:gap-6">
         <Link href="/" class="flex shrink-0 items-center gap-2">
-          <StarMark size={22} />
+          <EyeMark size={22} />
           <Wordmark height={20} />
         </Link>
         {project && <span class="truncate text-sm text-text-muted">{project}</span>}

@@ -101,7 +101,7 @@ export const DELTA_STATES: Record<Operation, StateLook> = {
 
 export const REVIEW_STATES: Record<ReviewState, StateLook> = {
   none: { label: 'Not reviewed', icon: 'circle', ...OUTLINE },
-  pending: { label: 'Awaiting review', icon: 'eye', ...CYAN },
+  pending: { label: 'Awaiting review', icon: 'scan-eye', ...CYAN },
   approved: { label: 'Approved', icon: 'check', ...GREEN },
   stale: { label: 'Changed since approval', icon: 'clock', ...ORANGE },
   'changes-requested': {

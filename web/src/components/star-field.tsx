@@ -1,15 +1,17 @@
 /*
- * Decorative text stars: in the side margins outside the content column, and in small
- * clusters in empty space beside headings. Four-pointed shapes first, plus small specks.
+ * Decorative text stars: in the side margins outside the content column (never over it:
+ * decided 2026-12-21), and in small
+ * clusters in empty space beside headings: five-pointed stars, like the one in the logo's
+ * pupil, plus small specks (decided 2026-12-21).
  * They take the text color (dark in light mode, light in dark mode), are hidden from
  * assistive technology and pointer events, and never cross the header. Layouts come from
  * fixed seeds, so they are the same on every visit.
  */
 
-const GLYPHS = ['✦', '✦', '✧', '✧', '⊹', '⊹', '✢', '+', '·', '·'];
+const GLYPHS = ['★', '★', '★', '☆', '☆', '+', '+', '·', '·', '·'];
 const PER_SIDE = 18;
-/** Room kept free under the top of the window, so no margin star sits by the header. */
-const HEADER_CLEARANCE = '4rem';
+/** Room kept free at the top of each margin, below the header. */
+const TOP_CLEARANCE = '1rem';
 
 interface Star {
   glyph: string;
@@ -80,7 +82,20 @@ const SIDES = [
   { side: 'right', stars: layout(42, PER_SIDE, 'y', 22) },
 ] as const;
 
-/** Stars in both side margins, when the window is wide enough to have them. */
+/*
+ * The margins are measured from <main>, a size container (`@container`) whose content box
+ * holds the 72rem column centered, inside 1.5rem of padding. Each margin box ends 1rem
+ * before the column and starts at the edge of <main>, so it fits whether or not the session
+ * panel takes part of the window; stars are clipped at its edges, so none reaches the
+ * content. The box runs the column's full height and its stars stay in view while scrolling
+ * (sticky below the 3.5rem header).
+ */
+const MARGIN_WIDTH = 'calc((100cqw - 72rem) / 2 + 0.5rem)';
+
+/**
+ * Stars in both side margins, when <main> is wide enough to have them. Put it inside the
+ * `relative` content column.
+ */
 export function StarField() {
   return (
     <>
@@ -88,10 +103,15 @@ export function StarField() {
         <div
           key={side}
           aria-hidden="true"
-          class="pointer-events-none fixed inset-y-0 hidden select-none overflow-hidden text-text min-[1120px]:block"
-          style={{ [side]: 0, width: 'calc((100vw - 64rem) / 2)' }}
+          class="pointer-events-none absolute inset-y-0 hidden select-none overflow-clip text-text @min-[75rem]:block"
+          style={{
+            [side === 'left' ? 'right' : 'left']: 'calc(100% + 1rem)',
+            width: MARGIN_WIDTH,
+          }}
         >
-          <Stars stars={stars} top={HEADER_CLEARANCE} />
+          <div class="sticky top-14 h-[calc(100vh-3.5rem)]">
+            <Stars stars={stars} top={TOP_CLEARANCE} />
+          </div>
         </div>
       ))}
     </>

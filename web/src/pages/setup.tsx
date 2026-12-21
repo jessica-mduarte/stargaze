@@ -4,7 +4,7 @@ import { useLive } from '../api/hooks';
 import { postJson } from '../api/post';
 import type { InitResult, SetupResponse } from '../api/types';
 import { AgentPicker, agentBody, SKILLS_DIRS, useAgentChoice } from '../components/agent-choice';
-import { StarMark, Wordmark } from '../components/logo';
+import { EyeMark, Wordmark } from '../components/logo';
 
 /*
  * Setup mode (add-project-onboarding D1-D3): the folder has no `openspec/` yet. The page
@@ -46,7 +46,7 @@ export function SetupPage({ setup, onDone }: { setup: SetupResponse; onDone: () 
     <div class="min-h-screen bg-surface text-text">
       <header class="border-b border-border">
         <div class="mx-auto flex max-w-3xl items-center gap-2 px-6 py-3">
-          <StarMark size={22} />
+          <EyeMark size={22} />
           <Wordmark height={20} />
         </div>
       </header>
