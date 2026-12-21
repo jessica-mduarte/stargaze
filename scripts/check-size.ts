@@ -1,4 +1,4 @@
-// Fails when Stargaze grows past size-budget.json. Run after `npm run build` with `npm run size`.
+// Fails when Stargaze grows past scripts/size-budget.json. Run after `npm run build` with `npm run size`.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -31,7 +31,7 @@ function gzipTotal(files: string[]): number {
   return files.reduce((sum, file) => sum + gzipSync(readFileSync(file), { level: 9 }).length, 0);
 }
 
-const budget = readJson<SizeBudget>(join(ROOT, 'size-budget.json'));
+const budget = readJson<SizeBudget>(join(ROOT, 'scripts', 'size-budget.json'));
 const pkg = readJson<{ dependencies?: Record<string, string> }>(join(ROOT, 'package.json'));
 const installed = Object.keys(pkg.dependencies ?? {});
 

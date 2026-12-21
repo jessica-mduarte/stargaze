@@ -23,7 +23,7 @@
     "lint:colors": "node scripts/check-colors.ts",
     "size": "node scripts/check-size.ts",
     "smoke": "node scripts/smoke-pack.ts",
-    "typecheck": "tsc -p tsconfig.check.json && tsc -p web/tsconfig.json && tsc -p test/web/tsconfig.json"
+    "typecheck": "tsc -p test/tsconfig.json && tsc -p web/tsconfig.json && tsc -p test/web/tsconfig.json"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -45,5 +45,9 @@
     "chokidar": "^6.0.1",
     "open": "^11.0.4",
     "yaml": "^2.9.1"
+  },
+  "prettier": {
+    "singleQuote": true,
+    "printWidth": 100
   }
 }

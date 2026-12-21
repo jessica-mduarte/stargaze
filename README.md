@@ -2,10 +2,10 @@
 
 A live web dashboard for [OpenSpec](https://github.com/Fission-AI/OpenSpec) projects: follow every change, review plans and drive your coding agent from the browser.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
-  <img alt="The Stargaze home page: changes grouped by state, each with its next step, task progress, spec impact and documents" src="docs/images/home-light.png">
-</picture>
+<p>
+  <img width="49%" alt="The Stargaze home page in dark mode: changes grouped by state, each with its next step, task progress, spec impact and documents" src="docs/images/home-dark.png">
+  <img width="49%" alt="The same home page in light mode" src="docs/images/home-light.png">
+</p>
 
 - **No setup:** one command in an OpenSpec project; no config files, no MCP server.
 - **No extra tokens:** the dashboard reads the project files directly.

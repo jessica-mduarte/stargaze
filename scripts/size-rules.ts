@@ -1,4 +1,4 @@
-// Rules for `npm run size`: the approved weight of Stargaze lives in size-budget.json.
+// Rules for `npm run size`: the approved weight of Stargaze lives in scripts/size-budget.json.
 
 export interface SizeBudget {
   runtimeDependencies: string[];

@@ -1,0 +1,15 @@
+{
+  // Type-checks the server code, scripts and tests together (no output). The page tests in
+  // ./web have their own settings.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["../src", ".", "../scripts", "../vite.config.ts"],
+  "exclude": ["fixtures", "web"]
+}
