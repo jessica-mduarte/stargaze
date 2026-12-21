@@ -139,6 +139,16 @@
   progress {
     accent-color: var(--color-accent);
   }
+  /* A pointing hand over everything that can be clicked (Tailwind's reset leaves buttons
+     with the arrow); disabled controls keep the arrow. */
+  button:not(:disabled),
+  [role='button'],
+  summary,
+  select:not(:disabled),
+  input:is([type='checkbox'], [type='radio'], [type='range'], [type='file']):not(:disabled),
+  label:has(> input:is([type='checkbox'], [type='radio']):not(:disabled)) {
+    cursor: pointer;
+  }
   /* A visible ring on whatever the keyboard reaches, in every mode (at least 3:1). */
   :focus-visible {
     outline: 2px solid var(--color-focus);

@@ -9,7 +9,7 @@
  */
 
 const GLYPHS = ['★', '★', '★', '☆', '☆', '+', '+', '·', '·', '·'];
-const PER_SIDE = 18;
+const PER_SIDE = 30;
 /** Room kept free at the top of each margin, below the header. */
 const TOP_CLEARANCE = '1rem';
 
@@ -50,7 +50,7 @@ function layout(seed: number, count: number, spread: 'x' | 'y', maxSize: number)
       y: spread === 'y' ? band : free,
       // Squaring the random value skews sizes toward small.
       size: speck ? 5 + next() * 5 : 6 + next() ** 2 * (maxSize - 6),
-      opacity: 0.3 + next() * 0.6,
+      opacity: 0.55 + next() * 0.45,
     };
   });
 }
@@ -63,8 +63,8 @@ function Stars({ stars, top = '0px' }: { stars: Star[]; top?: string }) {
           key={index}
           class="absolute leading-none"
           style={{
-            left: `${(star.x * 100).toFixed(1)}%`,
-            // Kept inside the box: the star's own size is taken off the free height.
+            // Kept inside the box: the star's own size is taken off the free width and height.
+            left: `calc((100% - ${star.size.toFixed(1)}px) * ${star.x.toFixed(3)})`,
             top: `calc(${top} + (100% - ${top} - ${star.size.toFixed(1)}px) * ${star.y.toFixed(3)})`,
             fontSize: `${star.size.toFixed(1)}px`,
             opacity: star.opacity.toFixed(2),
@@ -78,8 +78,8 @@ function Stars({ stars, top = '0px' }: { stars: Star[]; top?: string }) {
 }
 
 const SIDES = [
-  { side: 'left', stars: layout(7, PER_SIDE, 'y', 22) },
-  { side: 'right', stars: layout(42, PER_SIDE, 'y', 22) },
+  { side: 'left', stars: layout(7, PER_SIDE, 'y', 30) },
+  { side: 'right', stars: layout(42, PER_SIDE, 'y', 30) },
 ] as const;
 
 /*
@@ -126,7 +126,7 @@ export function StarField() {
  */
 export function StarCluster({
   seed,
-  count = 7,
+  count = 10,
   place = 'right-0 w-1/2',
 }: {
   seed: number;
@@ -134,7 +134,7 @@ export function StarCluster({
   /** Where across the line the cluster sits, when the right half is not empty. */
   place?: string;
 }) {
-  const stars = layout(seed, count, 'x', 12);
+  const stars = layout(seed, count, 'x', 16);
   return (
     <div
       aria-hidden="true"
