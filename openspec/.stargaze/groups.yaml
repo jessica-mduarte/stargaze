@@ -9,3 +9,15 @@ groups:
       - add-implementation-logs
       - add-change-groups
       - add-visual-design
+  - id: v2
+    title: Stargaze v2
+    description: The workflow harness around the user's own agent
+    changes:
+      - add-workflow-phases
+      - add-verify-checks
+      - add-phase-permissions
+      - add-stepwise-apply
+      - add-change-sessions
+      - add-change-record
+      - add-harness-health-checks
+      - add-capture-lessons

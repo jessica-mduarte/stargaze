@@ -68,15 +68,17 @@ const GRAY = {
   ink: 'text-ink-gray',
   bar: 'bg-ink-gray',
 };
+/** Progress bars of active changes share one gradient fill; the badge still tells the state. */
+const PROGRESS = 'bg-progress';
 /** No fill: states that are not there yet (planned, not reviewed). */
-const OUTLINE = { badge: 'border-text text-text', ink: 'text-text', bar: 'bg-accent' };
+const OUTLINE = { badge: 'border-text text-text', ink: 'text-text', bar: PROGRESS };
 const DASHED = { ...OUTLINE, badge: 'border-text border-dashed text-text' };
 
 export const CHANGE_STATES: Record<ChangeState, StateLook> = {
-  planning: { label: 'Planning', icon: 'pencil', ...VIOLET },
-  ready: { label: 'Ready', icon: 'circle-dot', ...BLUE },
-  'in-progress': { label: 'In progress', icon: 'loader-circle', ...AMBER },
-  complete: { label: 'Complete', icon: 'circle-check', ...GREEN },
+  planning: { label: 'Planning', icon: 'pencil', ...VIOLET, bar: PROGRESS },
+  ready: { label: 'Ready', icon: 'circle-dot', ...BLUE, bar: PROGRESS },
+  'in-progress': { label: 'In progress', icon: 'loader-circle', ...AMBER, bar: PROGRESS },
+  complete: { label: 'Complete', icon: 'circle-check', ...GREEN, bar: PROGRESS },
 };
 
 export const MEMBER_STATES: Record<MemberState, StateLook> = {
@@ -122,14 +124,17 @@ export const LOG_LABELS: Record<LogLabel, StateLook> = {
   'git-error': { label: 'Statistics unavailable: git failed', icon: 'circle-slash', ...OUTLINE },
 };
 
-/** The dot on the header's session button: gray when idle, amber at work or waiting, green ready. */
+/**
+ * The dot on the header's session button: gray when idle, amber at work, green ready, and the
+ * accent with a soft glow while the agent waits for the user.
+ */
 export const SESSION_DOTS: Record<SessionState, string> = {
   none: GRAY.bar,
   stopped: GRAY.bar,
   ended: GRAY.bar,
   starting: AMBER.bar,
   busy: AMBER.bar,
-  waiting: AMBER.bar,
+  waiting: 'bg-accent ring-3 ring-accent/25',
   ready: GREEN.bar,
 };
 

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <style>
-    g { fill: #0a0a0a; }
-    @media (prefers-color-scheme: dark) { g { fill: #dcdcdc; } }
+    g { fill: #2f4550; }
+    @media (prefers-color-scheme: dark) { g { fill: #e0e1dd; } }
   </style>
   <g transform="rotate(-32 12 12)">
     <path fill-rule="evenodd" d="M0.5 12C4.64 0.5 19.36 0.5 23.5 12C19.36 23.5 4.64 23.5 0.5 12ZM8.7 11.3a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" />

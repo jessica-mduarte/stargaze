@@ -26,7 +26,7 @@ export function ProgressBar({
   completed: number;
   total: number;
   label: string;
-  /** Fill the bar in this state's color; plain accent without one. */
+  /** Fill the bar in this state's color; the progress gradient without one. */
   look?: StateLook;
 }) {
   const value = percent(completed, total);
@@ -40,7 +40,7 @@ export function ProgressBar({
         aria-valuenow={value}
         class="h-2 flex-1 overflow-hidden rounded-sm bg-surface-muted"
       >
-        <div class={`h-full ${look?.bar ?? 'bg-accent'}`} style={{ width: `${value}%` }} />
+        <div class={`h-full ${look?.bar ?? 'bg-progress'}`} style={{ width: `${value}%` }} />
       </div>
       <span class="w-14 text-right text-sm tabular-nums text-text-muted">
         {total === 0 ? 'No tasks' : `${completed}/${total}`}

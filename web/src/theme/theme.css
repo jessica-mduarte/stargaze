@@ -21,50 +21,60 @@
   --shadow-*: initial;
 
   /*
-   * Mostly black and white. Color in badges, and (decided 2026-12-18) in state icons, progress
-   * bars, warnings, errors and diff lines. Light values here, dark ones in [data-theme='dark']
-   * below. Badge fills are the same in both modes, with dark text.
+   * Light mode is "Monochrome sky" and dark mode is "Deep sea" (decided 2026-12-21). The base
+   * colors come from those palettes. The eight badge hues are pastels tuned to sit with them,
+   * with warm tones (sand, apricot, clay, pistachio, mauve) added so that neighbouring states
+   * stay easy to tell apart. Color is used in badges, state icons, progress bars, warnings,
+   * errors and diff lines. Light values here, dark ones in [data-theme='dark'] below.
    */
 
-  /* Base colors */
-  --color-surface: #ffffff;
-  --color-surface-muted: #f0f0f0;
-  --color-text: #0a0a0a;
-  --color-text-muted: #595959;
-  --color-border: #0a0a0a;
-  --color-border-subtle: #d9d9d9;
-  --color-accent: #0a0a0a;
+  /* Base colors: Ghost White, Charcoal Blue and Blue Slate */
+  --color-surface: #f4f4f9;
+  --color-surface-muted: #eaedf2;
+  --color-text: #2f4550;
+  --color-text-muted: #4e6470;
+  --color-border: #2f4550;
+  --color-border-subtle: #d3dbe0;
+  /* The accent comes from the "Electric blues" palette (decided 2026-12-21): main buttons, links,
+     current items, open prompts and the focus ring. A deepened Crayola Blue in light mode,
+     because the palette's own blues are too light for white text. */
+  --color-accent: #3a56d4;
   --color-accent-contrast: #ffffff;
-  --color-focus: #0a0a0a;
+  --color-focus: #3a56d4;
   --color-warning: var(--color-ink-amber);
   --color-error: var(--color-ink-red);
 
   /* Badge fills (the only hues) and the text on them */
-  --color-badge-text: #0a0a0a;
-  --color-badge-violet: #b794f6;
-  --color-badge-blue: #63b3ed;
-  --color-badge-amber: #f6c343;
-  --color-badge-green: #5fd38d;
-  --color-badge-cyan: #4fd1c5;
-  --color-badge-orange: #f6965a;
-  --color-badge-red: #f47c7c;
-  --color-badge-gray: #b3b3b3;
+  --color-badge-text: #162730;
+  --color-badge-violet: #c9b9e8;
+  --color-badge-blue: #a9c4ec;
+  --color-badge-amber: #f2cd86;
+  --color-badge-green: #bcdb92;
+  --color-badge-cyan: #b8dbd9;
+  --color-badge-orange: #f2b088;
+  --color-badge-red: #efa59b;
+  --color-badge-gray: #cfd6db;
 
   /* Ink: each badge hue darkened (light mode) to be readable as text, icons and bars */
-  --color-ink-violet: #6b46c1;
-  --color-ink-blue: #1d6fb8;
-  --color-ink-amber: #8a5a00;
-  --color-ink-green: #1e7a46;
-  --color-ink-cyan: #0f766e;
-  --color-ink-orange: #b4510f;
-  --color-ink-red: #b42318;
-  --color-ink-gray: #595959;
+  --color-ink-violet: #68499f;
+  --color-ink-blue: #2b5d99;
+  --color-ink-amber: #875400;
+  --color-ink-green: #43661c;
+  --color-ink-cyan: #1d6563;
+  --color-ink-orange: #a14a14;
+  --color-ink-red: #a6372a;
+  --color-ink-gray: #4e6470;
+
+  /* Progress bars: Aquamarine to Sky Aqua to Crayola Blue, the same in both modes */
+  --color-progress-from: #73fbd3;
+  --color-progress-via: #59d2fe;
+  --color-progress-to: #5c7aff;
 
   /* Which state uses which fill, ink and icon is decided in ./states.tsx (the state registry). */
 
   /* Diff lines (backgrounds), with their +/− marks */
-  --color-diff-added: #e7f6ec;
-  --color-diff-removed: #fde8e8;
+  --color-diff-added: #e0efd9;
+  --color-diff-removed: #f6e0dc;
 
   /* Spec structure */
   --color-spec-requirement: var(--color-text);
@@ -120,6 +130,16 @@
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* The fill of a progress bar (`bg-progress`), used by the state registry. */
+@utility bg-progress {
+  background-image: linear-gradient(
+    90deg,
+    var(--color-progress-from),
+    var(--color-progress-via) 45%,
+    var(--color-progress-to)
+  );
+}
+
 @layer base {
   body {
     font-size: var(--text-base);
@@ -157,27 +177,38 @@
   }
 }
 
-/* Dark mode: softer than pure black and white, to be easy on the eyes. */
+/* Dark mode: "Deep sea". Ink Black and Prussian Blue surfaces, Alabaster text. */
 [data-theme='dark'] {
   color-scheme: dark;
-  --color-surface: #161616;
-  --color-surface-muted: #212121;
-  --color-text: #dcdcdc;
-  --color-text-muted: #9a9a9a;
-  --color-border: #707070;
-  --color-border-subtle: #2c2c2c;
-  --color-accent: #cfcfcf;
-  --color-accent-contrast: #161616;
-  --color-focus: #cfcfcf;
-  /* On graphite the badge hues themselves are readable */
-  --color-ink-violet: #b794f6;
-  --color-ink-blue: #63b3ed;
-  --color-ink-amber: #f6c343;
-  --color-ink-green: #5fd38d;
-  --color-ink-cyan: #4fd1c5;
-  --color-ink-orange: #f6965a;
-  --color-ink-red: #f47c7c;
-  --color-ink-gray: #b3b3b3;
-  --color-diff-added: #16301f;
-  --color-diff-removed: #3a1d1d;
+  --color-surface: #0d1b2a;
+  --color-surface-muted: #1b263b;
+  --color-text: #e0e1dd;
+  --color-text-muted: #8a9fb9;
+  --color-border: #778da9;
+  --color-border-subtle: #2a3a52;
+  /* Accent: Aquamarine, from the "Electric blues" palette */
+  --color-accent: #73fbd3;
+  --color-accent-contrast: #0d1b2a;
+  --color-focus: #73fbd3;
+  /* Badge fills: the same hues, a little deeper, with Ink Black text */
+  --color-badge-text: #0d1b2a;
+  --color-badge-violet: #ad9de0;
+  --color-badge-blue: #8fb2de;
+  --color-badge-amber: #e9c47c;
+  --color-badge-green: #add08c;
+  --color-badge-cyan: #80c6c1;
+  --color-badge-orange: #eba47c;
+  --color-badge-red: #e9918a;
+  --color-badge-gray: #8a9fb9;
+  /* On Ink Black the badge hues themselves are readable */
+  --color-ink-violet: #ad9de0;
+  --color-ink-blue: #8fb2de;
+  --color-ink-amber: #e9c47c;
+  --color-ink-green: #add08c;
+  --color-ink-cyan: #80c6c1;
+  --color-ink-orange: #eba47c;
+  --color-ink-red: #e9918a;
+  --color-ink-gray: #8a9fb9;
+  --color-diff-added: #173329;
+  --color-diff-removed: #3b2128;
 }

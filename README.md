@@ -34,7 +34,7 @@ A live web dashboard for [OpenSpec](https://github.com/Fission-AI/OpenSpec) proj
 You need Node.js 22 or newer. Install the latest release, then run `stargaze` inside any OpenSpec project:
 
 ```bash
-npm install -g https://github.com/jessica-mduarte/stargaze/releases/download/v1.0.0/openspec-stargaze-1.0.0.tgz
+npm install -g https://github.com/jessica-mduarte/stargaze/releases/download/v1.1.0/openspec-stargaze-1.1.0.tgz
 stargaze
 ```
 
