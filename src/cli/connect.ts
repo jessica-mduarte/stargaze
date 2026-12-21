@@ -7,8 +7,8 @@ import { deliver } from '../stargaze/inbox.js';
 
 /*
  * `stargaze connect` and `stargaze disconnect`: which Claude Code session receives the
- * dashboard's requests. `connect` runs inside the session (typed as `! npx openspec-stargaze
- * connect`, which costs no tokens), reads the session's inbox from the environment Claude
+ * dashboard's requests. `connect` runs inside the session (typed as `! stargaze connect`,
+ * which costs no tokens), reads the session's inbox from the environment Claude
  * Code gives its shell commands, records it in the home folder and sends one test message.
  * Output is a single line.
  */
@@ -16,7 +16,7 @@ import { deliver } from '../stargaze/inbox.js';
 export const CONNECT_USAGE = `Usage: stargaze connect
        stargaze disconnect
 
-connect     Run inside a Claude Code session (type: ! npx openspec-stargaze connect).
+connect     Run inside a Claude Code session (type: ! stargaze connect).
             Requests sent from the dashboard then arrive in that session as messages.
             A new connect replaces the previous session for this project.
 disconnect  Stop sending requests to the connected session; they stay queued.

@@ -122,7 +122,7 @@ test('no session and no agent: Start session and the connect line are offered', 
   renderApp();
   expect(await screen.findByText('No agent connected: requests stay queued.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Start session' })).toBeTruthy();
-  expect(screen.getByText('! npx openspec-stargaze connect')).toBeTruthy();
+  expect(screen.getByText('! stargaze connect')).toBeTruthy();
 });
 
 test('Start session posts the start and opens the panel', async () => {

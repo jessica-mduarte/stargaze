@@ -25,20 +25,18 @@ A live web dashboard for [OpenSpec](https://github.com/Fission-AI/OpenSpec) proj
 
 ## Quick start
 
-You need Node.js 22 or newer. Until Stargaze is on npm, run it from a clone:
+You need Node.js 22 or newer. Install the latest release, then run `stargaze` inside any OpenSpec project:
+
+```bash
+npm install -g https://github.com/jessica-mduarte/stargaze/releases/download/v1.0.0/openspec-stargaze-1.0.0.tgz
+stargaze
+```
+
+Or from a clone (`npm link` puts the `stargaze` command on your PATH):
 
 ```bash
 git clone https://github.com/jessica-mduarte/stargaze.git
-cd stargaze && npm install && npm run build
-
-# then, inside any OpenSpec project:
-node path/to/stargaze/dist/cli/index.js
-```
-
-Once published, this becomes:
-
-```bash
-npx openspec-stargaze
+cd stargaze && npm install && npm run build && npm link
 ```
 
 The dashboard opens at `http://127.0.0.1:4747/`. Run it with `--help` for the options.

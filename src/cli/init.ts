@@ -14,10 +14,14 @@ import { CONFIG_FILE_NAMES, OPENSPEC_DIR, findOpenSpecRoot } from '../core/root.
 
 export const MARKER = '[stargaze]';
 
-/** The instruction, with the command agents run through npx under the package's name. */
-export function guidanceText(packageName: string): string {
+/**
+ * The instruction. It names the installed `stargaze` command: Stargaze is installed from a
+ * release tarball (or linked from a clone), and npx would look the package up on the npm
+ * registry, where it is not published.
+ */
+export function guidanceText(): string {
   return (
-    `${MARKER} Before implementing, run "npx ${packageName} approval wait <change> --timeout 90s". ` +
+    `${MARKER} Before implementing, run "stargaze approval wait <change> --timeout 90s". ` +
     'Exit 0: proceed. Exit 2: still waiting — run it again. ' +
     'Exit 3: revise the plan using the printed comments, then run it again.'
   );
@@ -36,7 +40,6 @@ Options:
 
 export interface InitDeps {
   cwd: string;
-  packageName: string;
   out: (text: string) => void;
   err: (text: string) => void;
   /** Asks a yes/no question; null when there is no one to ask (no terminal). */
@@ -135,7 +138,7 @@ export async function initCommand(argv: string[], deps: InitDeps): Promise<numbe
   const file = join(root, OPENSPEC_DIR, name);
   const shown = `${OPENSPEC_DIR}/${name}`;
   const exists = existsSync(file);
-  const entry = guidanceText(deps.packageName);
+  const entry = guidanceText();
   const edit = addGuidance(exists ? readFileSync(file, 'utf8') : null, entry);
 
   if (edit.status === 'present') {

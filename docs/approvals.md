@@ -75,7 +75,7 @@ OpenSpec passes the `operations.apply.guidance` list from `openspec/config.yaml`
 agents when they implement a change. `stargaze init` adds this line to it:
 
 ```text
-[stargaze] Before implementing, run "npx openspec-stargaze approval wait <change> --timeout 90s". Exit 0: proceed. Exit 2: still waiting — run it again. Exit 3: revise the plan using the printed comments, then run it again.
+[stargaze] Before implementing, run "stargaze approval wait <change> --timeout 90s". Exit 0: proceed. Exit 2: still waiting — run it again. Exit 3: revise the plan using the printed comments, then run it again.
 ```
 
 - It shows the line and asks before writing. `stargaze init --yes` skips the question.

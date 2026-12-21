@@ -36,7 +36,7 @@
 ## 5. Integration checks
 
 - [x] 5.1 Do a full visual review of every route from the inventory in light, dark, grayscale, and at 640 px against the Decision record, and verify the lint checks and contrast test pass on the final code
-- [ ] 5.2 Open the dashboard on a machine with the network disabled and verify fonts, icons, and logo load on every page, and that the `npm pack` size increase is noted in the README
+- [x] 5.2 Open the dashboard on a machine with the network disabled and verify fonts, icons, and logo load on every page, and that the `npm pack` size increase is noted in the README
 
 ## Workflow follow-up
 

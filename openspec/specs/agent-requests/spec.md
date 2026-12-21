@@ -38,7 +38,7 @@ Propose and explore SHALL be on the home page, onboard on the questionnaire, pro
 `stargaze connect`, run inside a Claude Code session, SHALL record that session's inbox address and token for the current OpenSpec project in a file under the user's home `.stargaze/` folder, never inside the project. It SHALL then send a short test message to that session and print one line. When the session's inbox variables are missing, `connect` SHALL say so, record nothing, and point to `stargaze request wait`.
 
 #### Scenario: Connect from the session
-- **WHEN** the user types `! npx openspec-stargaze connect` in a Claude Code session opened in the project
+- **WHEN** the user types `! stargaze connect` in a Claude Code session opened in the project
 - **THEN** the connection is recorded, the session shows the test message, and the dashboard shows the agent as connected within a few seconds
 
 #### Scenario: No inbox available
@@ -149,7 +149,7 @@ The dashboard SHALL show whether a dashboard session is running or a terminal se
 
 #### Scenario: No session connected
 - **WHEN** the user opens the dashboard with Claude Code chosen, no dashboard session runs and no terminal session is connected
-- **THEN** the dashboard shows "No agent connected", a "Start session" button, and `! npx openspec-stargaze connect` with a copy button
+- **THEN** the dashboard shows "No agent connected", a "Start session" button, and `! stargaze connect` with a copy button
 
 #### Scenario: Another agent chosen
 - **WHEN** no session runs and the chosen agent is Codex

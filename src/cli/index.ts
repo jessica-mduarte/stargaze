@@ -13,10 +13,7 @@ import { launch, parsePort } from './launch.js';
 import { defaultRecordDir, removeRecord } from './record.js';
 import { installShutdown } from './shutdown.js';
 
-const { name: packageName, version } = createRequire(import.meta.url)('../../package.json') as {
-  name: string;
-  version: string;
-};
+const { version } = createRequire(import.meta.url)('../../package.json') as { version: string };
 
 const USAGE = `Usage: stargaze [path] [options]
        stargaze approval wait|status <change> [options]
@@ -74,7 +71,6 @@ async function main(argv: string[]): Promise<number> {
   if (argv[0] === 'init') {
     return initCommand(argv.slice(1), {
       cwd: process.cwd(),
-      packageName,
       out: (text) => process.stdout.write(text),
       err: (text) => process.stderr.write(text),
       confirm: process.stdin.isTTY ? askYesNo : null,

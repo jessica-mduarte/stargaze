@@ -17,14 +17,14 @@ import { readLog } from '../src/stargaze/logs.js';
 
 const ROOT = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8').replace(/\r\n/g, '\n');
-const { name } = JSON.parse(read('package.json')) as { name: string };
+const { name, version } = JSON.parse(read('package.json')) as { name: string; version: string };
 
 test('docs/approvals.md quotes exactly the instruction stargaze init writes', () => {
   const blocks = [...read('docs/approvals.md').matchAll(/```text\n([\s\S]*?)\n```/g)].map(
     (match) => match[1]!,
   );
   const quoted = blocks.filter((block) => block.startsWith('[stargaze]'));
-  expect(quoted).toEqual([guidanceText(name)]);
+  expect(quoted).toEqual([guidanceText()]);
   expect(name).toBe('openspec-stargaze');
 });
 
@@ -46,10 +46,13 @@ test('the documented exit codes match the command', () => {
   expect(APPROVAL_USAGE).toContain(`${EXIT.error} error`);
 });
 
-test('the README points to the approvals guide and the package name it is run with', () => {
+test('the README points to the approvals guide and installs the current release', () => {
   const readme = read('README.md');
   expect(readme).toContain('(docs/approvals.md)');
-  expect(readme).toContain(`npx ${name}\n`);
+  // The release tarball npm pack makes for this version, and the command it installs.
+  expect(readme).toContain(`/releases/download/v${version}/${name}-${version}.tgz\nstargaze\n`);
+  expect(readme).toContain('npm link');
+  expect(readme).not.toContain('npx');
 });
 
 test('the stargaze log command in docs/logs.md runs as written and prints the documented line', () => {
@@ -139,7 +142,7 @@ test('the example in docs/groups.md loads without warnings and matches as the gu
 });
 
 test('the actions guide uses the commands the CLI documents, and the README links to it', () => {
-  const CONNECT_LINE = '! npx openspec-stargaze connect';
+  const CONNECT_LINE = '! stargaze connect';
   // The dashboard shows the same line (the web app's code is not importable here).
   expect(read('web/src/components/requests.tsx')).toContain(`CONNECT_LINE = '${CONNECT_LINE}'`);
   const readme = read('README.md');

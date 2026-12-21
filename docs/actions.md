@@ -50,7 +50,7 @@ If you prefer your own terminal, a Claude Code session can be connected instead 
 agents have no inbox Stargaze can write to). Open Claude Code in your project, then type:
 
 ```text
-! npx openspec-stargaze connect
+! stargaze connect
 ```
 
 The `!` runs the command in the session's own shell, without the model. The agent gives

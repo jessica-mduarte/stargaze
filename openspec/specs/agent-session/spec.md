@@ -129,13 +129,6 @@ When the agent asks the user a question with choices, the dashboard SHALL show t
 - **WHEN** an OpenCode session needs the user to choose between two options
 - **THEN** the question appears in the agent's reply, and the user's next message answers it
 
-### Requirement: Session cost
-The dashboard SHALL show the session's running cost as Claude Code reports it after each turn, labelled as an estimate.
-
-#### Scenario: After a turn
-- **WHEN** a turn ends and Claude Code reports a total cost of 0.14 USD for the session
-- **THEN** the dashboard shows the session cost as about 0.14 USD (estimate)
-
 ### Requirement: No added tokens
 A message or request sent to the dashboard session SHALL cost the same tokens as typing the same text in that agent's own terminal session. Stargaze SHALL send nothing to the session except what the user typed, a request the user sent, and the user's answers to permission prompts and questions. A running session with no message SHALL use no tokens.
 

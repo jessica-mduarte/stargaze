@@ -14,7 +14,7 @@ import { parse } from 'yaml';
 import { addGuidance, guidanceText, initCommand, MARKER } from '../../src/cli/init.js';
 
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures');
-const ENTRY = guidanceText('openspec-stargaze');
+const ENTRY = guidanceText();
 
 let root: string;
 let out: string;
@@ -27,7 +27,6 @@ const config = () => readFileSync(configPath(), 'utf8');
 function run(args: string[] = []) {
   return initCommand(args, {
     cwd: join(root, 'openspec'),
-    packageName: 'openspec-stargaze',
     out: (text) => (out += text),
     err: (text) => (err += text),
     confirm,
@@ -65,9 +64,9 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-test('the instruction names the package for npx and carries the marker', () => {
+test('the instruction names the installed stargaze command and carries the marker', () => {
   expect(ENTRY).toBe(
-    '[stargaze] Before implementing, run "npx openspec-stargaze approval wait <change> --timeout 90s". ' +
+    '[stargaze] Before implementing, run "stargaze approval wait <change> --timeout 90s". ' +
       'Exit 0: proceed. Exit 2: still waiting — run it again. ' +
       'Exit 3: revise the plan using the printed comments, then run it again.',
   );
@@ -192,7 +191,6 @@ test('outside an OpenSpec project it explains and writes nothing', async () => {
   try {
     const code = await initCommand(['--yes'], {
       cwd: empty,
-      packageName: 'openspec-stargaze',
       out: (text) => (out += text),
       err: (text) => (err += text),
       confirm,

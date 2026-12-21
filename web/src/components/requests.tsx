@@ -20,7 +20,7 @@ import type {
  */
 
 /** What the user types into a Claude Code session to connect it. */
-export const CONNECT_LINE = '! npx openspec-stargaze connect';
+export const CONNECT_LINE = '! stargaze connect';
 
 export const KIND_LABELS: Record<RequestKind, string> = {
   propose: 'New change',

@@ -21,7 +21,7 @@ test('the request usage states the exit codes the command uses', () => {
     `Exit codes: ${REQUEST_EXIT.request} a request was printed, ${REQUEST_EXIT.timeout} nothing arrived`,
   );
   expect(REQUEST_USAGE).toContain(`${REQUEST_EXIT.error} error`);
-  expect(CONNECT_USAGE).toContain('! npx openspec-stargaze connect');
+  expect(CONNECT_USAGE).toContain('! stargaze connect');
 });
 
 test('the main usage lists the new commands', () => {

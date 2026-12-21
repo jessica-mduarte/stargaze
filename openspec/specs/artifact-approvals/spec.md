@@ -120,7 +120,7 @@ The dashboard and OpenSpec workflow SHALL work unchanged when no review is ever 
 - **THEN** no `.stargaze/reviews/` folders are created and changes show "not reviewed"
 
 ### Requirement: Optional agent setup
-`stargaze init` SHALL add a short, clearly marked approval-gate instruction to `openspec/config.yaml` (for apply-time guidance) after showing the exact text it will add, and SHALL be idempotent. The dashboard and approvals SHALL work fully without running `init`.
+`stargaze init` SHALL add a short, clearly marked approval-gate instruction to `openspec/config.yaml` (for apply-time guidance) after showing the exact text it will add, and SHALL be idempotent. The instruction SHALL tell the agent to run `stargaze approval wait <change>`, the installed command, not an npx form that needs the npm registry. The dashboard and approvals SHALL work fully without running `init`.
 
 #### Scenario: First init
 - **WHEN** the user runs `stargaze init` in a project without the Stargaze instruction and confirms
@@ -133,3 +133,7 @@ The dashboard and OpenSpec workflow SHALL work unchanged when no review is ever 
 #### Scenario: Non-interactive init
 - **WHEN** the user runs `stargaze init --yes`
 - **THEN** the instruction is added without a confirmation prompt
+
+#### Scenario: Instruction names the installed command
+- **WHEN** the user runs `stargaze init` and confirms
+- **THEN** the added instruction contains `stargaze approval wait <change> --timeout 90s` and does not contain `npx`
