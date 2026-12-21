@@ -1,4 +1,10 @@
-# Stargaze
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img alt="" src="docs/images/logo-light.svg" height="30">
+  </picture>
+  Stargaze
+</h1>
 
 A live web dashboard for [OpenSpec](https://github.com/Fission-AI/OpenSpec) projects: follow every change, review plans and drive your coding agent from the browser.
 
