@@ -322,9 +322,12 @@ test('spec scenario: an implement request the agent is working on is not replace
   expect(refused.body).toMatchObject({ existing: id, replaceable: false });
   expect(requestState(id)).toBe('sent');
 
-  // Once the session stops, the request no longer blocks.
+  // Once the session stops, it pauses and can be replaced.
   await post('/api/session/lane-1/stop');
-  expect((await implement()).status).toBe(201);
+  expect(requestState(id)).toBe('paused');
+  expect((await implement()).body).toMatchObject({ existing: id, replaceable: true });
+  expect((await implement({ replace: id })).status).toBe(201);
+  expect(requestState(id)).toBe('cancelled');
 });
 
 test('the page is told to read the requests again when a turn starts and when it ends', async () => {

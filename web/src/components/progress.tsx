@@ -1,6 +1,6 @@
-import type { ArtifactStatus, Phase, Warning } from '../api/types';
+import type { Phase, Warning } from '../api/types';
 import { Icon } from '../theme/icons';
-import { ARTIFACT_STATES, PHASE_STATES, StateMark, type StateLook } from '../theme/states';
+import { PHASE_STATES, StateMark, type StateLook } from '../theme/states';
 
 /*
  * Small building blocks shared by the pages. Colors come only from the theme's semantic
@@ -46,19 +46,6 @@ export function ProgressBar({
 
 export function PhaseBadge({ phase }: { phase: Phase }) {
   return <StateMark look={PHASE_STATES[phase]} />;
-}
-
-export function ArtifactChips({ artifacts }: { artifacts: ArtifactStatus[] }) {
-  return (
-    <ul class="flex flex-wrap gap-1" aria-label="Artifacts">
-      {artifacts.map((artifact) => (
-        <li key={artifact.id} title={`${artifact.id}: ${artifact.status}`}>
-          <StateMark look={ARTIFACT_STATES[artifact.status]} label={artifact.id} />
-          <span class="sr-only">: {artifact.status}</span>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 export function WarningList({ warnings }: { warnings: Warning[] }) {

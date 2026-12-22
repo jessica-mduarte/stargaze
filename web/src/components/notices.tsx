@@ -2,14 +2,17 @@ import { useContext } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import { useApi, useLanes } from '../api/hooks';
 import type { ActiveChangeListItem, AgentRequest, WorkOrderResponse } from '../api/types';
-import { SESSION_DOTS } from '../theme/states';
-import { currentRequest, laneName, requestTitle } from './lanes';
+import { Icon } from '../theme/icons';
+import { PAUSE_STATES, SESSION_DOTS } from '../theme/states';
+import { PausedLinks, PausedRequest } from './handoff';
+import { laneName } from './lane-name';
+import { currentRequest, requestTitle } from './lanes';
 import { NextStepLine } from './next-step';
 import { PanelContext } from './session';
 
 /*
  * The Notices window on Home (add-agent-lanes D9): above, the next action to take; below, the
- * lanes whose agent waits for the user.
+ * lanes whose agent waits for the user, and the paused requests.
  */
 
 /**
@@ -44,11 +47,14 @@ export function Notices({
   const running = lanes.map((lane) => currentRequest(lane.session));
   const requested = new Set(
     requests
-      .filter(({ id, state }) => state === 'queued' || state === 'taken' || running.includes(id))
+      .filter(
+        ({ id, state }) => ['queued', 'paused', 'taken'].includes(state) || running.includes(id),
+      )
       .map((request) => request.change),
   );
   const next = recommended(order.data?.changes ?? [], changes, requested);
   const waiting = lanes.filter((lane) => lane.session.state === 'waiting');
+  const paused = requests.filter((request) => request.state === 'paused');
   return (
     <section
       aria-labelledby="notices"
@@ -75,7 +81,7 @@ export function Notices({
         )}
       </div>
       <div class="border-t border-border px-3 py-2" aria-live="polite">
-        {waiting.length === 0 ? (
+        {waiting.length + paused.length === 0 ? (
           <p class="text-text-muted">No lane is waiting for you.</p>
         ) : (
           <ul class="flex flex-col gap-2">
@@ -107,6 +113,29 @@ export function Notices({
                   >
                     Answer
                   </button>
+                </li>
+              );
+            })}
+            {paused.map((request) => {
+              const look = PAUSE_STATES[request.pause ?? 'unfinished'];
+              return (
+                <li key={request.id} class="flex flex-col gap-2">
+                  <span class="flex items-center gap-2">
+                    <Icon name={look.icon} size={14} class={`shrink-0 ${look.ink}`} />
+                    <span class="min-w-0 flex-1">
+                      <span class="font-semibold">
+                        {requestTitle(request)}: <span class={look.ink}>{look.label}</span>
+                      </span>
+                      <Link
+                        href={`/changes/${encodeURIComponent(request.change ?? '')}`}
+                        class="block truncate text-xs"
+                      >
+                        {request.change}
+                      </Link>
+                    </span>
+                  </span>
+                  <PausedLinks request={request} />
+                  <PausedRequest request={request} />
                 </li>
               );
             })}

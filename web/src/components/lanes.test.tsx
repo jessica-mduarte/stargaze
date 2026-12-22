@@ -454,3 +454,22 @@ test('spec scenario: changes with an open request, or that wait for another, are
   expect(pick([waitsFor('add-c', 'active'), plain('add-b')])).toBe('add-c');
   expect(pick([plain('add-a')], ['add-a'])).toBeUndefined();
 });
+
+test('a paused request is in Notices with its kind of pause, and opens its lane', async () => {
+  const part = { lane: 'lane-3', sections: ['2. Server'], tasks: [], within: [] };
+  requests = [
+    request(6, { state: 'paused', pause: 'unfinished', part }),
+    request(7, { state: 'paused', pause: 'unclear', change: 'add-search' }),
+  ];
+  lanes = lanes.map((lane) => ({ ...lane, session: snapshot('ready') }));
+  renderLanes();
+  await waitFor(() => expect(notices().getByText('Needs revision')).toBeTruthy());
+  expect(notices().getByText('Problem found')).toBeTruthy();
+  expect(notices().queryByText('No lane is waiting for you.')).toBeNull();
+  expect(notices().getByRole('link', { name: 'add-search' }).getAttribute('href')).toContain(
+    '/changes/add-search',
+  );
+  // Without a part there is no lane to open.
+  fireEvent.click(notices().getByRole('button', { name: 'Open Lane 3' }));
+  expect(await panel('Lane 3')).toBeTruthy();
+});

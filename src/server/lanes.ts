@@ -9,6 +9,8 @@ import {
 import { AGENTS, type AgentId, isAgentId } from '../stargaze/agents.js';
 import type { Command } from '../stargaze/command.js';
 import type { LaneTarget } from '../stargaze/dispatch.js';
+import { type ModelChoice, sameChoice } from '../stargaze/model-defaults.js';
+import { delegatedTo } from '../stargaze/parts.js';
 import type { AgentSession, SessionSnapshot, StartOptions } from '../stargaze/session.js';
 import { HttpError } from './router.js';
 import { NO_SESSION, parseModel } from './session.js';
@@ -32,9 +34,6 @@ export interface LanesOverview {
   /** Why the lanes file could not be used. */
   problem?: string;
 }
-
-/** An agent and one of its models, or its default. */
-type Choice = Omit<SavedLane, 'id'>;
 
 export class LaneSessions {
   private readonly sessions = new Map<string, AgentSession>();
@@ -82,7 +81,9 @@ export class LaneSessions {
   targets(): LaneTarget[] {
     return this.lanes().flatMap(({ id }) => {
       const session = this.sessions.get(id);
-      return session ? [{ id, session }] : [];
+      if (!session) return [];
+      const { agent, model } = choiceOf(session);
+      return [{ id, session, runs: agent ? { agent, ...(model ? { model } : {}) } : undefined }];
     });
   }
 
@@ -110,7 +111,7 @@ export class LaneSessions {
   }
 
   /** Starts the lane's agent; `chosen` counts only for a lane without one of its own. */
-  start(id: string, chosen: Choice): SessionSnapshot {
+  start(id: string, chosen: ModelChoice): SessionSnapshot {
     const lane = this.lane(id);
     const { agent, model } = lane.agent ? { ...lane, agent: lane.agent } : chosen;
     if (this.sessions.get(id)?.running) throw new HttpError(409, 'A session is already running');
@@ -122,6 +123,32 @@ export class LaneSessions {
     }
     session.start(options);
     return session.snapshot();
+  }
+
+  /**
+   * Starts a lane that runs `choice` (add-request-models D5): a stopped one that has it, or a new
+   * one. Nothing when one runs already, so two clicks start one lane. A project without a lanes
+   * file whose lane is stopped starts that one, and no file is written.
+   */
+  startChoice(choice: ModelChoice): void {
+    this.installed(choice.agent);
+    const isRunning = (id: string) => this.sessions.get(id)?.running ?? false;
+    if (this.targets().some(({ id, runs }) => isRunning(id) && runs && sameChoice(runs, choice))) {
+      return;
+    }
+    const { defined, lanes } = readLanes(this.root);
+    const stopped = lanes.find(
+      (lane) => !isRunning(lane.id) && (!defined || sameChoice(lane, choice)),
+    );
+    this.start(stopped?.id ?? this.append(choice), choice);
+  }
+
+  /** Starts the stopped lane a delegated request waits for; nothing when it runs already. */
+  startLane(id: string): void {
+    const { agent } = this.lane(id);
+    if (this.sessions.get(id)?.running) return;
+    if (!agent) throw new HttpError(409, `Choose an agent for ${id} first`);
+    this.start(id, { agent });
   }
 
   private installed(agent: AgentId): Command {
@@ -138,6 +165,12 @@ export class LaneSessions {
     const { agent, model, first, firstModel } = record(body);
     const added = { agent: parseLaneAgent(agent), ...parseModel(model) };
     this.installed(added.agent);
+    this.append(added, first, firstModel);
+    return this.overview();
+  }
+
+  /** Writes one more lane and returns its id. */
+  private append(added: ModelChoice, first?: unknown, firstModel?: unknown): string {
     const lanes = this.saved(() => {
       const session = this.sessions.get(DEFAULT_LANE.id);
       const running = session?.running ? choiceOf(session) : null;
@@ -148,8 +181,9 @@ export class LaneSessions {
       return chosen;
     });
     const ids = [...lanes, ...this.lanes()].map((lane) => lane.id);
-    writeLanes(this.root, [...lanes, { id: nextLaneId(ids), ...added }]);
-    return this.overview();
+    const id = nextLaneId(ids);
+    writeLanes(this.root, [...lanes, { id, ...added }]);
+    return id;
   }
 
   /** Gives a lane another agent or model: `{ agent, model? }`; its default without one. */
@@ -165,11 +199,18 @@ export class LaneSessions {
     return this.overview();
   }
 
-  /** Removes a lane with its conversation. */
+  /** Removes a lane with its conversation, unless a delegated request still needs it. */
   remove(id: string): LanesOverview {
     this.lane(id);
     if (this.lanes().length === 1) throw new HttpError(409, 'The last lane cannot be removed');
     const lanes = this.stopped(id, 'remove the lane');
+    const [request] = delegatedTo(this.root, id);
+    if (request) {
+      throw new HttpError(
+        409,
+        `Request #${request.id} still has tasks for this lane. Cancel it first, then remove the lane`,
+      );
+    }
     writeLanes(
       this.root,
       lanes.filter((lane) => lane.id !== id),
@@ -182,7 +223,7 @@ export class LaneSessions {
    * The lanes to write back. Refused when the file cannot be read, because writing would lose
    * what it holds. Without a file, `firstChoice` gives the agent and model of the one lane there is.
    */
-  private saved(firstChoice: () => Choice): SavedLane[] {
+  private saved(firstChoice: () => ModelChoice): SavedLane[] {
     const read = readLanes(this.root);
     if (read.defined) return read.lanes;
     if (read.problem) throw new HttpError(409, `${read.problem}. Fix the file first.`);

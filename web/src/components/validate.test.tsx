@@ -5,7 +5,18 @@ import { LiveContext } from '../api/hooks';
 import { LiveData } from '../api/live';
 import type { ValidateResult } from '../api/types';
 import { INSTALL_LINE } from '../pages/setup';
-import { ValidateProject } from './validate';
+import { useValidation } from './validate';
+
+/** The button with its result, which the home page places apart. */
+function ValidateProject() {
+  const { button, result } = useValidation();
+  return (
+    <>
+      {button}
+      {result}
+    </>
+  );
+}
 
 let posts: { url: string; body: unknown }[];
 let validation: () => Promise<Response>;

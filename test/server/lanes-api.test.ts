@@ -459,7 +459,11 @@ test('an implement request running in the second lane refuses another for its ch
   const refused = await send('implement', 'add-login', { replace: id });
   expect(refused.status).toBe(409);
   expect(refused.body).toMatchObject({ existing: id, replaceable: false });
+  // The turn ends with its tasks open: the request pauses, and only replacing it sends another.
   await finish('lane-2');
-  await until(() => at(id) === 'done lane-2');
-  expect((await send('implement', 'add-login')).status).toBe(201);
+  await until(() => at(id) === 'paused lane-2');
+  const paused = await send('implement', 'add-login');
+  expect(paused.body).toMatchObject({ existing: id, replaceable: true });
+  expect((await send('implement', 'add-login', { replace: id })).status).toBe(201);
+  expect(at(id)).toBe('cancelled lane-2');
 });

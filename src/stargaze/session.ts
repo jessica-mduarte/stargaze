@@ -206,6 +206,11 @@ export class AgentSession {
     return ['starting', 'ready', 'busy', 'waiting'].includes(this.state);
   }
 
+  /** Tells this run of the agent from earlier and later ones; undefined before the first. */
+  get conversation(): string | undefined {
+    return this.startedAt ?? undefined;
+  }
+
   /** Whether the session can start on a request right now: ready, no message waiting, not stopping. */
   get free(): boolean {
     return this.state === 'ready' && this.outbox.length === 0 && this.stopping === null;

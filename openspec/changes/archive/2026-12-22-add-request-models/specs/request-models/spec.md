@@ -52,11 +52,15 @@ The forms for propose, revise, implement, explore, verify and other requests SHA
 - **THEN** the explore request uses Opus
 
 ### Requirement: Model kept with the request
-A request SHALL keep the model it was sent with. The request list SHALL show it. Changing a default SHALL NOT change requests already sent.
+A request SHALL keep the model it was sent with. The request list SHALL show it by the name its agent gives it, which has the version, such as "Opus 5.6"; without such a name it SHALL show the model's id. Showing requests SHALL NOT start an agent. Changing a default SHALL NOT change requests already sent.
 
 #### Scenario: Default changed while queued
 - **WHEN** an implement request with Sonnet is queued and the user changes the default for writing code to Opus
 - **THEN** the queued request still uses Sonnet
+
+#### Scenario: Version shown
+- **WHEN** Claude Code calls its `sonnet` model "Sonnet 5.6", and the user sends an implement request with it and opens the dashboard again
+- **THEN** the request list shows "Sonnet 5.6"
 
 ### Requirement: Waiting for a model
 A queued request with a model that conflicts with no other request SHALL say that it waits for that model: the lanes with it are busy, naming the requests they work on, or no running lane has it. It SHALL NOT start with another model.

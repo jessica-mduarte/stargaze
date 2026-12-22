@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
   deliver,
   ONBOARD_LINE,
+  partMessage,
   requestMessage,
   sessionMessage,
   workflowLine,
@@ -94,4 +95,24 @@ test('an unreachable inbox is reported as not delivered', async () => {
   const inbox = await startFakeInbox();
   await inbox.close();
   expect(await deliver({ address: inbox.address, token: 'secret' }, 'hello')).toBe(false);
+});
+
+test('the message for a part names its sections and task numbers, and stops there', () => {
+  const part = (sections: string[], tasks: string[], text = '') =>
+    partMessage(request({ kind: 'implement', text }), {
+      lane: 'lane-2',
+      sections,
+      tasks,
+      within: ['9.9'],
+    });
+  expect(part(['2. Server'], [])).toBe(
+    'Use openspec-apply-change on change add-login; do only section 2. Server, then stop.',
+  );
+  expect(part([], ['2.1', '2.2'])).toBe(
+    'Use openspec-apply-change on change add-login; do only tasks 2.1, 2.2, then stop.',
+  );
+  expect(part(['1. Setup', '3. Docs'], ['4.1'], 'Use  SQLite\n')).toBe(
+    'Use openspec-apply-change on change add-login; ' +
+      'do only sections 1. Setup; 3. Docs and task 4.1, then stop.\n\nUse  SQLite\n',
+  );
 });

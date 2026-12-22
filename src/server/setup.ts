@@ -18,7 +18,6 @@ export const initArgs = (tool: string) => [
   'project',
   '--no-animation',
 ];
-export const INIT_ARGS = initArgs('claude');
 
 export type InitResult =
   { ok: true; output: string } | { ok: false; error: string; output: string };

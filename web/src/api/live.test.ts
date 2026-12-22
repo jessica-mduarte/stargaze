@@ -15,6 +15,8 @@ describe('isAffected', () => {
     ['/api/changes/add-login', ['gates:add-login'], true],
     ['/api/changes/add-login', ['gates:add-search'], false],
     ['/api/gates', ['gates'], true],
+    ['/api/models/defaults', ['models'], true],
+    ['/api/models/defaults', ['gates'], false],
     ['/api/gates', ['gates:add-login'], false],
     ['/api/priorities', ['priorities'], true],
     ['/api/priorities', ['groups'], true],
@@ -246,4 +248,11 @@ describe('session', () => {
     await settle();
     expect(live.lanes![0]!.session.entries).toEqual([text(1, 'a'), text(2, 'b')]);
   });
+});
+
+test("a delegated request's progress follows the tasks of its change", () => {
+  expect(isAffected('/api/requests', ['change:add-login'])).toBe(true);
+  expect(isAffected('/api/requests?change=add-login', ['change:add-login'])).toBe(true);
+  expect(isAffected('/api/requests', ['reviews:add-login'])).toBe(false);
+  expect(isAffected('/api/agent', ['change:add-login'])).toBe(false);
 });

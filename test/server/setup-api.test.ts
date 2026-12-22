@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createStargazeServer, HOST, type StargazeServer } from '../../src/server/server.js';
 import type { Scope } from '../../src/core/project.js';
-import { INIT_ARGS, initArgs } from '../../src/server/setup.js';
+import { initArgs } from '../../src/server/setup.js';
 import { findOpenSpecCli } from '../../src/stargaze/openspec-cli.js';
 
 const NO_USER_DIR = join(import.meta.dirname, '..', 'fixtures', 'empty', 'openspec', 'specs');
@@ -124,7 +124,7 @@ test('spec scenario: setting up runs openspec init in the folder and leaves setu
     body: { ok: true, output: 'OpenSpec Setup Complete' },
   });
   expect(JSON.parse(readFileSync(join(scripts, 'args.json'), 'utf8'))).toEqual({
-    args: INIT_ARGS,
+    args: initArgs('claude'),
     cwd: folder,
   });
   expect((await getJson('/api/setup')).body).toMatchObject({ setup: false });

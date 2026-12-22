@@ -1,10 +1,10 @@
-# Spec Delta
+# task-delegation Specification
 
 ## Purpose
 
 Lets the user decide which lane, and so which agent and model, implements each section or task of a change, while the work still happens in order and one part at a time.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Assigning work to lanes
 When the project has two or more lanes, the Implement form SHALL let the user delegate the work: a lane for the whole change and, optionally, another lane for any section or single task. Each lane SHALL be shown with its agent and its chosen model. Implementing without delegation SHALL stay available, be chosen at first and work as before.
@@ -113,6 +113,24 @@ When a part ends with some of its tasks not ticked, or its turn is stopped or fa
 #### Scenario: Dashboard server restarted
 - **WHEN** the dashboard server stops while a part is running and is started again
 - **THEN** the request is shown as paused, and nothing is sent until the user continues it
+
+### Requirement: Next tasks that cannot be told
+When the tasks file cannot be read, or its next unfinished task no longer has a unique number or a section with a unique heading, the request SHALL pause and send nothing. The dashboard SHALL say that the tasks file needs a look.
+
+#### Scenario: Number removed while it runs
+- **WHEN** section 2 is split between two lanes and task 2.3 loses its number before its part starts
+- **THEN** the request is paused instead of the task being skipped, and continues once the task has a number again and the user continues it
+
+### Requirement: Kind of pause
+A paused request SHALL be marked "Problem found" when the agent failed or the next tasks cannot be told, and "Needs revision" when tasks are left open or the turn was interrupted. The two SHALL differ in words, icon and color, in the request list and in Notices.
+
+#### Scenario: Agent failed
+- **WHEN** the agent's process ends during a part
+- **THEN** the request is marked "Problem found"
+
+#### Scenario: Task left for the user
+- **WHEN** a part ends with task 2.2 not ticked
+- **THEN** the request is marked "Needs revision"
 
 ### Requirement: Other requests while paused
 A paused request SHALL reserve nothing: other requests SHALL be able to start. A request that is continued SHALL take its previous place in the queue.

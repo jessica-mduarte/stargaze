@@ -16,6 +16,7 @@ import {
   requestScope,
   requestsDir,
   type RequestKind,
+  updateRequest,
 } from '../../src/stargaze/requests.js';
 
 let root: string;
@@ -182,4 +183,49 @@ test('only a queued request can be moved', () => {
   markSent(root, 1);
   expect(moveRequest(root, 1, 'down')).toBeNull();
   expect(moveRequest(root, 99, 'top')).toBeNull();
+});
+
+// add-task-delegation
+
+const delegated = {
+  kind: 'implement' as const,
+  change: 'add-login',
+  text: '',
+  options: { delegate: { lane: 'lane-1', sections: { '2. Server': 'lane-2' } } },
+};
+
+test('a delegated request keeps its choices and part, and no waiting agent can claim it', () => {
+  const { id } = createRequest(root, delegated);
+  expect(claimRequest(root, id)).toBeNull();
+  const part = { lane: 'lane-1', sections: ['1. Setup'], tasks: [], within: ['1.1'] };
+  markSent(root, id, new Date(), 'lane-1', part);
+  expect(readRequest(root, id)).toMatchObject({ ...delegated, state: 'sent', part });
+});
+
+test('a paused request can be cancelled, and is neither in the queue nor moved', () => {
+  const { id } = createRequest(root, delegated);
+  updateRequest(root, id, { state: 'paused', pause: 'unfinished' });
+  expect(queuedRequests(root)).toEqual([]);
+  expect(moveRequest(root, id, 'top')).toBeNull();
+  expect(cancelRequest(root, id)?.state).toBe('cancelled');
+});
+
+test('an unfinished delegated request is never pruned', () => {
+  const working = createRequest(root, delegated);
+  markSent(root, working.id);
+  const paused = createRequest(root, delegated);
+  updateRequest(root, paused.id, { state: 'paused' });
+  for (let index = 0; index < 4; index++) markSent(root, createRequest(root, revise).id);
+  pruneRequests(root, 1);
+  expect(readRequests(root).map((request) => request.id)).toEqual([working.id, paused.id, 6]);
+});
+
+test('a delegation that was broken by hand is not sent as a normal request', () => {
+  const { id } = createRequest(root, delegated);
+  const path = join(requestsDir(root), `${id}.json`);
+  const file = JSON.parse(readFileSync(path, 'utf8'));
+  for (const delegate of [null, 'lane-1', {}, { lane: 'lane-1', tasks: { '1.1': 2 } }]) {
+    writeFileSync(path, JSON.stringify({ ...file, options: { delegate } }));
+    expect(readRequest(root, id)).toBeNull();
+  }
 });

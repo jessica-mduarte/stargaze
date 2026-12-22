@@ -48,7 +48,9 @@ chose, you see its message, and Stargaze never uses another model in its place.
   the agent. A session also stops after an hour with no message (the agent's prompt
   cache lasts an hour, so this costs nothing) and when you stop the dashboard.
 - **Requests:** while the session runs, **New change**, **Ask**, **Revise**, **Implement**,
-  **Verify** and **Other** go to it, and show as done when the agent finishes that turn.
+  **Verify** and **Other** go to it, and show as done when the agent finishes that turn. An
+  **Implement** with tasks left shows as [paused](#when-the-coding-model-meets-a-design-decision)
+  instead.
 
 To resize the conversation window, drag its top edge, its left edge or the grip in its top left
 corner, or focus the grip and press the arrow keys. A double-click brings back the default size.
@@ -67,7 +69,8 @@ The button in the top bar shows the most urgent lane, first of all one that wait
 home page, **Notices** shows the next step for the first change in your work order that nothing is
 queued or running for, and names each lane that waits for you.
 
-You send requests as before. Stargaze starts each one in the first free lane that may take it:
+You send requests as before. Stargaze starts each one in the first free lane that may take it, or,
+when the request has a [model](#choosing-a-model-for-each-type-of-work), in the first free lane that runs that model:
 
 | Request                             | Can run beside                                           |
 | ----------------------------------- | -------------------------------------------------------- |
@@ -84,6 +87,106 @@ A message costs the same tokens as typing it in a terminal: Stargaze adds nothin
 it. Slash commands and terminal-only features (`/context`, `/compact`) are not available
 in the dashboard session; use a terminal for those. You still start the dashboard itself
 from a terminal, once.
+
+## Choosing a model for each type of work
+
+One model can write the specs and another the code. Under **Models** on the Project page, choose
+which model **writes the specs** (New change and Revise) and which **writes the code**
+(Implement). Until you choose, both are **Any free lane**. The choice is saved in
+`openspec/.stargaze/models.yaml`, shared with your team:
+
+```yaml
+planning:
+  agent: claude
+  model: opus
+coding:
+  agent: claude
+  model: sonnet
+```
+
+Without a `model`, it is that agent's default. The forms for New change, Ask, Revise, Implement,
+Verify and Other show the model the request will use. Choose another one there, or **Any free
+lane**, for that request only. A request keeps the model it was sent with when you change the
+defaults later.
+
+A request with a model starts only in a lane that runs it, never with another model. Until then
+it waits and says why: "Waits for Sonnet 5.6, which works on request #5", or "No running lane has
+Sonnet 5.6". In that second case, **Start Sonnet 5.6** starts a stopped lane with that model, or
+adds one. Nothing starts until you click it. A lane on the **Agent's default** takes only
+requests for that default, even when it happens to be the same model.
+
+A terminal session and `stargaze request wait` use their own model, and the form says so.
+
+### When the coding model meets a design decision
+
+An **Implement** request in a lane whose turn ends with tasks left shows as **Paused**, with the
+agent's last message and the tasks left, in the request list and in **Notices**. So does one whose
+turn you stop, or whose agent fails. A task you have to check by hand also keeps it paused, until
+you tick it and click **Continue**, or cancel it. Terminal sessions and `stargaze request wait`
+never pause, because Stargaze does not see their turns.
+
+A paused request takes the decision to the model that writes the specs, and back:
+
+1. **Discuss** opens a question about the change, filled in with the agent's message and with the
+   model that writes the specs chosen. Change either, then send it. No code is written, and you can
+   keep talking in that lane's conversation (**Open the discussion**).
+2. **Write the decision into the plan** asks the same conversation to put what you decided into the
+   plan files. If that conversation has ended, describe the decision yourself.
+3. **Continue** sends the request again. When the plan changed since it paused, it passes the plan
+   approval gate first, so review and approve it, and the coding agent is told to read the plan
+   again. Ticked tasks do not count as a change. Continue waits for a revise request of the change
+   that is still in the queue or running.
+
+When the coding agent asks in a question popup instead, the popup also offers **Discuss**. Sending
+that form stops the turn, so the request pauses, and then asks the other model. Closing the form
+leaves the question to be answered. Nothing moves between agents unless you click it.
+
+The plan approval gate is checked when you click **Continue**. A revise request that changes the
+plan after that does not ask for approval again, though the coding agent is still told to read it.
+
+The coding agent stops at design decisions because the `openspec-apply-change` workflow says to.
+To make it stricter, add this line to `openspec/config.yaml`, which OpenSpec gives the agent.
+Stargaze does not write it:
+
+```yaml
+operations:
+  apply:
+    guidance:
+      - When the plan leaves a structural or design decision open, stop and ask instead of choosing
+```
+
+## Choosing who implements what
+
+With two or more lanes, the **Implement** form offers **Choose who does what**. Pick a lane for the
+whole change and, where you want another, for a section or, after opening the section, for one
+task. A task's lane wins over its section's, and a section's over the change's. Each lane is shown
+with its model, so you can give the hard tasks to a strong model and the rest to a cheaper one.
+
+Stargaze sends the work in parts, in the order of `tasks.md`. A part is the next unfinished tasks
+that have the same lane. It goes to its lane once all tasks of the part before it are ticked, so
+two agents never change the code at the same time. The list shows one request with its lane, its
+tasks and its progress. When the lane of the next part is not running, **Start session** starts it.
+A delegated request never goes to a terminal session or to `stargaze request wait`.
+
+A part that does not end well pauses the request, as [any implement request
+can](#when-the-coding-model-meets-a-design-decision), and nothing more is sent until you choose:
+
+- **Needs revision**: the agent stopped with tasks open, for example to ask you something, or its
+  turn was interrupted. Open the lane, answer or check the work, then click **Continue**.
+- **Problem found**: the agent failed, or the next tasks cannot be told from the tasks file. Fix
+  that first, then click **Continue**.
+
+**Continue** sends the first part that is unfinished by then; if the plan changed, it first passes
+the approval gate. **Cancel** drops the parts not
+started; ticked tasks stay ticked. While it is paused, other requests can run.
+
+Tasks can be given out one by one when every task of their section has its own number. If open work
+has neither a number nor a section heading of its own, the form says so. You can edit the tasks
+while it runs: a new task goes to its section's lane.
+
+Each lane reads the plan and the code it needs in its own conversation, so several lanes use more
+tokens than one doing everything. The form shows the number of parts before you send. A lane with
+no part gets no message and uses no tokens.
 
 ## Connecting an agent session from a terminal
 
@@ -142,18 +245,18 @@ queue until the current turn ends, after any message you typed.
 
 The agent answers in its terminal, as usual. The dashboard shows what it changes: artifacts,
 task checkboxes and implementation logs. The request list shows each request as **Queued**,
-**Sent to agent**, **Done** or **Cancelled**. A queued request says why it waits: "Waits for
+**Sent to agent**, **Paused**, **Done** or **Cancelled**. A queued request says why it waits: "Waits for
 request #5", "Waits for the agent to be free" or "No agent connected". With several lanes it also
 says when no lane is free, and what it shares with the request it waits for: the project code, a
-change folder or the whole project. You can cancel it
+change folder or the whole project. One with a model says when it waits for that model. You can cancel it
 until it starts. On the home page, queued requests are listed in the order they will run, and
 each has buttons to move it up, down or to the top. A request that has already started cannot
 be moved. **Send now** is offered unless the agent is busy, because a busy agent takes
 it by itself. Queued requests stay in the queue when the session stops, and the next session
 takes them.
 
-A change has one **Implement** request at a time. While one is queued or running, a second is
-refused, and the notice names the first. If that one has not started, **Cancel the queued
+A change has one **Implement** request at a time. While one is queued, paused or running, a second is
+refused, and the notice names the first. If that one has not started or is paused, **Cancel the queued
 request and send this one** replaces it, for example to implement up to another section. A
 request already sent to a terminal session does not count, because Stargaze cannot see when
 that session finishes it.
@@ -166,16 +269,18 @@ for that change are sent as usual, and the confirmation names what Implement sti
 
 ## What it costs in tokens
 
-| Cost                       | Terminal                                                             | Stargaze                                                                        |
-| -------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Your text                  | n                                                                    | n, plus one workflow line (about 15 tokens)                                     |
-| Each request               | 0                                                                    | about 150 to 200 input tokens: the notice the agent adds to every inbox message |
-| An idle agent              | 0                                                                    | 0                                                                               |
-| Archive                    | an agent session with the archive workflow (several thousand tokens) | 0                                                                               |
-| "Where are we?" questions  | the agent reads files                                                | 0: the dashboard shows it                                                       |
-| Project health, next steps | the agent reads files                                                | 0: computed from the files the dashboard already reads                          |
-| Strict validation          | the agent runs `openspec validate`                                   | 0: Stargaze runs your CLI                                                       |
-| Approvals                  | back and forth in the chat                                           | 0                                                                               |
+| Cost                        | Terminal                                                             | Stargaze                                                                        |
+| --------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Your text                   | n                                                                    | n, plus one workflow line (about 15 tokens)                                     |
+| Each request                | 0                                                                    | about 150 to 200 input tokens: the notice the agent adds to every inbox message |
+| Discussing a paused request | a question, with what you paste                                      | the same, with the agent's message as you send it                               |
+| Continuing it               | your "go on"                                                         | the implement line again, plus about 15 tokens when the plan changed            |
+| An idle agent               | 0                                                                    | 0                                                                               |
+| Archive                     | an agent session with the archive workflow (several thousand tokens) | 0                                                                               |
+| "Where are we?" questions   | the agent reads files                                                | 0: the dashboard shows it                                                       |
+| Project health, next steps  | the agent reads files                                                | 0: computed from the files the dashboard already reads                          |
+| Strict validation           | the agent runs `openspec validate`                                   | 0: Stargaze runs your CLI                                                       |
+| Approvals                   | back and forth in the chat                                           | 0                                                                               |
 
 Connecting costs one short turn per session, for the test message.
 

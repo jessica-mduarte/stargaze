@@ -1,4 +1,4 @@
-import { AGENTS, type AgentId, isAgentId } from '../stargaze/agents.js';
+import { type AgentId, isAgentId } from '../stargaze/agents.js';
 import { isModelId } from '../stargaze/models.js';
 import type { PromptAnswer, SessionSnapshot } from '../stargaze/session.js';
 import { HttpError } from './router.js';
@@ -23,8 +23,6 @@ export const NO_SESSION: SessionSnapshot = {
   waiting: 0,
   entries: [],
 };
-
-export const CLAUDE_NOT_FOUND = AGENTS.claude.notFound;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

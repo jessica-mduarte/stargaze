@@ -55,7 +55,11 @@ export function isAffected(path: string, scopes: readonly Scope[]): boolean {
   if (path === '/api/specs') {
     return scopes.some((scope) => scope === 'specs' || scope.startsWith('change:'));
   }
-  if (path === '/api/agent' || path.startsWith('/api/requests')) return scopes.includes('requests');
+  if (path === '/api/agent') return scopes.includes('requests');
+  // A delegated request shows the progress of its change's tasks.
+  if (path.startsWith('/api/requests')) {
+    return scopes.some((scope) => scope === 'requests' || scope.startsWith('change:'));
+  }
   // Groups, and the group tags in change responses, follow the groups file and its members.
   if (path === '/api/groups' || path.startsWith('/api/groups/')) return scopes.includes('groups');
   if (path === '/api/history' || path.startsWith('/api/history/')) {
@@ -89,6 +93,7 @@ export function isAffected(path: string, scopes: readonly Scope[]): boolean {
     );
   }
   if (path === '/api/gates') return scopes.includes('gates');
+  if (path === '/api/models/defaults') return scopes.includes('models');
   // The work order lists the active changes, whose list `groups` also follows.
   if (path === '/api/priorities') {
     return scopes.includes('priorities') || scopes.includes('groups');

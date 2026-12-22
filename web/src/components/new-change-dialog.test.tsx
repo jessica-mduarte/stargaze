@@ -2,7 +2,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { LiveContext } from '../api/hooks';
+import { LiveData } from '../api/live';
 import type { AgentRequest } from '../api/types';
+import { AgentChoiceProvider } from './agent-choice';
 import { NEW_CHANGE_KEY, NewChangeDialog } from './new-change-dialog';
 import { PROPOSE_FIELDS } from './requests';
 
@@ -10,7 +13,26 @@ let posts: { text: string }[];
 let answer: { status: number; body: unknown };
 let sent: AgentRequest[];
 
+const GETS: Record<string, unknown> = {
+  '/api/agents': { agents: [{ id: 'claude', name: 'Claude Code', installed: true }] },
+  '/api/agent': { connected: false, connectedAt: null, waiting: false },
+  '/api/lanes': { defined: false, lanes: [] },
+  '/api/models/defaults': { planning: { agent: 'claude', model: 'opus' } },
+};
+const MODELS = { models: { claude: [{ id: 'opus', name: 'Opus 5.6' }] } };
+
 function Page() {
+  const live = useState(() => new LiveData({ fetchJson: async (path) => GETS[path] }))[0];
+  return (
+    <LiveContext.Provider value={live}>
+      <AgentChoiceProvider folder="/work/shop">
+        <Popup />
+      </AgentChoiceProvider>
+    </LiveContext.Provider>
+  );
+}
+
+function Popup() {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -37,7 +59,8 @@ beforeEach(() => {
   posts = [];
   sent = [];
   answer = { status: 201, body: { id: 7, state: 'sent' } };
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    if (input === '/api/models') return new Response(JSON.stringify(MODELS), { status: 200 });
     posts.push(JSON.parse(String(init?.body)) as { text: string });
     return new Response(JSON.stringify(answer.body), { status: answer.status });
   });
@@ -140,4 +163,27 @@ test('a failed send keeps the popup open with the error and the text', async () 
   expect(field('Problem').value).toBe('No export');
   expect(field('Scope').value).toBe('CSV export');
   expect(sent).toEqual([]);
+});
+
+test('spec scenario: the default for writing specs is shown; another choice is for this request', async () => {
+  const fillAndSend = () => {
+    fill('Problem', 'p');
+    fill('Scope', 's');
+    send();
+  };
+  render(<Page />);
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Model: Opus 5.6' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Any free lane' }));
+  await screen.findByRole('button', { name: 'Model: Any free lane' });
+  fillAndSend();
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(posts[0]).toMatchObject({ kind: 'propose', model: null });
+  await waitFor(() => expect(dialog()).toBeNull());
+  open();
+  await screen.findByRole('button', { name: 'Model: Opus 5.6' });
+  fillAndSend();
+  await waitFor(() => expect(posts).toHaveLength(2));
+  // Left to the server, which knows the default.
+  expect(posts[1]).not.toHaveProperty('model');
 });

@@ -1,4 +1,11 @@
-import type { ArtifactState, MemberState, Phase, ReviewState, SessionState } from '../api/types';
+import type {
+  ArtifactState,
+  MemberState,
+  PauseReason,
+  Phase,
+  ReviewState,
+  SessionState,
+} from '../api/types';
 import type { Operation } from '../markdown/spec-structure';
 import { Icon, type IconName } from './icons';
 
@@ -107,6 +114,21 @@ export const REVIEW_STATES: Record<ReviewState, StateLook> = {
     icon: 'message-square-warning',
     ...RED,
   },
+};
+
+const REVISION: StateLook = { label: 'Needs revision', icon: 'message-circle', ...ORANGE };
+const PROBLEM: StateLook = { label: 'Problem found', icon: 'triangle-alert', ...RED };
+
+/**
+ * A paused request: something is wrong and must be fixed, or work is left for the user to look at
+ * (decided 2026-12-22). They differ in icon and words as well as color.
+ */
+export const PAUSE_STATES: Record<PauseReason, StateLook> = {
+  unfinished: REVISION,
+  stopped: REVISION,
+  restarted: REVISION,
+  failed: PROBLEM,
+  unclear: PROBLEM,
 };
 
 /** A task section with every task done, on the change page. */

@@ -1,14 +1,13 @@
 /*
  * Decorative text stars: in the side margins outside the content column (never over it:
- * decided 2026-12-21), and in small
- * clusters in empty space beside headings: five-pointed stars, like the one in the logo's
- * pupil, plus small specks (decided 2026-12-21).
+ * decided 2026-12-21), and in small clusters in empty space beside headings. Four-pointed
+ * shapes first, plus small specks (decided 2026-12-22).
  * They take the text color (dark in light mode, light in dark mode), are hidden from
  * assistive technology and pointer events, and never cross the header. Layouts come from
  * fixed seeds, so they are the same on every visit.
  */
 
-const GLYPHS = ['★', '★', '★', '☆', '☆', '+', '+', '·', '·', '·'];
+const GLYPHS = ['✦', '✦', '✧', '✧', '⊹', '⊹', '✢', '+', '·', '·'];
 const PER_SIDE = 30;
 /** Room kept free at the top of each margin, below the header. */
 const TOP_CLEARANCE = '1rem';

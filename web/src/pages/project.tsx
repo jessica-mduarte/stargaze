@@ -1,13 +1,19 @@
 import { useState } from 'preact/hooks';
 import { useApi, useLive } from '../api/hooks';
 import { postJson } from '../api/post';
-import type { GateId, GateSettingsResponse } from '../api/types';
+import type {
+  GateId,
+  GateSettingsResponse,
+  ModelChoice,
+  ModelDefaultsResponse,
+} from '../api/types';
 import { GATE_TITLES } from '../components/gate-notice';
+import { ModelOrAny } from '../components/request-model';
 import { WorkOrderSection } from '../components/work-order';
 
 /*
- * The project's own settings: the two gates on Implement and Archive (add-workflow-phases)
- * and the work order of the active changes (add-work-order). Loaded on demand, so it stays out of the main bundle.
+ * The project's own settings: the two gates on Implement and Archive (add-workflow-phases),
+ * the default model for each type of work (add-request-models) and the work order of the active changes (add-work-order). Loaded on demand, so it stays out of the main bundle.
  */
 
 const GATES: GateId[] = ['implement', 'archive'];
@@ -91,7 +97,82 @@ export function ProjectPage() {
           </p>
         )}
       </section>
+      <ModelsSection />
       <WorkOrderSection />
     </div>
+  );
+}
+
+const WORK = [
+  { type: 'planning', title: 'Writes the specs', requests: 'New change and Revise plan' },
+  { type: 'coding', title: 'Writes the code', requests: 'Implement' },
+] as const;
+
+function ModelsSection() {
+  const defaults = useApi<ModelDefaultsResponse>('/api/models/defaults');
+  const live = useLive();
+  const [error, setError] = useState<string | null>(null);
+  const current = defaults.data;
+
+  const choose = async (type: 'planning' | 'coding', choice: ModelChoice | null) => {
+    setError(null);
+    try {
+      await postJson<ModelDefaultsResponse>('/api/models/defaults', { [type]: choice });
+      live.refetch((path) => path === '/api/models/defaults');
+    } catch (caught) {
+      setError((caught as Error).message);
+    }
+  };
+
+  return (
+    <section class="flex flex-col gap-3" aria-labelledby="models-heading">
+      <div>
+        <h2 id="models-heading" class="text-lg font-semibold">
+          Models
+        </h2>
+        <p class="text-sm text-text-muted">
+          Saved in <code class="font-mono">openspec/.stargaze/models.yaml</code>, shared with your
+          team. You can choose another model for each request.
+        </p>
+      </div>
+      {!current ? (
+        <p class="text-text-muted">{defaults.error ?? 'Loading…'}</p>
+      ) : (
+        <>
+          {current.problem && (
+            <p role="status" class="text-sm text-warning">
+              {current.problem}. No default model applies until the file is fixed.
+            </p>
+          )}
+          <ul class="flex flex-col gap-2">
+            {WORK.map(({ type, title, requests }) => (
+              <li
+                key={type}
+                class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3"
+                data-work={type}
+              >
+                <div class="flex flex-col">
+                  <span id={`work-${type}`} class="font-semibold">
+                    {title}
+                  </span>
+                  <span class="text-sm text-text-muted">{requests}</span>
+                </div>
+                <span role="group" aria-labelledby={`work-${type}`} class="w-60 text-sm">
+                  <ModelOrAny
+                    value={current[type] ?? null}
+                    onChange={(choice) => void choose(type, choice)}
+                  />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {error && (
+        <p role="alert" class="text-sm text-warning">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }

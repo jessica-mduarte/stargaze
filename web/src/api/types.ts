@@ -1,8 +1,11 @@
 /*
  * Shapes of the JSON the server sends. Written out here because the browser code cannot
  * import the server modules (they use node:fs). test/api-types.test.ts checks at type-check
- * time that these stay compatible with the server's own types.
+ * time that these stay compatible with the server's own types. delegation.ts has no imports, so
+ * the page shares it.
  */
+
+import type { Delegation, Part } from '../../../src/stargaze/delegation.js';
 
 export interface Warning {
   path: string;
@@ -212,6 +215,7 @@ export type Scope =
   | 'gates'
   | 'priorities'
   | 'lanes'
+  | 'models'
   | 'requests'
   | 'usage'
   | `change:${string}`
@@ -404,7 +408,8 @@ export interface GroupsResponse {
 export type RequestKind =
   'propose' | 'explore' | 'revise' | 'implement' | 'verify' | 'archive' | 'other' | 'onboard';
 
-export type RequestState = 'queued' | 'sent' | 'taken' | 'done' | 'cancelled';
+export type RequestState = 'queued' | 'sent' | 'taken' | 'paused' | 'done' | 'cancelled';
+export type PauseReason = 'unfinished' | 'stopped' | 'failed' | 'restarted' | 'unclear';
 
 /** What a request reserves while it runs: everything, the project code, or a change folder. */
 export type Reservation = 'project' | 'code' | `change:${string}`;
@@ -415,7 +420,31 @@ export type WaitingReason =
   | { reason: 'code-running'; request: number }
   /** Both need the folder of `change`, or, when null, one needs the whole project. */
   | { reason: 'scope-conflict'; request: number; change: string | null }
+  /** No lane with its model is free; `running` says whether a lane runs it at all. */
+  | ({ reason: 'model'; running: boolean; requests: number[] } & ModelChoice)
+  /** The lane of a delegated request's next part works, does not run, or is gone. */
+  | { reason: 'lane-busy'; lane: string; requests: number[] }
+  | { reason: 'lane-stopped'; lane: string }
+  | { reason: 'lane-missing'; lane: string }
+  /** It belongs to a conversation of that lane, which has ended. */
+  | { reason: 'conversation-ended'; lane: string }
+  /** Delegated, while a waiting agent serves the queue. */
+  | { reason: 'wait-agent' }
   | { reason: 'no-agent' };
+
+/** An agent and one of its models; the agent's default without a model. */
+export interface ModelChoice {
+  agent: AgentId;
+  model?: string;
+}
+
+/** `GET /api/models/defaults`: the default model by type of work; absent for any free lane. */
+export interface ModelDefaultsResponse {
+  planning?: ModelChoice;
+  coding?: ModelChoice;
+  /** Why the file could not be used; no default applies then. */
+  problem?: string;
+}
 
 export interface AgentRequest {
   id: number;
@@ -423,11 +452,15 @@ export interface AgentRequest {
   /** The change it is about; null for a new change or a general question. */
   change: string | null;
   text: string;
-  options: { section?: string };
+  options: { section?: string; delegate?: Delegation };
   state: RequestState;
   /** Place in the queue, lowest first. */
   order: number;
   scope: Reservation[];
+  /** The model it must run on; absent for any free lane. */
+  model?: ModelChoice;
+  /** What the agent called that model when the request was sent, with its version. */
+  modelName?: string;
   /** The lane it was sent to. */
   lane?: string;
   createdAt: string;
@@ -436,6 +469,30 @@ export interface AgentRequest {
   finishedAt?: string;
   /** In `GET /api/requests`, why a queued request cannot start yet; absent when it can. */
   waiting?: WaitingReason;
+  /** The part of a delegated request its lane works on, or that it paused at. */
+  part?: Part;
+  pause?: PauseReason;
+  /** The agent's last message of the turn that paused it. */
+  pauseMessage?: string;
+  /** The plan files' hashes when it paused. */
+  planAtPause?: Record<string, string>;
+  /** The discussion about a paused request; the lane is filled in when one gets it. */
+  discussion?: { request: number; lane?: string; session?: string };
+  /** The only conversation it can be sent to. */
+  bound?: { lane: string; session: string };
+  /** In `GET /api/requests`: what a paused request that is not delegated still has open. */
+  left?: string[];
+  /** In `GET /api/requests`: the plan changed since it paused. */
+  planChanged?: boolean;
+  /** In `GET /api/requests`, where an unfinished delegated request stands. */
+  delegated?: {
+    completed: number;
+    total: number;
+    /** The current or next part; `model` is its lane's model as the agent names it. */
+    part?: { lane: string; sections: string[]; tasks: string[]; model?: string };
+    /** What a paused part still has open. */
+    left?: string[];
+  };
 }
 
 /** The answer to `POST /api/requests`. */

@@ -10,7 +10,7 @@ The user wants one model to write the specs and another to write the code, for e
 - **Choice per request:** the forms for New change, Revise, Implement, Ask, Verify and Other show the model the request will use, taken from the defaults. The user can choose another model, or "Any free lane", for that request only.
 - **The model is respected:** a request with a model starts only in a lane that runs that model. Until one is free it waits and says why. It never falls back to another model.
 - **Start the missing model from the request:** when no running lane has the model, the waiting request offers "Start <model>", which starts a stopped lane that has it or adds one. Nothing starts without that click.
-- **Later:** a default for reviewing (Verify). The settings leave room for it; this change does not add it.
+- **Later:** a default for reviewing (Verify). The settings leave room for it; this change does not add it. When the coding model meets a structural decision, `add-design-handoff` will bring it to the planning model; until then the user does it through Revise and Implement.
 
 ## Capabilities
 
@@ -28,5 +28,5 @@ The user wants one model to write the specs and another to write the code, for e
 - Web: the Project page, `RequestForm`, the New change popup and the request list.
 - Files: a new `openspec/.stargaze/models.yaml`, written only when the user changes a default, and shared with the team like `gates.yaml`. Request files gain an optional field; older ones keep working.
 - Tokens: nothing is added to what the agent reads. With separate lanes, the coding model reads the plan from the files in its own conversation.
-- Lightweight: no new dependency, asset, network call or background work. The Project page is loaded on demand, but the forms add to the main web JS, which is at 69.9 KB of its 70 KB budget before `add-lane-models`. Raising the budget needs the developer's approval, with the measured size.
+- Lightweight: no new dependency, asset, network call or background work. The Project page is loaded on demand, but the forms add to the main web JS, which is at 70.5 KB of its 71 KB budget after `add-lane-models`. It is at 71.4 KB with this change; the developer raised the budget to 75 KB on 2026-12-22, to be used sparingly.
 - Other changes: depends on `add-lane-models` (models per lane and the model list), which is applied and archived first. `add-task-delegation` comes after this one: its choice of a lane takes the place of the model for a delegated request.

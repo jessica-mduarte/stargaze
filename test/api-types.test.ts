@@ -24,6 +24,7 @@ import type {
 } from '../src/stargaze/session.js';
 import type { ChangeStatus as ServerChangeStatus } from '../src/server/reviews.js';
 import type { GateSettingsResponse as ServerGateSettings } from '../src/stargaze/gates.js';
+import type { ModelDefaults } from '../src/stargaze/model-defaults.js';
 import type {
   Change,
   ChangeStatus,
@@ -49,6 +50,7 @@ import type {
   Spec,
   AgentsResponse,
   LanesResponse,
+  ModelDefaultsResponse,
   ModelsResponse,
   UsageResponse,
   WorkOrderResponse,
@@ -84,6 +86,7 @@ test('web API types match what the server sends', () => {
   expectTypeOf<ServerValidateResult>().toEqualTypeOf<ValidateResult>();
   expectTypeOf<ServerChangeStatus>().toEqualTypeOf<ChangeStatus>();
   expectTypeOf<LanesOverview>().toEqualTypeOf<LanesResponse>();
+  expectTypeOf<ModelDefaults>().toEqualTypeOf<ModelDefaultsResponse>();
   expectTypeOf<WorkOrder>().toEqualTypeOf<WorkOrderResponse>();
   expectTypeOf<ServerGateSettings>().toEqualTypeOf<GateSettingsResponse>();
 });

@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { findOpenSpecRoot } from '../core/root.js';
 import { readConnection } from '../stargaze/connection.js';
 import { requestMessage } from '../stargaze/inbox.js';
+import { planChanged } from '../stargaze/parts.js';
 import {
   claimRequest,
   finishRequest,
@@ -16,7 +17,8 @@ import { parseDuration, POLL_MS } from './approval.js';
 
 /*
  * `stargaze request wait|status`: the fallback for agents that cannot receive inbox messages.
- * `wait` closes the previous request, then takes the oldest queued one and prints it, or
+ * `wait` closes the previous request, then takes the oldest queued one that is not delegated to
+ * lanes and prints it, or
  * blocks until one is queued. While it waits it keeps `waiting-<pid>.json` in the requests
  * folder, so the dashboard leaves new requests in the queue for it. Output is plain and short,
  * because an agent pays for every line it reads.
@@ -54,8 +56,8 @@ export function invokingCommand(env: Record<string, string | undefined>): string
 }
 
 /** What `wait` prints for a request: the delivered message plus how to finish it. */
-export function waitOutput(request: AgentRequest, command: string): string {
-  return `${requestMessage(request)}\nThen: ${command} request wait --done ${request.id}\n`;
+export function waitOutput(request: AgentRequest, command: string, changed = false): string {
+  return `${requestMessage(request, changed)}\nThen: ${command} request wait --done ${request.id}\n`;
 }
 
 export async function requestCommand(argv: string[], deps: RequestDeps): Promise<number> {
@@ -153,9 +155,10 @@ function wait(root: string, timeoutMs: number | null, deps: RequestDeps): Promis
     const check = () => {
       if (done) return;
       for (const request of queuedRequests(root)) {
+        // Delegated requests go to their lanes only; claiming refuses them.
         const taken = claimRequest(root, request.id);
         if (taken) {
-          finish(REQUEST_EXIT.request, waitOutput(taken, command));
+          finish(REQUEST_EXIT.request, waitOutput(taken, command, planChanged(root, taken)));
           return;
         }
       }

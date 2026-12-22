@@ -1,4 +1,5 @@
 import { connect } from 'node:net';
+import type { Part } from './delegation.js';
 import type { AgentRequest } from './requests.js';
 
 /*
@@ -56,19 +57,44 @@ export function workflowLine(request: Pick<AgentRequest, 'kind' | 'change' | 'op
   }
 }
 
+/** Added when a paused request continues with another plan (add-design-handoff D7). */
+export const PLAN_CHANGED_LINE = 'The plan changed since you stopped: read it again first.';
+
+const firstLines = (line: string, planChanged: boolean) =>
+  planChanged ? [line, PLAN_CHANGED_LINE] : [line];
+
 /**
  * The message for the dashboard session: the workflow line and the user's text unchanged.
  * No closing line, since it is the user's own turn in the user's own session (design D5).
  */
-export function sessionMessage(request: AgentRequest): string {
-  const lines = [workflowLine(request)];
+export function sessionMessage(request: AgentRequest, planChanged = false): string {
+  const lines = firstLines(workflowLine(request), planChanged);
+  if (request.text.trim()) lines.push('', request.text);
+  return lines.join('\n');
+}
+
+/**
+ * The message for one part of a delegated request (add-task-delegation D6): it names the part's
+ * sections and task numbers and nothing else of the plan, which the agent reads itself.
+ */
+export function partMessage(request: AgentRequest, part: Part, planChanged = false): string {
+  const named = [
+    ...(part.sections.length > 0
+      ? [`${part.sections.length > 1 ? 'sections' : 'section'} ${part.sections.join('; ')}`]
+      : []),
+    ...(part.tasks.length > 0
+      ? [`${part.tasks.length > 1 ? 'tasks' : 'task'} ${part.tasks.join(', ')}`]
+      : []),
+  ].join(' and ');
+  const line = `Use openspec-apply-change on change ${request.change}; do only ${named}, then stop.`;
+  const lines = firstLines(line, planChanged);
   if (request.text.trim()) lines.push('', request.text);
   return lines.join('\n');
 }
 
 /** The whole message: the workflow line, the user's text unchanged, and where it came from. */
-export function requestMessage(request: AgentRequest): string {
-  const lines = [workflowLine(request)];
+export function requestMessage(request: AgentRequest, planChanged = false): string {
+  const lines = firstLines(workflowLine(request), planChanged);
   if (request.text.trim()) lines.push('', request.text);
   lines.push('', `(sent by the user from Stargaze, request ${request.id})`);
   return lines.join('\n');

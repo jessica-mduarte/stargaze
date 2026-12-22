@@ -39,7 +39,7 @@ Trade-off: a renumbered task loses its own lane and gets its section's.
 At server start, a delegated request still `sent` becomes `paused`, because the session that had it ended with the server. Such a request is also not deleted by the pruning of finished ones.
 
 ### D4. `paused` is a state, not a flag on `queued`
-Everything that reads `queued` (the dispatcher, `wait`, moving) then ignores a paused request without a new condition. A paused request has a short `pause` reason: `unfinished`, `stopped`, `failed` or `restarted`. Continue sets it to `queued`; if nothing is left, to `done`.
+Everything that reads `queued` (the dispatcher, `wait`, moving) then ignores a paused request without a new condition. A paused request has a short `pause` reason: `unfinished`, `stopped`, `failed`, `restarted` or `unclear`. The last one covers a tasks file that cannot be read, or whose next task has neither a unique number nor a section with a unique heading because it was edited meanwhile: sending a vague message or skipping the task would be a guess (approved 2026-12-22). Continue sets it to `queued`; if nothing is left, to `done`.
 The agent's question at the end of a turn is a common cause. The user answers in the lane's conversation and presses Continue, and D2 finds the right part.
 
 ### D5. The scheduler gets a lane per request
@@ -58,6 +58,7 @@ It runs when the request is created, as for any implement request. Continue and 
 
 ### D9. The look is confirmed first
 The Implement form's delegation part is new and not covered by `harness-ui-plan.md`. Task 3.1 makes a prototype and screenshots for the developer. Starting point: a choice between "One agent for everything" and "Choose who does what"; the second shows a compact list of unfinished sections, each with a lane select, that opens to its tasks. Sections and tasks not changed show the lane they inherit. Semantic tokens and the existing select only.
+Approved 2026-12-22, with one addition: a paused request says which kind of pause it is. "Problem found" (`failed`, `unclear`) is red with a warning sign: something must be fixed. "Needs revision" (`unfinished`, `stopped`, `restarted`) is orange with a speech bubble: work is left for the user to look at.
 
 ## Risks / Trade-offs
 

@@ -7,6 +7,7 @@ import { readStored, store } from '../stored';
 import { Icon } from '../theme/icons';
 import { SESSION_DOTS } from '../theme/states';
 import { choiceBody, ModelPicker, pickAgent, useAgentChoice } from './agent-choice';
+import { laneName } from './lane-name';
 import { KIND_LABELS } from './requests';
 import { isRunning, PanelContext } from './session';
 
@@ -14,8 +15,6 @@ import { isRunning, PanelContext } from './session';
  * The lanes beside the conversation (add-agent-lanes D9): a narrow strip with each lane's
  * number and state, which opens into a list with its agent, model and request, and "Add lane".
  */
-
-export const laneName = (id: string) => id.replace(/^lane-/, 'Lane ');
 
 export const requestTitle = (request: AgentRequest) =>
   `#${request.id} ${KIND_LABELS[request.kind]}`;

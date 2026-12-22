@@ -119,18 +119,6 @@ export function useValidation(): { button: JSX.Element | null; result: JSX.Eleme
   return { button, result: empty ? null : outcome };
 }
 
-/** The Validate button with its result below it. */
-export function ValidateProject() {
-  const { button, result } = useValidation();
-  if (!button && !result) return null;
-  return (
-    <div class="flex flex-col gap-2">
-      {button && <div>{button}</div>}
-      {result}
-    </div>
-  );
-}
-
 function FailedItemView({ item }: { item: FailedItem }) {
   const [sent, setSent] = useState<AgentRequest | null>(null);
   const [error, setError] = useState<string | null>(null);

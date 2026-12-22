@@ -1,18 +1,27 @@
 import { useState } from 'preact/hooks';
+import type { Delegation } from '../../../src/stargaze/delegation';
 import { Link } from 'wouter-preact';
 import { useApi, useLanes, useSession } from '../api/hooks';
-import { useLaneChoice } from './agent-choice';
+import { useAgentChoice, useLaneChoice } from './agent-choice';
 import { SentWarning, useRefusal } from './gate-notice';
+import { DelegatedLine, delegateBody, DelegationFields } from './delegation';
+import { PausedLinks, PausedRequest } from './handoff';
+import { laneName } from './lane-name';
+import { modelName, RequestModel } from './request-model';
 import { isRunning, SessionStatus } from './session';
 import { postJson } from '../api/post';
 import { Icon } from '../theme/icons';
+import { PAUSE_STATES, StateMark } from '../theme/states';
 import type {
   AgentRequest,
   AgentStatus,
+  ModelChoice,
+  ModelDefaultsResponse,
   ProjectResponse,
   RequestKind,
   RequestState,
   SectionProgress,
+  Task,
 } from '../api/types';
 
 /*
@@ -39,6 +48,7 @@ const STATE_LABELS: Record<RequestState, string> = {
   queued: 'Queued',
   sent: 'Sent to agent',
   taken: 'Agent working',
+  paused: 'Paused',
   done: 'Done',
   cancelled: 'Cancelled',
 };
@@ -53,8 +63,14 @@ const MOVES = [
   { to: 'down', icon: 'chevron-down', label: 'Move down' },
 ] as const;
 
+const names = (requests: number[]) => requests.map((id) => `request #${id}`).join(' and ');
+
 /** Why a queued request has not started. With one lane, a busy lane is a busy agent. */
-function waitingText(waiting: NonNullable<AgentRequest['waiting']>, lanes: number): string {
+function waitingText(
+  waiting: NonNullable<AgentRequest['waiting']>,
+  lanes: number,
+  model: string,
+): string {
   switch (waiting.reason) {
     case 'no-agent':
       return 'No agent connected';
@@ -64,8 +80,25 @@ function waitingText(waiting: NonNullable<AgentRequest['waiting']>, lanes: numbe
       return waiting.change
         ? `Waits for request #${waiting.request}: both need the ${waiting.change} change folder`
         : `Waits for request #${waiting.request}: one of them needs the whole project`;
+    case 'model':
+      if (!waiting.running) return `No running lane has ${model}`;
+      return waiting.requests.length > 0
+        ? `Waits for ${model}, which works on ${names(waiting.requests)}`
+        : `Waits for ${model} to be free`;
+    case 'lane-busy':
+      return waiting.requests.length > 0
+        ? `Waits for ${laneName(waiting.lane)}, which works on ${names(waiting.requests)}`
+        : `Waits for ${laneName(waiting.lane)} to be free`;
+    case 'lane-stopped':
+      return `${laneName(waiting.lane)} is not running`;
+    case 'lane-missing':
+      return `${laneName(waiting.lane)} no longer exists`;
+    case 'conversation-ended':
+      return `The conversation in ${laneName(waiting.lane)} has ended: cancel this request`;
+    case 'wait-agent':
+      return 'Waits: an agent running stargaze request wait serves the queue';
     case 'no-lane': {
-      const requests = waiting.requests.map((id) => `request #${id}`).join(' and ');
+      const requests = names(waiting.requests);
       if (lanes < 2) return `Waits for ${requests || 'the agent to be free'}`;
       return requests ? `No lane is free: waits for ${requests}` : 'No lane is free';
     }
@@ -73,7 +106,7 @@ function waitingText(waiting: NonNullable<AgentRequest['waiting']>, lanes: numbe
 }
 
 /**
- * What the agent works on, then the queue in the order it will run, then the others, newest
+ * What the agent works on, what is paused, then the queue in the order it will run, then the others, newest
  * first. `limitFinished` keeps unfinished ones plus that many others. `movable` adds the move
  * buttons: only for a list that holds the whole queue.
  */
@@ -92,7 +125,13 @@ export function RequestList({
   const queue = requests
     .filter((request) => request.state === 'queued')
     .sort((a, b) => a.order - b.order || a.id - b.id);
-  const open = [...newest.filter((request) => request.state === 'taken'), ...queue];
+  const working = ({ state, options }: AgentRequest) =>
+    state === 'taken' || (state === 'sent' && options.delegate !== undefined);
+  const open = [
+    ...newest.filter(working),
+    ...newest.filter((request) => request.state === 'paused'),
+    ...queue,
+  ];
   const finished = newest.filter((request) => !open.includes(request));
   const shown = [...open, ...finished.slice(0, limitFinished ?? finished.length)];
   if (shown.length === 0) return null;
@@ -131,7 +170,7 @@ function RequestItem({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const act = async (action: 'cancel' | 'resend' | 'move', body = {}) => {
+  const act = async (action: 'cancel' | 'resend' | 'move' | 'start-lane', body = {}) => {
     setBusy(true);
     setError(null);
     try {
@@ -143,6 +182,8 @@ function RequestItem({
     }
   };
   const lanes = useLanes()?.length ?? 1;
+  const choice = useAgentChoice();
+  const model = request.model ? (request.modelName ?? modelName(request.model, choice)) : '';
   const waiting = request.state === 'queued' ? request.waiting : undefined;
   const when =
     request.state === 'sent'
@@ -166,16 +207,21 @@ function RequestItem({
         {request.options.section && (
           <span class="text-text-muted">up to {request.options.section}</span>
         )}
+        {model && <span class="text-text-muted">{model}</span>}
         <span class="rounded-sm border border-border px-1.5 text-xs">
           {STATE_LABELS[request.state]}
         </span>
+        {request.state === 'paused' && request.pause && (
+          <StateMark look={PAUSE_STATES[request.pause]} />
+        )}
         <span class="text-text-muted" title={when}>
-          {waiting ? waitingText(waiting, lanes) : when}
+          {waiting ? waitingText(waiting, lanes, model) : when}
         </span>
         {request.state === 'taken' && (
           <span class="text-text-muted">Cancel does not stop the agent.</span>
         )}
-        {(request.state === 'queued' || request.state === 'taken') && (
+        {request.state === 'paused' && <PausedLinks request={request} />}
+        {['queued', 'taken'].includes(request.state) && (
           <span class="ml-auto flex gap-2">
             {place &&
               MOVES.map(({ to, icon, label }) => (
@@ -202,6 +248,26 @@ function RequestItem({
                 Send now
               </button>
             )}
+            {waiting?.reason === 'model' && !waiting.running && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void act('start-lane')}
+                class="rounded-md border border-accent bg-accent px-2 text-accent-contrast"
+              >
+                Start {model}
+              </button>
+            )}
+            {waiting?.reason === 'lane-stopped' && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void act('start-lane')}
+                class="rounded-md border border-accent bg-accent px-2 text-accent-contrast"
+              >
+                Start session
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
@@ -213,7 +279,9 @@ function RequestItem({
           </span>
         )}
       </div>
+      <DelegatedLine request={request} />
       {request.text && <p class="whitespace-pre-wrap">{request.text}</p>}
+      {request.state === 'paused' && <PausedRequest request={request} />}
       {error && (
         <p role="alert" class="text-warning">
           {error}
@@ -369,24 +437,49 @@ export function RequestForm({
   kind,
   change = null,
   sections = [],
+  tasks = [],
   onSent,
   continueAnyway,
+  initialText = '',
+  modelType,
+  goesTo,
+  note,
+  extra,
+  onClose,
 }: {
   kind: RequestKind;
   change?: string | null;
   sections?: SectionProgress[];
+  tasks?: Task[];
   onSent?: (request: AgentRequest) => void;
   /** Sent with the request when the user chose Continue anyway on a gate notice. */
   continueAnyway?: { reason?: string };
+  /** What the text starts as. */
+  initialText?: string;
+  /** Start from this type of work's default model, whatever the kind. */
+  modelType?: 'planning';
+  /** The lane whose conversation gets it; no model is chosen then. */
+  goesTo?: string;
+  /** Said above the text. */
+  note?: string;
+  /** More fields of the request. */
+  extra?: { discusses?: number; decides?: number };
+  /** Adds a button that closes the form. */
+  onClose?: () => void;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText);
   const [section, setSection] = useState('');
+  const [model, setModel] = useState<ModelChoice | null>();
+  const [delegate, setDelegate] = useState<Delegation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<AgentRequest | null>(null);
   const named = sections.filter((item) => item.heading !== null);
 
   const refusal = useRefusal();
+  const defaults = useApi<ModelDefaultsResponse>('/api/models/defaults').data;
+  const typeDefault = modelType && (defaults?.[modelType] ?? null);
+  const shownModel = model === undefined && modelType ? typeDefault : model;
 
   const send = async (replace?: number) => {
     if (NEEDS_TEXT.includes(kind) && !text.trim()) {
@@ -396,17 +489,22 @@ export function RequestForm({
     setBusy(true);
     setError(null);
     refusal.clear();
+    const delegated = kind === 'implement' ? delegateBody(delegate, tasks, section) : undefined;
     try {
       const request = await postJson<AgentRequest>('/api/requests', {
         kind,
         change,
         text,
+        ...(delegated ? { delegate: delegated } : { model: goesTo ? undefined : shownModel }),
+        ...extra,
         ...(kind === 'implement' && section ? { section } : {}),
         ...(continueAnyway ? { continueAnyway } : {}),
         ...(replace ? { replace } : {}),
       });
       setSent(request);
       setText('');
+      setModel(undefined);
+      setDelegate(null);
       onSent?.(request);
     } catch (caught) {
       if (!refusal.refused(caught, (id) => void send(id))) setError((caught as Error).message);
@@ -441,6 +539,10 @@ export function RequestForm({
           </select>
         </label>
       )}
+      {kind === 'implement' && (
+        <DelegationFields tasks={tasks} limit={section} value={delegate} onChange={setDelegate} />
+      )}
+      {note && <p class="text-warning">{note}</p>}
       <label class="flex flex-col gap-1">
         {NEEDS_TEXT.includes(kind) ? 'Your request' : 'Note for the agent'}
         <textarea
@@ -459,7 +561,21 @@ export function RequestForm({
         >
           Send to agent
         </button>
-        <span class="text-text-muted">If the agent is busy, this waits until it is free.</span>
+        {onClose && (
+          <button type="button" class="rounded-md border border-border px-2 py-1" onClick={onClose}>
+            Close
+          </button>
+        )}
+        {goesTo ? (
+          <span class="text-text-muted">Goes to {laneName(goesTo)}, which has the discussion.</span>
+        ) : delegate ? (
+          <span class="text-text-muted">A part waits until its lane is free.</span>
+        ) : (
+          <>
+            <RequestModel kind={kind} value={shownModel} onChange={setModel} />
+            <span class="text-text-muted">If the agent is busy, this waits until it is free.</span>
+          </>
+        )}
       </div>
       {refusal.notice}
       {sent && <SentStatus request={sent} />}

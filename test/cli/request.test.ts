@@ -145,3 +145,12 @@ test('wait creates no request folder content beyond its marker', async () => {
   await run(['wait', '--timeout', '100ms']);
   expect(readdirSync(requestsDir(root))).toEqual([]);
 });
+
+test('spec scenario: a delegated request is left in the queue for its lanes', async () => {
+  createRequest(root, { ...implement, options: { delegate: { lane: 'lane-1' } } });
+  createRequest(root, { kind: 'explore', change: 'add-login', text: 'Why?' });
+  expect(await run(['wait'])).toBe(0);
+  expect(out).toContain('request 2');
+  expect(readRequest(root, 1)?.state).toBe('queued');
+  expect(await run(['wait', '--done', '2', '--timeout', '200ms'])).toBe(2);
+});

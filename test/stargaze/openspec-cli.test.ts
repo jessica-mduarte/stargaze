@@ -2,7 +2,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { findClaudeCli, findOpenSpecCli } from '../../src/stargaze/openspec-cli.js';
+import { findAgent } from '../../src/stargaze/agents.js';
+import { findOpenSpecCli } from '../../src/stargaze/openspec-cli.js';
 
 let base: string;
 let root: string;
@@ -85,7 +86,7 @@ describe('claude', () => {
   test('Windows: the native installer folder is searched even when it is not on the PATH', () => {
     const home = join(base, 'home');
     file(join(home, '.local', 'bin', 'claude.exe'));
-    expect(findClaudeCli(root, env(join(base, 'empty')), 'win32', home)).toEqual({
+    expect(findAgent('claude', root, env(join(base, 'empty')), 'win32', home)).toEqual({
       file: join(home, '.local', 'bin', 'claude.exe'),
       prefix: [],
     });
@@ -97,7 +98,7 @@ describe('claude', () => {
     file(join(npm, 'claude.cmd'));
     file(join(packageDir, 'package.json'), JSON.stringify({ bin: { claude: 'cli.js' } }));
     file(join(packageDir, 'cli.js'));
-    expect(findClaudeCli(root, env(npm), 'win32', join(base, 'home'))).toEqual({
+    expect(findAgent('claude', root, env(npm), 'win32', join(base, 'home'))).toEqual({
       file: process.execPath,
       prefix: [join(packageDir, 'cli.js')],
     });
@@ -109,7 +110,7 @@ describe('claude', () => {
     file(join(npm, 'claude.cmd'));
     file(join(packageDir, 'package.json'), JSON.stringify({ bin: { claude: 'bin/claude.exe' } }));
     file(join(packageDir, 'bin', 'claude.exe'));
-    expect(findClaudeCli(root, env(npm), 'win32', join(base, 'home'))).toEqual({
+    expect(findAgent('claude', root, env(npm), 'win32', join(base, 'home'))).toEqual({
       file: join(packageDir, 'bin', 'claude.exe'),
       prefix: [],
     });
@@ -118,7 +119,7 @@ describe('claude', () => {
   test.skipIf(process.platform === 'win32')('Linux: ~/.local/bin/claude is run directly', () => {
     const home = join(base, 'home');
     file(join(home, '.local', 'bin', 'claude'), '#!/bin/sh\n', 0o755);
-    expect(findClaudeCli(root, env(join(base, 'empty')), 'linux', home)).toEqual({
+    expect(findAgent('claude', root, env(join(base, 'empty')), 'linux', home)).toEqual({
       file: join(home, '.local', 'bin', 'claude'),
       prefix: [],
     });
@@ -126,7 +127,7 @@ describe('claude', () => {
 
   test('not found anywhere', () => {
     const home = join(base, 'home');
-    expect(findClaudeCli(root, env(join(base, 'nothing')), 'win32', home)).toBeNull();
-    expect(findClaudeCli(root, env(join(base, 'nothing')), 'linux', home)).toBeNull();
+    expect(findAgent('claude', root, env(join(base, 'nothing')), 'win32', home)).toBeNull();
+    expect(findAgent('claude', root, env(join(base, 'nothing')), 'linux', home)).toBeNull();
   });
 });

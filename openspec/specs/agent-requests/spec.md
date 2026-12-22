@@ -91,10 +91,11 @@ A request SHALL be in one of these states:
 - `queued`: waiting for a dashboard session, a connected session or `wait`
 - `sent`: started by the dashboard session, or delivered into a session's inbox
 - `taken`: printed by `stargaze request wait`
-- `done`: finished through `wait --done`, or the dashboard session finished the turn the request started
+- `paused`: needs the user
+- `done`: finished through `wait --done`, or its last turn in a lane ended with no task left
 - `cancelled`
 
-The user SHALL be able to cancel a queued request, and to resend it unless the agent is busy. A request SHALL reach only one agent.
+The user SHALL be able to cancel a queued or paused request, and to resend a queued one unless the agent is busy.
 
 #### Scenario: Cancel before it is delivered
 - **WHEN** the user cancels queued request 4
@@ -109,11 +110,23 @@ The user SHALL be able to cancel a queued request, and to resend it unless the a
 - **THEN** exactly one of them receives it and the other keeps waiting
 
 #### Scenario: Done when the dashboard session finishes the turn
-- **WHEN** request 5 was sent to the dashboard session and the agent finishes that turn
+- **WHEN** request 5, which asks a question, was sent to the dashboard session and the agent finishes that turn
 - **THEN** request 5 shows as done
 
+#### Scenario: Queued between two parts
+- **WHEN** the first part of delegated request 6 is finished and another part is left
+- **THEN** request 6 shows as queued until that part starts
+
+#### Scenario: Cancel between two parts
+- **WHEN** the first part of delegated request 6 is finished, the second one waits for its lane, and the user cancels request 6
+- **THEN** request 6 shows as cancelled, no other part is sent, and the finished tasks stay ticked
+
+#### Scenario: Paused with tasks left
+- **WHEN** implement request 5 was sent to the dashboard session and the agent finishes that turn with a task left
+- **THEN** request 5 shows as paused
+
 ### Requirement: Wait fallback for agents without an inbox
-`stargaze request wait [--done <id>] [--timeout <duration>]` SHALL first mark the given taken request done, then take the oldest queued request and print it, or block until one is queued. Without `--timeout` it SHALL wait indefinitely. It SHALL NOT require the dashboard server to be running. While a `wait` process is running for the project, the server SHALL leave new requests queued for it instead of delivering them to an inbox.
+`stargaze request wait [--done <id>] [--timeout <duration>]` SHALL first mark the given taken request done, then take the oldest queued request that is not delegated and print it, or block until one is queued. Without `--timeout` it SHALL wait indefinitely. It SHALL NOT require the dashboard server to be running. While a `wait` process is running for the project, the server SHALL leave new requests queued for it instead of delivering them to an inbox.
 
 #### Scenario: Request already queued
 - **WHEN** request 3 (implement `add-login`) is queued and the agent runs `stargaze request wait`
@@ -130,6 +143,10 @@ The user SHALL be able to cancel a queued request, and to resend it unless the a
 #### Scenario: Unknown request id
 - **WHEN** the agent runs `stargaze request wait --done 99` and request 99 does not exist or is not taken
 - **THEN** the command prints that request 99 is not taken, records nothing, and exits with code 1
+
+#### Scenario: Delegated request in the queue
+- **WHEN** delegated request 3 and explore request 4 are queued and an agent runs `stargaze request wait`
+- **THEN** the command takes and prints request 4, and request 3 stays queued
 
 ### Requirement: Token-light output
 A request printed by `wait` SHALL be plain text with no decoration: the same message as an inbox delivery, followed by one line telling the agent to run `stargaze request wait --done <id>` when finished. The lines Stargaze adds around the user's text SHALL stay under 200 characters together. All other `stargaze connect` and `stargaze request` output SHALL be a single line.
@@ -266,7 +283,7 @@ Each queued request that cannot start yet SHALL show why it waits: no lane is fr
 - **THEN** request 6 says no agent is connected, without reloading the page
 
 ### Requirement: One implement request per change
-The dashboard SHALL refuse a new implement request for a change that already has one queued, taken by a waiting agent, or being worked on by a dashboard session. The refusal SHALL name the existing request and SHALL create nothing. A request that was sent to a terminal session SHALL NOT cause a refusal.
+The dashboard SHALL refuse a new implement request for a change that already has one queued, paused, taken by a waiting agent, or being worked on by a dashboard session. The refusal SHALL name the existing request and SHALL create nothing. A request that was sent to a terminal session SHALL NOT cause a refusal.
 
 #### Scenario: Duplicate refused
 - **WHEN** implement request 6 for `add-login` is queued and the user sends another implement request for `add-login`
@@ -284,8 +301,12 @@ The dashboard SHALL refuse a new implement request for a change that already has
 - **WHEN** the plan of `add-login` is not approved, implement request 6 for it is queued, and the user sends another one
 - **THEN** the dashboard names request 6, and no "Continue anyway" is recorded
 
+#### Scenario: Paused delegation
+- **WHEN** delegated implement request 6 for `add-login` is paused and the user sends another implement request for `add-login`
+- **THEN** no request is created, and the dashboard names request 6
+
 ### Requirement: Replace a queued implement request
-When the existing implement request has not started, the refusal SHALL offer "Cancel the queued request and send this one", which cancels the existing request and creates the new one in one step. A request that has started SHALL NOT be cancelled by this offer.
+When the existing implement request has not started, is paused, or is a delegated one with no part running, the refusal SHALL offer "Cancel the queued request and send this one", which cancels the existing request and creates the new one in one step. A request that is being worked on SHALL NOT be cancelled by this offer.
 
 #### Scenario: Replace
 - **WHEN** the user chooses "Cancel the queued request and send this one" for queued request 6
@@ -303,9 +324,43 @@ When the existing implement request has not started, the refusal SHALL offer "Ca
 - **WHEN** the user chooses to replace request 6 and the plan approval gate stops the new request
 - **THEN** request 6 stays queued
 
+#### Scenario: New assignment for the rest
+- **WHEN** delegated request 6 is paused after its first part, and the user replaces it with a new delegation
+- **THEN** request 6 shows as cancelled, and the new request covers only the tasks still unfinished
+
+#### Scenario: Paused request
+- **WHEN** implement request 6 is paused with tasks left, and the user replaces it with a new implement request that has another model
+- **THEN** request 6 shows as cancelled, and the new request covers the tasks still unfinished
+
 ### Requirement: Cancel a taken request
 The user SHALL be able to cancel a request that a waiting agent has taken. The dashboard SHALL say that cancelling does not stop that agent.
 
 #### Scenario: Agent is gone
 - **WHEN** implement request 6 for `add-login` is taken, its agent was closed, and the user cancels request 6
 - **THEN** request 6 shows as cancelled, and a new implement request for `add-login` can be created
+
+### Requirement: Waiting reason of a delegated request
+A queued delegated request that conflicts with no other SHALL say that the lane of its next part is busy, stopped or no longer defined, naming the lane, or that a waiting agent is serving the queue. For a stopped lane, it SHALL offer to start that lane's session.
+
+#### Scenario: Delegated lane busy
+- **WHEN** the next part of request 6 belongs to lane 2, which is working on request 5, while lane 1 is ready
+- **THEN** request 6 says it waits for lane 2, and names request 5
+
+#### Scenario: Delegated lane stopped
+- **WHEN** the next part of request 6 belongs to lane 2, whose session is stopped, while lane 1 is ready
+- **THEN** request 6 says lane 2 is not running and offers to start its session
+
+#### Scenario: Delegated lane gone
+- **WHEN** the next part of request 6 belongs to a lane that was deleted from `lanes.yaml` by hand
+- **THEN** request 6 says the lane no longer exists, and can be cancelled
+
+#### Scenario: Waiting agent
+- **WHEN** delegated request 6 is queued while `stargaze request wait` is running
+- **THEN** request 6 says a waiting agent is serving the queue
+
+### Requirement: One agent per request
+A request SHALL reach only one agent. For a delegated request, this SHALL hold for each of its parts.
+
+#### Scenario: Part sent once
+- **WHEN** two lanes are ready and a part of a delegated request belongs to lane 2
+- **THEN** only lane 2 receives it, once

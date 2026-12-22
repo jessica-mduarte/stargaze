@@ -9,10 +9,6 @@ import { StarCluster } from './star-field';
  * file nothing here renders.
  */
 
-export const MEMBER_LABELS = Object.fromEntries(
-  Object.entries(MEMBER_STATES).map(([state, look]) => [state, look.label]),
-) as Record<MemberState, string>;
-
 export function MemberBadge({ state }: { state: MemberState }) {
   return <StateMark look={MEMBER_STATES[state]} />;
 }

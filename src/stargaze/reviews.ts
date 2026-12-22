@@ -339,6 +339,34 @@ export function artifactFiles(
   );
 }
 
+const TICKED = /^(\s*(?:[-*+]|\d{1,9}[.)])\s*\[)\s*[^\]\s]\s*\](?![([])/gm;
+
+/**
+ * The hash of each plan file of a change, taken with every task box emptied, so that ticking a
+ * task is no change of the plan (add-design-handoff D7).
+ */
+export function planHashes(
+  changeDir: string,
+  artifacts: readonly { id: string; generates: string }[],
+): Record<string, string> {
+  const hashes: Record<string, string> = {};
+  for (const path of coveredFiles({ type: 'change' }, artifactFiles(changeDir, artifacts))) {
+    try {
+      const content = readFileSync(join(changeDir, path), 'utf8');
+      hashes[path] = contentHash(content.replace(TICKED, '$1 ]'));
+    } catch {
+      // Removed just now: it counts as gone.
+    }
+  }
+  return hashes;
+}
+
+/** Whether a plan file was edited, added or removed between the two. */
+export function samePlan(a: Record<string, string>, b: Record<string, string>): boolean {
+  const paths = Object.keys(a);
+  return paths.length === Object.keys(b).length && paths.every((path) => a[path] === b[path]);
+}
+
 export interface ReviewOverview {
   /** Every round, oldest first. */
   rounds: ReviewRound[];

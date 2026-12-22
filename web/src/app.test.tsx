@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { EventSourceLike } from './api/live';
-import type { ChangedEvent, ProjectResponse } from './api/types';
+import type { ChangedEvent, ModelDefaultsResponse, ProjectResponse } from './api/types';
 import { App } from './app';
 
 class FakeEventSource implements EventSourceLike {
@@ -46,6 +46,7 @@ let source: FakeEventSource;
 let calls: string[];
 let response: ProjectResponse;
 let gates: { implement: boolean; archive: boolean; warning?: string };
+let defaults: ModelDefaultsResponse;
 
 /** Renders the app and waits until it has opened the event stream. */
 async function renderApp() {
@@ -67,8 +68,14 @@ async function renderApp() {
           if (path === '/api/project-health') return { problems: [] };
           if (path === '/api/cli') return { available: true };
           if (path === '/api/gates') return gates;
+          if (path === '/api/models/defaults') return defaults;
           if (path === '/api/agents') {
-            return { agents: [{ id: 'claude', name: 'Claude Code', installed: true }] };
+            return {
+              agents: [
+                { id: 'claude', name: 'Claude Code', installed: true },
+                { id: 'codex', name: 'Codex', installed: false },
+              ],
+            };
           }
           calls.push(path);
           return path === '/api/specs' ? { specs: [] } : response;
@@ -85,6 +92,7 @@ beforeEach(() => {
   calls = [];
   response = project();
   gates = { implement: true, archive: true };
+  defaults = {};
   window.location.hash = '';
 });
 afterEach(cleanup);
@@ -175,7 +183,8 @@ test('the narrow-window menu holds the sections and closes on a page change', as
 test('spec scenario: the Project page lists both gates, and a switch writes the setting', async () => {
   window.location.hash = '#/project';
   const posted: unknown[] = [];
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    if (input !== '/api/gates') return new Response('{}', { status: 200 });
     const body = JSON.parse(String(init?.body));
     posted.push(body);
     gates = { ...gates, ...body };
@@ -195,6 +204,80 @@ test('spec scenario: the Project page lists both gates, and a switch writes the 
   fireEvent.click(implement);
   await waitFor(() => expect(implement.getAttribute('aria-checked')).toBe('false'));
   expect(posted).toEqual([{ implement: false }]);
+  vi.restoreAllMocks();
+});
+
+// add-request-models: the default models
+
+const MODELS = {
+  claude: [
+    { id: 'opus', name: 'Opus 5.6' },
+    { id: 'sonnet', name: 'Sonnet 5.6' },
+  ],
+};
+/** The Project page with the models above; `save` answers a change of the defaults. */
+async function renderModels(save: (body: object) => Response) {
+  window.location.hash = '#/project';
+  const posted: object[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    if (input === '/api/models') return new Response(JSON.stringify({ models: MODELS }));
+    const body = JSON.parse(String(init?.body)) as object;
+    posted.push(body);
+    return save(body);
+  });
+  await renderApp();
+  return posted;
+}
+const work = async (name: string) => within(await screen.findByRole('group', { name }));
+const pick = async (name: string, from: string, to: string) => {
+  fireEvent.click(await (await work(name)).findByRole('button', { name: `Model: ${from}` }));
+  fireEvent.click(await screen.findByRole('option', { name: to }));
+};
+
+test('spec scenarios: each default model is set, and one is turned off without the other', async () => {
+  const posted = await renderModels((body) => {
+    defaults = JSON.parse(
+      JSON.stringify({ ...defaults, ...body }, (_key, value) => value ?? undefined),
+    );
+    return new Response(JSON.stringify(defaults));
+  });
+  await pick('Writes the specs', 'Any free lane', 'Opus 5.6');
+  await (await work('Writes the specs')).findByRole('button', { name: 'Model: Opus 5.6' });
+  await pick('Writes the code', 'Any free lane', 'Sonnet 5.6');
+  await pick('Writes the code', 'Sonnet 5.6', 'Any free lane');
+  await (await work('Writes the code')).findByRole('button', { name: 'Model: Any free lane' });
+  expect(posted).toEqual([
+    { planning: { agent: 'claude', model: 'opus' } },
+    { coding: { agent: 'claude', model: 'sonnet' } },
+    { coding: null },
+  ]);
+  expect(
+    (await work('Writes the specs')).getByRole('button', { name: 'Model: Opus 5.6' }),
+  ).toBeTruthy();
+  vi.restoreAllMocks();
+});
+
+test('spec scenario: an unusable models file is named, and a refused choice says why', async () => {
+  defaults = { problem: 'openspec/.stargaze/models.yaml is not valid YAML' };
+  await renderModels(
+    () => new Response(JSON.stringify({ error: 'Fix the file first.' }), { status: 409 }),
+  );
+  expect((await screen.findByRole('status')).textContent).toContain(
+    'models.yaml is not valid YAML',
+  );
+  await pick('Writes the code', 'Any free lane', 'Opus 5.6');
+  expect((await screen.findByRole('alert')).textContent).toBe('Fix the file first.');
+  vi.restoreAllMocks();
+});
+
+test('a default stays visible when its model is no longer offered, or its agent not installed', async () => {
+  defaults = {
+    planning: { agent: 'claude', model: 'opus-3' },
+    coding: { agent: 'codex', model: 'gpt' },
+  };
+  await renderModels(() => new Response('{}'));
+  await (await work('Writes the specs')).findByRole('button', { name: 'Model: opus-3' });
+  expect((await work('Writes the code')).getByRole('button', { name: 'Model: gpt' })).toBeTruthy();
   vi.restoreAllMocks();
 });
 

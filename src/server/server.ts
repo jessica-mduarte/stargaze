@@ -30,16 +30,23 @@ import { LogService } from '../stargaze/log-service.js';
 import { readChangeLog, searchLogs } from './logs.js';
 import {
   agentStatus,
+  continuePaused,
   createImplement,
+  parseDecides,
+  parseDiscusses,
   existingRequest,
   listRequests,
+  parseModelDefaults,
   parseMove,
   parseNewRequest,
   parseReplace,
+  usableDefaults,
 } from './requests.js';
 import { parseContinueAnyway, parseGateSettings, passGate } from './gates.js';
 import { readGateSettings, writeGateSettings } from '../stargaze/gates.js';
+import { readModelDefaults, writeModelDefaults } from '../stargaze/model-defaults.js';
 import { completeSessionRequests, deliverQueued } from '../stargaze/dispatch.js';
+import { nextPart, pauseInterrupted } from '../stargaze/parts.js';
 import type { Command } from '../stargaze/command.js';
 import { findOpenSpecCli, type OpenSpecCli } from '../stargaze/openspec-cli.js';
 import {
@@ -57,7 +64,14 @@ import { runInit } from './setup.js';
 import { runValidate } from './validate.js';
 import { usageOverview } from './usage.js';
 import { recordSessionUsage } from '../stargaze/usage.js';
-import { cancelRequest, createRequest, moveRequest, readRequest } from '../stargaze/requests.js';
+import {
+  type AgentRequest,
+  cancelRequest,
+  createRequest,
+  moveRequest,
+  readRequest,
+  updateRequest,
+} from '../stargaze/requests.js';
 import { dependencyWarnings, passDependencies, saveWorkOrder, workOrder } from './work-order.js';
 
 /** Loopback only: the dashboard is never reachable from another machine. */
@@ -80,6 +94,8 @@ export interface ServerOptions extends ReadOptions {
   keepAliveMs?: number;
   /** Home folder that holds the session connection (default: the user's; tests). */
   home?: string;
+  /** How long a stopped turn may take to end before a discussion is refused (tests). */
+  stopTurnMs?: number;
   /** Pause between deliveries of several queued requests (tests). */
   deliveryGapMs?: number;
   /** The OpenSpec CLI to run (tests); found on each use by default. */
@@ -170,6 +186,9 @@ export function specImpact(change: ChangeModel) {
   };
 }
 
+/** An agent asked to stop normally ends its turn at once. */
+const STOP_TURN_MS = 10_000;
+
 export function createStargazeServer(options: ServerOptions): StargazeServer {
   const reader = new ProjectReader(options.root, options);
   const listeners = new Set<(scopes: Scope[]) => void>();
@@ -211,6 +230,10 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
 
   const sessionListeners = new Set<(lane: string, event: SessionEvent) => void>();
   const killSessions = () => lanes.killAll();
+  const killSessionsOnExit = () => {
+    process.off('exit', killSessions);
+    process.once('exit', killSessions);
+  };
 
   const send = () =>
     deliverQueued(options.root, options.home, options.deliveryGapMs, lanes.targets());
@@ -260,6 +283,22 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
 
   const models = new ModelLists(options.root, options.version, options.modelListTimeoutMs);
   const killModelLists = () => models.killAll();
+  const killModelListsOnExit = () => {
+    process.off('exit', killModelLists);
+    process.once('exit', killModelLists);
+  };
+  /**
+   * Saves the name of the request's model with it, asking the agent for its list when that is not
+   * known yet. Only for a request just sent: showing requests never starts a program.
+   */
+  const nameModel = async ({ id, model: choice }: AgentRequest) => {
+    const command = choice?.model && agentCommand(choice.agent);
+    if (!choice?.model || !command) return;
+    killModelListsOnExit();
+    await models.list(choice.agent, command);
+    const modelName = models.nameOf(choice.agent, choice.model);
+    if (modelName && updateRequest(options.root, id, { modelName })) refresh(['requests']);
+  };
 
   const lanes = new LaneSessions(options.root, agentCommand, (lane, { agent, command }) => {
     const session = new AgentSession({
@@ -280,6 +319,41 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     followSession(session);
     return session;
   });
+
+  /**
+   * Stops the turn of an implement request that waits on a question, and resolves once it is
+   * paused, so that its discussion does not wait for it (add-design-handoff D4).
+   */
+  const stopToDiscuss = async ({ id, lane }: AgentRequest) => {
+    const session = lane === undefined ? undefined : lanes.session(lane);
+    const asking =
+      session?.requestId === id &&
+      session
+        .snapshot()
+        .entries.some(
+          (entry) => entry.kind === 'prompt' && entry.status === 'open' && entry.questions,
+        );
+    if (!session || !asking) {
+      throw new HttpError(409, `Request #${id} waits on no question now; nothing was sent`);
+    }
+    await new Promise<void>((resolve, reject) => {
+      const done = () => {
+        clearTimeout(timer);
+        unsubscribe();
+      };
+      const timer = setTimeout(() => {
+        done();
+        reject(new HttpError(409, 'The agent did not stop; nothing was sent'));
+      }, options.stopTurnMs ?? STOP_TURN_MS);
+      // Subscribed after `completeSessionRequests`, so the request is paused by now.
+      const unsubscribe = session.subscribe(() => {
+        if (readRequest(options.root, id)?.state === 'sent') return;
+        done();
+        resolve();
+      });
+      session.interrupt();
+    });
+  };
 
   const openspecCli = () =>
     options.openspecCli !== undefined ? options.openspecCli : findOpenSpecCli(options.root);
@@ -434,12 +508,29 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
           url.searchParams.get('change') || null,
           lanes.targets(),
           options.home,
+          ({ agent, model }) => (agent && model ? models.nameOf(agent, model) : undefined),
         ),
       ),
     )
     .post('/api/requests', async ({ req, res }) => {
       const body = await readJsonBody(req);
-      const request = parseNewRequest(body, (id) => findChange(reader.model.changes, id));
+      const request = parseNewRequest(options.root, body, (id) =>
+        findChange(reader.model.changes, id),
+      );
+      const bound = parseDecides(options.root, body, request, lanes.targets());
+      if (bound) {
+        // Its conversation decides the model.
+        request.bound = bound;
+        delete request.model;
+      }
+      let discussed = parseDiscusses(options.root, body, request);
+      if (discussed?.state === 'sent') {
+        await stopToDiscuss(discussed);
+        discussed = parseDiscusses(options.root, body, request);
+      }
+      const { model } = request;
+      const modelName = model?.model && models.nameOf(model.agent, model.model);
+      if (modelName) request.modelName = modelName;
       const implement = () => {
         const change = findChange(reader.model.changes, request.change!);
         const consent = parseContinueAnyway(body);
@@ -458,6 +549,14 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       };
       const created =
         request.kind === 'implement' ? implement() : createRequest(options.root, request);
+      if (!modelName) {
+        nameModel(created).catch((error) =>
+          console.error(`A model's name was not saved: ${(error as Error).message}`),
+        );
+      }
+      if (discussed) {
+        updateRequest(options.root, discussed.id, { discussion: { request: created.id } });
+      }
       await deliver();
       const warnings = dependencyWarnings(options.root, reader.model, request);
       sendJson(res, 201, {
@@ -493,6 +592,31 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       await deliver();
       sendJson(res, 200, readRequest(options.root, request.id) ?? request);
     })
+    // The plan approval gate ran when the request was sent; it runs again only for another plan.
+    .post('/api/requests/:id/continue', async ({ req, res, params }) => {
+      const consent = parseContinueAnyway(await readOptionalJsonBody(req));
+      const { id } = existingRequest(options.root, params.id!);
+      const continued = continuePaused(options.root, id, (request) => {
+        const change = findChange(reader.model.changes, request.change!);
+        if (passGate(options.root, change, 'implement', consent)) refresh([`gates:${change.id}`]);
+      });
+      refresh(['requests']);
+      wakeLanes();
+      sendJson(res, 200, continued);
+    })
+    .post('/api/requests/:id/start-lane', ({ res, params }) => {
+      const request = existingRequest(options.root, params.id!, true);
+      const { id, model } = request;
+      if (request.options.delegate) {
+        const next = nextPart(options.root, request);
+        if (!next || next === 'done') throw new HttpError(409, `Request #${id} has no next part`);
+        lanes.startLane(next.lane);
+      } else if (model) lanes.startChoice(model);
+      else throw new HttpError(409, `Request #${id} goes to any free lane`);
+      killSessionsOnExit();
+      refresh(['lanes', 'requests']);
+      sendJson(res, 200, lanes.overview());
+    })
     .get('/api/lanes', ({ res }) => sendJson(res, 200, lanes.overview()))
     .post('/api/lanes', async ({ req, res }) => {
       const overview = lanes.add(await readJsonBody(req));
@@ -517,8 +641,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     )
     // A POST, behind the guard, because it may start programs (add-lane-models D3).
     .post('/api/models', async ({ res }) => {
-      process.off('exit', killModelLists);
-      process.once('exit', killModelLists);
+      killModelListsOnExit();
       const installed = installedAgents(options.root, agentCommand).filter(
         (agent) => agent.installed,
       );
@@ -530,11 +653,17 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       );
       sendJson(res, 200, { models: Object.fromEntries(lists) } satisfies ModelsOverview);
     })
+    .get('/api/models/defaults', ({ res }) => sendJson(res, 200, readModelDefaults(options.root)))
+    .post('/api/models/defaults', async ({ req, res }) => {
+      const change = parseModelDefaults(await readJsonBody(req));
+      const defaults = usableDefaults(writeModelDefaults(options.root, change));
+      refresh(['models']);
+      sendJson(res, 200, defaults);
+    })
     .post('/api/session/:lane/start', async ({ req, res, params }) => {
       const chosen = parseChoice(await readOptionalJsonBody(req));
       const snapshot = lanes.start(params.lane!, chosen);
-      process.off('exit', killSessions);
-      process.once('exit', killSessions);
+      killSessionsOnExit();
       // Requests queued before the session started go to it once it is ready.
       sendJson(res, 200, snapshot);
     })
@@ -676,6 +805,8 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
           const { port: actual } = server.address() as AddressInfo;
           ownPort = actual;
           ownOrigin = `http://${HOST}:${actual}`;
+          // The sessions that worked on them ended with the last server.
+          pauseInterrupted(options.root);
           if (!options.watch) {
             resolve(actual);
             return;

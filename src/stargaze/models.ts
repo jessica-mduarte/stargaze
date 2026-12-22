@@ -152,6 +152,11 @@ export class ModelLists {
     this.known.set(agent, found);
   }
 
+  /** The name of one of the agent's models, when its list is known. */
+  nameOf(agent: AgentId, id: string): string | undefined {
+    return this.known.get(agent)?.find((model) => model.id === id)?.name;
+  }
+
   /** The agent's models; starts its program for a moment unless they are known. */
   async list(agent: AgentId, command: Command): Promise<AgentModel[] | null> {
     const known = this.known.get(agent);

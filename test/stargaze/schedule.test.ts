@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { ModelChoice } from '../../src/stargaze/model-defaults.js';
 import { requestScope, type RequestKind } from '../../src/stargaze/requests.js';
 import { conflict, type LaneState, schedule } from '../../src/stargaze/schedule.js';
 
@@ -107,5 +108,142 @@ test('a conflict is given even when no lane is free, and a typed message names n
   });
   expect(run([request(2, 'implement', 'b')], [], [busy])).toEqual({
     2: { waiting: { reason: 'no-lane', requests: [] } },
+  });
+});
+
+// add-request-models
+
+const OPUS = { agent: 'claude', model: 'opus' } as const;
+const SONNET = { agent: 'claude', model: 'sonnet' } as const;
+const on = (choice: ModelChoice, id: string, requestId?: number) => ({
+  ...lane(id, requestId),
+  runs: choice,
+});
+const using = (model: ModelChoice, ...args: Parameters<typeof request>) => ({
+  ...request(...args),
+  model,
+});
+
+test('spec scenario: a request with a model starts in the lane that runs it', () => {
+  const lanes = [on(OPUS, 'x'), on(SONNET, 'y')];
+  expect(run([using(SONNET, 1, 'implement', 'a')], [], lanes)).toEqual({ 1: { start: 'y' } });
+});
+
+test('spec scenario: a request for any lane leaves the lane to one behind it that needs it', () => {
+  const queue = [request(1, 'explore', 'a'), using(SONNET, 2, 'implement', 'b')];
+  expect(run(queue, [], [on(SONNET, 'x'), on(OPUS, 'y')])).toEqual({
+    1: { start: 'y' },
+    2: { start: 'x' },
+  });
+  // With no other lane, it takes the one there is.
+  expect(run(queue, [], [on(SONNET, 'x')])[1]).toEqual({ start: 'x' });
+});
+
+test('a lane is left only as often as it is needed', () => {
+  const queue = [
+    request(1, 'propose'),
+    using(OPUS, 2, 'explore', 'a'),
+    using(SONNET, 3, 'explore', 'b'),
+  ];
+  // Both models are needed once, and Sonnet has a lane to spare.
+  expect(run(queue, [], [on(OPUS, 'x'), on(SONNET, 'y'), on(SONNET, 'z')])).toEqual({
+    1: { start: 'y' },
+    2: { start: 'x' },
+    3: { start: 'z' },
+  });
+});
+
+test('spec scenario: a request that waits for a model does not hold back another', () => {
+  const queue = [using(SONNET, 1, 'implement', 'a'), request(2, 'explore', 'b')];
+  expect(run(queue, [], [on(OPUS, 'x')])).toEqual({
+    1: { waiting: { reason: 'model', ...SONNET, running: false, requests: [] } },
+    2: { start: 'x' },
+  });
+});
+
+test('spec scenarios: a busy lane with the model is named with its request, a missing one is not', () => {
+  const working = using(SONNET, 5, 'explore', 'a');
+  const queued = using(SONNET, 6, 'explore', 'b');
+  expect(run([queued], [working], [on(SONNET, 'x', 5), on(OPUS, 'y')])).toEqual({
+    6: { waiting: { reason: 'model', ...SONNET, running: true, requests: [5] } },
+  });
+  expect(run([queued], [], [on(OPUS, 'y')])).toEqual({
+    6: { waiting: { reason: 'model', ...SONNET, running: false, requests: [] } },
+  });
+  // Still starting: it runs, though no request says so.
+  const starting = { ...on(SONNET, 'x'), free: false };
+  expect(run([queued], [], [starting])).toMatchObject({
+    6: { waiting: { running: true, requests: [] } },
+  });
+});
+
+test('spec scenario: a conflict is given before a missing model', () => {
+  const running = request(5, 'implement', 'a');
+  expect(
+    run([using(SONNET, 6, 'implement', 'b')], [running], [on(OPUS, 'x', 5), on(OPUS, 'y')]),
+  ).toEqual({ 6: { waiting: { reason: 'code-running', request: 5 } } });
+});
+
+test("the agent's default matches only a lane started with it, of the same agent", () => {
+  const request1 = using({ agent: 'claude' }, 1, 'propose');
+  const lanes = [on(OPUS, 'x'), on({ agent: 'codex' }, 'y')];
+  expect(run([request1], [], lanes)).toMatchObject({ 1: { waiting: { reason: 'model' } } });
+  expect(run([request1], [], [...lanes, on({ agent: 'claude' }, 'z')])).toEqual({
+    1: { start: 'z' },
+  });
+  expect(run([using(OPUS, 1, 'propose')], [], [on({ agent: 'claude' }, 'z')])).toMatchObject({
+    1: { waiting: { reason: 'model', running: false } },
+  });
+});
+
+test('without models, requests take the free lanes in order, whatever those run', () => {
+  const queue = [request(1, 'explore', 'a'), request(2, 'explore', 'b'), request(3, 'propose')];
+  expect(run(queue, [], [on(OPUS, 'x'), on(SONNET, 'y')])).toMatchObject({
+    1: { start: 'x' },
+    2: { start: 'y' },
+    3: { waiting: { reason: 'no-lane' } },
+  });
+});
+
+// add-task-delegation
+
+const bound = (to: string, ...args: Parameters<typeof request>) => ({
+  ...request(...args),
+  lane: to,
+});
+
+test('a request bound to a lane starts only there', () => {
+  const lanes = [lane('x'), lane('y')];
+  expect(run([bound('y', 6, 'implement', 'a')], [], lanes)).toEqual({ 6: { start: 'y' } });
+});
+
+test('spec scenarios: a busy, a stopped and a missing lane each give their reason', () => {
+  const queue = [bound('y', 6, 'implement', 'a')];
+  const question = request(5, 'explore', 'b');
+  expect(run(queue, [question], [lane('x'), lane('y', 5)], ['x', 'y'])).toEqual({
+    6: { waiting: { reason: 'lane-busy', lane: 'y', requests: [5] } },
+  });
+  // A typed message, or a session still starting, names no request.
+  const typed = { id: 'y', free: false, requestId: undefined };
+  expect(run(queue, [], [lane('x'), typed], ['x', 'y'])).toEqual({
+    6: { waiting: { reason: 'lane-busy', lane: 'y', requests: [] } },
+  });
+  expect(run(queue, [], [lane('x')], ['x', 'y'])).toEqual({
+    6: { waiting: { reason: 'lane-stopped', lane: 'y' } },
+  });
+  expect(run(queue, [], [lane('x')], ['x'])).toEqual({
+    6: { waiting: { reason: 'lane-missing', lane: 'y' } },
+  });
+});
+
+test('a conflict is given before the lane, and a bound request that waits is not overtaken', () => {
+  const queue = [bound('y', 6, 'implement', 'a'), request(7, 'implement', 'b')];
+  expect(run(queue, [request(5, 'other')], [lane('x'), lane('z', 5)], ['x', 'y', 'z'])).toEqual({
+    6: { waiting: { reason: 'code-running', request: 5 } },
+    7: { waiting: { reason: 'code-running', request: 5 } },
+  });
+  expect(run(queue, [], [lane('x')], ['x', 'y'])).toMatchObject({
+    6: { waiting: { reason: 'lane-stopped' } },
+    7: { waiting: { reason: 'code-running', request: 6 } },
   });
 });

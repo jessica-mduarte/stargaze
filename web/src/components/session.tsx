@@ -1,16 +1,24 @@
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { LaneContext, useLane, useLanes, useSession, useSessionPath } from '../api/hooks';
+import { LaneContext, useApi, useLane, useLanes, useSession, useSessionPath } from '../api/hooks';
 import { postJson } from '../api/post';
-import type { PromptAnswer, Question, SessionEntry, SessionSnapshot } from '../api/types';
+import type {
+  AgentRequest,
+  PromptAnswer,
+  Question,
+  SessionEntry,
+  SessionSnapshot,
+} from '../api/types';
 import { usageText } from '../log/usage';
 import { Markdown } from '../markdown/markdown';
 import { readStored, store } from '../stored';
 import { Icon } from '../theme/icons';
 import { SESSION_DOTS } from '../theme/states';
 import { choiceBody, ModelPicker, useLaneChoice } from './agent-choice';
-import { laneName, LanesSidebar } from './lanes';
-import { AgentStatusLine } from './requests';
+import { laneName } from './lane-name';
+import { questionText } from './handoff';
+import { currentRequest, LanesSidebar } from './lanes';
+import { AgentStatusLine, RequestForm } from './requests';
 import { useResize } from './resize';
 import { Switch } from './switch';
 
@@ -379,7 +387,10 @@ export function PromptCard({ prompt }: { prompt: Prompt }) {
       class={`flex flex-col gap-2 rounded-md border px-3 py-2 ${open ? 'border-accent' : 'border-border-subtle'}`}
     >
       {prompt.questions ? (
-        <Questions questions={prompt.questions} open={open && !busy} onAnswer={answer} />
+        <>
+          <Questions questions={prompt.questions} open={open && !busy} onAnswer={answer} />
+          {open && <DiscussQuestion questions={prompt.questions} />}
+        </>
       ) : (
         <>
           <p>
@@ -432,6 +443,39 @@ export function PromptCard({ prompt }: { prompt: Prompt }) {
       )}
       <ErrorText error={error} />
     </section>
+  );
+}
+
+/**
+ * "Discuss" beside the answers of a question asked during an implement request: sending the form
+ * stops that turn, so the request pauses (add-design-handoff D4).
+ */
+function DiscussQuestion({ questions }: { questions: Question[] }) {
+  const lane = useLane();
+  const id = lane && currentRequest(lane.session);
+  const requests = useApi<{ requests: AgentRequest[] }>('/api/requests').data?.requests;
+  const request = requests?.find((item) => item.id === id && item.kind === 'implement');
+  const [open, setOpen] = useState(false);
+  if (!request) return null;
+  if (!open) {
+    return (
+      <button type="button" class={`${button} self-start`} onClick={() => setOpen(true)}>
+        Discuss
+      </button>
+    );
+  }
+  return (
+    <div class="border-t border-border-subtle pt-2">
+      <p class="pb-2 text-text-muted">Sending stops this turn: request #{request.id} pauses.</p>
+      <RequestForm
+        kind="explore"
+        change={request.change}
+        initialText={questionText(questions)}
+        modelType="planning"
+        extra={{ discusses: request.id }}
+        onClose={() => setOpen(false)}
+      />
+    </div>
   );
 }
 

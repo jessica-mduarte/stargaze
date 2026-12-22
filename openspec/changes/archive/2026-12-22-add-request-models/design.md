@@ -20,6 +20,7 @@ See proposal.md - Why. What this builds on:
 - Defaults for explore, verify, archive, other and onboard requests.
 - Changing the model of a running session, or starting and adding lanes automatically.
 - Different models for the tasks of one change: `add-task-delegation`.
+- Handing a design decision from the coding model to the planning model with one click: `add-design-handoff`. By hand it works through Revise and then Implement, because the decision is in the plan files.
 
 ## Decisions
 
@@ -36,7 +37,7 @@ The scheduler gets each lane's agent and model from its running session, not fro
 
 ### D4. Same scheduler, one more condition
 Conflicts are checked first, as now. Then a request with a model takes the first free lane that matches, and one without takes the first free lane. Among free lanes, a request without a model prefers one that no queued request with a model is waiting for, so a question does not take the only Sonnet lane from an implement request behind it.
-New reason: `{ reason: 'model', agent, model, requests }`, with an empty `requests` when no running lane has the model. A request that waits for a model holds its place only against requests it conflicts with, as today.
+New reason: `{ reason: 'model', agent, model?, running, requests }`. `running` says whether a lane runs the model at all, because a lane that is starting or on a typed message also names no request, and "Start <model>" must not be offered for it. With no lane and no terminal session, a request with a model gives this reason instead of `no-agent`. A request that waits for a model holds its place only against requests it conflicts with, as today.
 
 ### D5. "Start <model>" is one server action
 `POST /api/requests/:id/start-lane` finds a stopped lane with that agent and model, or adds one, and starts it. On the server because it is two steps that must not leave a lane behind when the agent is missing, and two tabs must not add two lanes. In a project without a lanes file whose lane is stopped, it starts that lane with the model and writes no file. The dispatcher then sends the request as for any session that becomes ready.
@@ -46,6 +47,7 @@ Alternative: let the user add the lane by hand. Rejected: with new defaults, the
 Stargaze cannot see or set their model. Holding requests back would stop a teammate who works from a terminal as soon as someone sets a default. The form says that this agent uses its own model.
 
 ### D7. Look
+Approved by the developer on 2026-12-22 from the screenshots, provided that the version of each model is shown. The lists have it already: agents report names such as "Opus 5.6". The request list may be shown before any model list was loaded, so the server saves the name with the request (`modelName`) when it is sent. When it does not know the names yet, it asks that agent for its list then, once, without tokens. Alternatives: load the lists when requests are shown, rejected because opening the dashboard starts no agent (`add-lane-models` D3); save the name in `models.yaml`, rejected because `opus` can mean a newer version after an update, or on a teammate's computer.
 The Project page gets a "Models" section between Gates and the work order, in the style of Gates: two rows, "Writes the specs" (New change, Revise) and "Writes the code" (Implement), each with the model list from `add-lane-models` and "Any free lane" first. In the forms, the same list sits beside Send, labelled "Model". The request list shows the model as muted text. Semantic tokens only. `harness-ui-plan.md` does not cover this, so task 3.1 confirms it with the developer from screenshots.
 
 ## Risks / Trade-offs
@@ -54,7 +56,7 @@ The Project page gets a "Models" section between Gates and the work order, in th
 - [More lanes, more processes, and the coding model reads the plan again] → The user starts each lane, and idle ones stop after an hour. The plan is read from its files, as in any new session.
 - [A saved model is no longer offered by the agent] → The Project page still shows its name. Its session ends with the agent's message, as `add-lane-models` D4 decides, and the request stays queued.
 - [Teammates have different agents or models] → Clicking "Start" names the missing agent, and the choice per request is always there.
-- [Web JS budget] → Measured in task 3.1 together with the look. Lighter alternative: defaults on the Project page only, without the choice in the forms; the developer asked for both.
+- [Web JS budget] → Measured in task 3.1: 71.1 KB, and 71.4 KB when finished. The developer raised the budget from 71 to 75 KB on 2026-12-22, to be used sparingly. Lighter alternative: defaults on the Project page only, without the choice in the forms; the developer asked for both.
 
 ## Migration Plan
 

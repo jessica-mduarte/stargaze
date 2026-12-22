@@ -22,6 +22,7 @@ import {
   SteeringQuestion,
   steeringRequest,
 } from './archive-dialog';
+import { AgentChoiceProvider } from './agent-choice';
 import { AgentStatusLine, CONNECT_LINE, RequestForm, RequestList } from './requests';
 
 const change: ActiveChangeResponse = {
@@ -128,6 +129,7 @@ beforeEach(() => {
     '/api/requests': { requests: [] },
     '/api/cli': { available: true },
     '/api/gates': { implement: true, archive: true },
+    '/api/models/defaults': {},
   };
   posts = [];
   answers = {};
@@ -729,4 +731,128 @@ test('spec scenario: CLI missing', async () => {
 test('an onboarding request is labeled as the project setup', () => {
   renderWith(<RequestList requests={[request({ id: 1, kind: 'onboard', change: null })]} />);
   expect(screen.getByText('#1 Project setup')).toBeTruthy();
+});
+
+// add-request-models: the model of a request
+
+const SONNET = { agent: 'claude', model: 'sonnet' } as const;
+
+test.each<
+  [string, Partial<Extract<AgentRequest['waiting'], { reason: 'model' }>>, string, string[]]
+>([
+  [
+    'a busy lane',
+    { running: true, requests: [5] },
+    'Waits for Sonnet 5.6, which works on request #5',
+    ['Cancel'],
+  ],
+  ['a lane that starts', { running: true }, 'Waits for Sonnet 5.6 to be free', ['Cancel']],
+  ['no lane', {}, 'No running lane has Sonnet 5.6', ['Start Sonnet 5.6', 'Cancel']],
+])('a request waits for its model: %s', (_name, waiting, text, buttons) => {
+  renderWith(
+    <RequestList
+      requests={[
+        request({
+          id: 6,
+          model: SONNET,
+          modelName: 'Sonnet 5.6',
+          waiting: { reason: 'model', ...SONNET, running: false, requests: [], ...waiting },
+        }),
+      ]}
+    />,
+  );
+  expect(screen.getByText(text)).toBeTruthy();
+  expect(screen.getByText('Sonnet 5.6')).toBeTruthy();
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(buttons);
+});
+
+test('spec scenario: "Start" asks for the lane, and a refusal is shown', async () => {
+  const codex = { agent: 'codex', model: 'gpt' } as const;
+  const url = '/api/requests/6/start-lane';
+  answers[url] = { status: 503, body: { error: 'Codex was not found.' } };
+  renderWith(
+    <RequestList
+      requests={[
+        request({
+          id: 6,
+          model: codex,
+          waiting: { reason: 'model', ...codex, running: false, requests: [] },
+        }),
+      ]}
+    />,
+  );
+  // Without a name from its agent, the model's id.
+  fireEvent.click(screen.getByRole('button', { name: 'Start gpt' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('Codex was not found.');
+  expect(posts).toEqual([{ url, body: {} }]);
+});
+
+/** A form with the models of Claude Code. */
+function renderForm(kind: 'implement' | 'explore') {
+  gets['/api/agents'] = { agents: [{ id: 'claude', name: 'Claude Code', installed: true }] };
+  gets['/api/models/defaults'] = { coding: SONNET };
+  const models = [
+    { id: 'opus', name: 'Opus 5.6' },
+    { id: 'sonnet', name: 'Sonnet 5.6' },
+  ];
+  answers['/api/models'] = { status: 200, body: { models: { claude: models } } };
+  renderWith(
+    <AgentChoiceProvider folder="/work/shop">
+      <RequestForm kind={kind} change="add-login" />
+    </AgentChoiceProvider>,
+  );
+}
+const shownModel = (name: string) => screen.findByRole('button', { name: `Model: ${name}` });
+const choose = async (from: string, to: string) => {
+  fireEvent.click(await shownModel(from));
+  fireEvent.click(screen.getByRole('option', { name: to }));
+  await shownModel(to);
+};
+const sendForm = async () => {
+  const sent = () => posts.filter(({ url }) => url === '/api/requests');
+  const before = sent().length;
+  fireEvent.click(screen.getByRole('button', { name: 'Send to agent' }));
+  await waitFor(() => expect(sent()).toHaveLength(before + 1));
+  return sent().at(-1)!.body as { model?: unknown };
+};
+
+test('spec scenarios: another model, or any free lane, once; then the default is shown again', async () => {
+  renderForm('implement');
+  await shownModel('Sonnet 5.6');
+  // The default is left to the server.
+  expect(await sendForm()).not.toHaveProperty('model');
+  await choose('Sonnet 5.6', 'Opus 5.6');
+  expect((await sendForm()).model).toEqual({ agent: 'claude', model: 'opus' });
+  await shownModel('Sonnet 5.6');
+  await choose('Sonnet 5.6', 'Any free lane');
+  expect((await sendForm()).model).toBeNull();
+  await shownModel('Sonnet 5.6');
+});
+
+test('spec scenario: a question has no default, and can get a model', async () => {
+  renderForm('explore');
+  await choose('Any free lane', 'Opus 5.6');
+  fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Why?' } });
+  expect((await sendForm()).model).toEqual({ agent: 'claude', model: 'opus' });
+});
+
+test('spec scenario: an agent outside the dashboard uses its own model, and the form says so', async () => {
+  const note = 'The terminal session uses its own model.';
+  gets['/api/agent'] = { connected: true, connectedAt: null, waiting: false };
+  renderForm('implement');
+  expect(await screen.findByText(note)).toBeTruthy();
+  await choose('Sonnet 5.6', 'Any free lane');
+  expect(screen.queryByText(note)).toBeNull();
+  cleanup();
+
+  // A running lane comes before the terminal session, but not before a waiting agent.
+  gets['/api/lanes'] = { defined: true, lanes: [{ id: 'lane-1', agent: 'claude' }] };
+  gets['/api/session/lane-1'] = { state: 'ready', entries: [] };
+  renderForm('implement');
+  await shownModel('Sonnet 5.6');
+  await waitFor(() => expect(screen.queryByText(note)).toBeNull());
+  cleanup();
+  gets['/api/agent'] = { connected: true, connectedAt: null, waiting: true };
+  renderForm('implement');
+  expect(await screen.findByText('The waiting agent uses its own model.')).toBeTruthy();
 });

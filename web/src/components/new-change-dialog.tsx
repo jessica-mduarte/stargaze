@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { postJson } from '../api/post';
-import type { AgentRequest } from '../api/types';
+import type { AgentRequest, ModelChoice } from '../api/types';
 import { Icon } from '../theme/icons';
 import { clearDraft, FieldInput, readDraft, writeDraft, type Answers } from './onboarding-fields';
+import { RequestModel } from './request-model';
 import { PROPOSE_FIELDS, proposeText } from './requests';
 
 /*
@@ -26,12 +27,14 @@ export function NewChangeDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   // Kept here while closed too, for a browser that refuses storage.
   const [answers, setAnswers] = useState<Answers>(() => readDraft(NEW_CHANGE_KEY));
+  const [model, setModel] = useState<ModelChoice | null>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setModel(undefined);
     dialog.current?.showModal();
     dialog.current?.querySelector('textarea')?.focus();
   }, [open]);
@@ -60,6 +63,7 @@ export function NewChangeDialog({
         kind: 'propose',
         change: null,
         text: proposeText(answers),
+        model,
       });
       setAnswers({});
       clearDraft(NEW_CHANGE_KEY);
@@ -124,6 +128,7 @@ export function NewChangeDialog({
           <span class="flex-1 basis-60 text-text-muted">
             If the agent is busy, this waits until it is free.
           </span>
+          <RequestModel kind="propose" value={model} onChange={setModel} />
           <button type="button" class="rounded-md border border-border px-3 py-1" onClick={close}>
             Cancel
           </button>

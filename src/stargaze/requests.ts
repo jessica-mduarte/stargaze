@@ -11,6 +11,8 @@ import {
 import { join } from 'node:path';
 import { OPENSPEC_DIR } from '../core/root.js';
 import { isProcessAlive } from '../cli/record.js';
+import type { Delegation, Part } from './delegation.js';
+import { asModelChoice, type ModelChoice } from './model-defaults.js';
 
 /*
  * The request store: one JSON file per request in `openspec/.stargaze/requests/`. A request
@@ -31,7 +33,13 @@ export const REQUEST_KINDS = [
 ] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 
-export type RequestState = 'queued' | 'sent' | 'taken' | 'done' | 'cancelled';
+export type RequestState = 'queued' | 'sent' | 'taken' | 'paused' | 'done' | 'cancelled';
+
+/**
+ * Why a delegated request paused (add-task-delegation D4): its part has open tasks, its turn was
+ * stopped or failed, the dashboard stopped meanwhile, or the next tasks cannot be worked out.
+ */
+export type PauseReason = 'unfinished' | 'stopped' | 'failed' | 'restarted' | 'unclear';
 
 /**
  * One thing a request needs for itself while it runs (add-agent-lanes D3): the whole project,
@@ -73,31 +81,93 @@ export interface AgentRequest {
   /** The change it is about; null for a new change or a general question. */
   change: string | null;
   text: string;
-  options: { section?: string };
+  /** `delegate` makes it a delegated request: it runs in parts, each in the lane chosen for it. */
+  options: { section?: string; delegate?: Delegation };
   state: RequestState;
   /** Place in the queue, lowest first: the id until the user moves it. May be a fraction. */
   order: number;
   /** What it reserves while it runs. */
   scope: Reservation[];
+  /** The model it must run on; absent for any free lane (add-request-models D2). */
+  model?: ModelChoice;
+  /** What the agent called that model when the request was sent, with its version: "Opus 5.6". */
+  modelName?: string;
   /** The lane it was sent to; absent for a terminal session or a `wait` agent. */
   lane?: string;
+  /** The part of a delegated request its lane works on, or that it paused at. */
+  part?: Part;
+  /** Why it is paused. */
+  pause?: PauseReason;
+  /** The agent's last message of the turn that paused it (add-design-handoff D2). */
+  pauseMessage?: string;
+  /** The plan files' hashes when it paused, until it is sent again (add-design-handoff D7). */
+  planAtPause?: Record<string, string>;
+  /** The discussion the user started about a paused request (add-design-handoff D3). */
+  discussion?: Discussion;
+  /** The only conversation it can be sent to (add-design-handoff D5). */
+  bound?: Conversation;
   createdAt: string;
   sentAt?: string;
   takenAt?: string;
   finishedAt?: string;
 }
 
+/** One agent session of a lane; `session` tells it from the lane's earlier and later ones. */
+export interface Conversation {
+  lane: string;
+  session: string;
+}
+
+/** A discussion's explore request; the conversation is filled in when a lane gets it. */
+export interface Discussion extends Partial<Conversation> {
+  request: number;
+}
+
+/** The longest text of a request, and of the message saved with a pause. */
+export const MAX_TEXT = 20_000;
+
 export interface NewRequest {
   kind: RequestKind;
   change: string | null;
   text: string;
   options?: AgentRequest['options'];
+  model?: ModelChoice;
+  modelName?: string;
+  bound?: Conversation;
 }
 
 /** Finished requests kept when a new one is created; older ones are deleted. */
 export const KEEP_FINISHED = 50;
 
 const FINISHED: readonly RequestState[] = ['sent', 'done', 'cancelled'];
+
+/**
+ * Whether the end of its turn decides what becomes of it: an implement request that a lane runs
+ * can pause (add-design-handoff D1). Stargaze does not see the turns of other agents.
+ */
+export const canPause = ({ kind, lane, options }: AgentRequest) =>
+  kind === 'implement' && (lane !== undefined || options.delegate !== undefined);
+
+/** A request that may still pause is not finished, even once sent. */
+const isFinished = (request: AgentRequest) =>
+  FINISHED.includes(request.state) && !(request.state === 'sent' && canPause(request));
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isLanes = (value: unknown) =>
+  value === undefined ||
+  (isRecord(value) && Object.values(value).every((lane) => typeof lane === 'string'));
+
+const isConversation = (value: unknown): value is Conversation =>
+  isRecord(value) && typeof value.lane === 'string' && typeof value.session === 'string';
+
+/** Whether a request file's delegation can be used. */
+const isDelegation = (value: unknown): value is Delegation =>
+  isRecord(value) &&
+  typeof value.lane === 'string' &&
+  isLanes(value.sections) &&
+  isLanes(value.tasks);
 
 export function requestsDir(root: string): string {
   return join(root, OPENSPEC_DIR, '.stargaze', 'requests');
@@ -139,6 +209,14 @@ function readOne(path: string): AgentRequest | null {
       const request = { options: {}, change: null, order: value.id, ...value } as AgentRequest;
       // Files from before the queue could be reordered have no order, and older ones no scope.
       if (!isScope(value.scope)) request.scope = requestScope(request.kind, request.change);
+      const model = asModelChoice(value.model);
+      if (model) request.model = model;
+      else delete request.model;
+      // Without its lanes it is no longer what the user sent, so it is not sent to any agent.
+      const { delegate } = request.options;
+      if (delegate !== undefined && !isDelegation(delegate)) return null;
+      // Nor without its conversation.
+      if (value.bound !== undefined && !isConversation(value.bound)) return null;
       return request;
     }
   } catch {
@@ -212,6 +290,9 @@ export function createRequest(root: string, input: NewRequest, now = new Date())
     state: 'queued',
     order: id,
     scope: requestScope(input.kind, input.change),
+    ...(input.model ? { model: input.model } : {}),
+    ...(input.modelName ? { modelName: input.modelName } : {}),
+    ...(input.bound ? { bound: input.bound } : {}),
     createdAt: now.toISOString(),
   };
   writeRequest(root, request);
@@ -234,10 +315,12 @@ export function updateRequest(
 
 /**
  * Claims a queued request for one agent: only the process that creates `<id>.lock` wins.
- * Returns the taken request, or null when it was not queued or another claimer won.
+ * Returns the taken request, or null when it was not queued, is for a lane only, or another
+ * claimer won.
  */
 export function claimRequest(root: string, id: number, now = new Date()): AgentRequest | null {
-  if (readRequest(root, id)?.state !== 'queued') return null;
+  const request = readRequest(root, id);
+  if (request?.state !== 'queued' || request.options.delegate || request.bound) return null;
   try {
     closeSync(openSync(lockOf(root, id), 'wx'));
   } catch {
@@ -252,11 +335,18 @@ export function markSent(
   id: number,
   now = new Date(),
   lane?: string,
+  part?: Part,
 ): AgentRequest | null {
   return updateRequest(root, id, {
     state: 'sent',
     sentAt: now.toISOString(),
-    ...(lane !== undefined ? { lane } : {}),
+    // Also cleared: a terminal session must not leave it with the lane of an earlier turn.
+    lane,
+    ...(part ? { part } : {}),
+    // What was saved with a pause is of no use once it runs again.
+    pauseMessage: undefined,
+    planAtPause: undefined,
+    discussion: undefined,
   });
 }
 
@@ -274,12 +364,12 @@ export function completeSent(root: string, id: number, now = new Date()): AgentR
 }
 
 /**
- * Cancels a request that is queued, or taken by a `wait` agent; null in any other state. The
+ * Cancels a request that is queued, paused, or taken by a `wait` agent; null in any other state. The
  * agent of a taken one is not told: its later `--done` finds the request is not taken.
  */
 export function cancelRequest(root: string, id: number, now = new Date()): AgentRequest | null {
   const state = readRequest(root, id)?.state;
-  if (state !== 'queued' && state !== 'taken') return null;
+  if (state !== 'queued' && state !== 'paused' && state !== 'taken') return null;
   rmSync(lockOf(root, id), { force: true });
   return updateRequest(root, id, { state: 'cancelled', finishedAt: now.toISOString() });
 }
@@ -315,7 +405,7 @@ export function moveRequest(root: string, id: number, move: Move): AgentRequest 
 
 /** Deletes finished requests beyond the newest `keep`, with their lock files. */
 export function pruneRequests(root: string, keep = KEEP_FINISHED): void {
-  const finished = readRequests(root).filter((request) => FINISHED.includes(request.state));
+  const finished = readRequests(root).filter(isFinished);
   for (const request of finished.slice(0, Math.max(0, finished.length - keep))) {
     rmSync(fileOf(root, request.id), { force: true });
     rmSync(lockOf(root, request.id), { force: true });

@@ -161,6 +161,7 @@ function RequestBar({ change }: { change: ActiveChangeResponse }) {
             kind={open}
             change={change.id}
             sections={change.sections}
+            tasks={change.tasks}
             continueAnyway={open === 'implement' ? consent : undefined}
           />
         )

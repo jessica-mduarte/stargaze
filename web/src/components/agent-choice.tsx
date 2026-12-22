@@ -4,7 +4,7 @@ import { useApi, useLane } from '../api/hooks';
 import { postJson } from '../api/post';
 import type { AgentId, AgentsResponse, ModelsResponse } from '../api/types';
 import { readStored, store } from '../stored';
-import { SearchPicker } from './search-picker';
+import { type PickerGroup, SearchPicker } from './search-picker';
 
 /*
  * The agent choice (add-agent-choice D3): the installed agents come from `/api/agents`, and
@@ -176,19 +176,23 @@ export function AgentPicker({ disabled = false }: { disabled?: boolean }) {
  */
 export function ModelPicker({
   choice: { agents, chosen, model, choose, models, loadModels },
+  onAny,
   upwards = false,
 }: {
   choice: AgentChoice;
+  /** Adds "Any free lane" first, chosen without an agent (add-request-models). */
+  onAny?: (() => void) | undefined;
   /** Opens above its button, for the bottom of the window. */
-  upwards?: boolean;
+  upwards?: boolean | undefined;
 }) {
   // Only what is shown asks: opening the dashboard starts no agent (design D3).
   useEffect(loadModels, []);
   if (!agents) return null;
-  const installed = agents.filter((agent) => agent.installed);
-  if (installed.length === 0) return <NoAgent />;
-  const several = installed.length > 1;
-  const groups = installed.map(({ id, name }) => {
+  // A teammate's default stays visible without its agent; a lane's agent is always installed.
+  const listed = agents.filter((agent) => agent.installed || (onAny && agent.id === chosen));
+  if (listed.length === 0) return onAny ? null : <NoAgent />;
+  const several = listed.length > 1;
+  const groups: PickerGroup[] = listed.map(({ id, name }) => {
     const offered = models?.[id] ?? [];
     const saved = id === chosen && model && !offered.some((item) => item.id === model);
     return {
@@ -201,6 +205,7 @@ export function ModelPicker({
       ],
     };
   });
+  if (onAny) groups.unshift({ options: [{ value: '', name: 'Any free lane' }] });
   const options = groups.flatMap((group) => group.options);
   if (models && options.length === 1) return null;
   const value = chosen ? (model ? `${chosen} ${model}` : chosen) : '';
@@ -222,6 +227,7 @@ export function ModelPicker({
         // Short, and shorter still in a conversation window made small.
         height="max-h-[min(12rem,calc(var(--chat-h,36rem)-13rem))]"
         onChoose={(next) => {
+          if (!next) return onAny?.();
           // An agent's id has no space; a model's may.
           const [id, ...rest] = next.split(' ');
           choose(id as AgentId, rest.join(' ') || null);
