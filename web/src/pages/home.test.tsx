@@ -121,7 +121,13 @@ function renderHome(response: ProjectResponse, groups: GroupsResponse = NO_GROUP
   const live = new LiveData({
     connect: () => ({ onopen: null, onmessage: null, onerror: null, close() {} }),
     fetchJson: async (path) =>
-      path === '/api/groups' ? groups : path === '/api/requests' ? { requests: [] } : response,
+      path === '/api/groups'
+        ? groups
+        : path === '/api/requests'
+          ? { requests: [] }
+          : path === '/api/priorities'
+            ? { changes: [], names: [], version: '' }
+            : response,
   });
   return render(
     <LiveContext.Provider value={live}>

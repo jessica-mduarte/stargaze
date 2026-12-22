@@ -22,6 +22,7 @@ export const SCOPE_TABLE: { pattern: RegExp; scopes: (match: RegExpExecArray) =>
   },
   { pattern: /^\.stargaze\/gates\.yaml$/, scopes: () => ['gates'] },
   { pattern: /^\.stargaze\/priorities\.yaml$/, scopes: () => ['priorities'] },
+  { pattern: /^\.stargaze\/lanes\.yaml$/, scopes: () => ['lanes'] },
   // The groups file, or its folder created or deleted.
   { pattern: /^\.stargaze(?:\/groups\.yaml)?$/, scopes: () => ['groups'] },
   { pattern: /^specs(?:\/|$)/, scopes: () => ['specs'] },

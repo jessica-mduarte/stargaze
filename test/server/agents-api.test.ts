@@ -6,7 +6,7 @@ import { createStargazeServer, HOST, type StargazeServer } from '../../src/serve
 import { AGENTS } from '../../src/stargaze/agents.js';
 import type { SessionSnapshot } from '../../src/stargaze/session.js';
 
-/* `GET /api/agents` and the agent of `POST /api/session/start` (add-agent-choice 3.1, 3.2). */
+/* `GET /api/agents` and the agent of `POST /api/session/:lane/start` (add-agent-choice 3.1, 3.2). */
 
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures');
 const NO_USER_DIR = join(FIXTURES, 'empty', 'openspec', 'specs');
@@ -66,7 +66,7 @@ async function post(path: string, body?: unknown) {
 }
 
 const getJson = async <T>(path: string) => (await (await fetch(base + path)).json()) as T;
-const session = () => getJson<SessionSnapshot>('/api/session');
+const session = () => getJson<SessionSnapshot>('/api/session/lane-1');
 
 async function until(check: () => Promise<boolean>, ms = 5000) {
   const deadline = Date.now() + ms;
@@ -89,27 +89,27 @@ test('spec scenario: the agents list says which programs are installed', async (
 });
 
 test('a session starts with the chosen agent, and the next one may use another', async () => {
-  expect((await post('/api/session/start', { agent: 'codex' })).status).toBe(200);
+  expect((await post('/api/session/lane-1/start', { agent: 'codex' })).status).toBe(200);
   await until(stateIs('ready'));
   expect(await session()).toMatchObject({ agent: 'codex', sessionId: 'thr_fake' });
-  expect((await post('/api/session/start', { agent: 'opencode' })).status).toBe(409);
+  expect((await post('/api/session/lane-1/start', { agent: 'opencode' })).status).toBe(409);
 
-  await post('/api/session/stop');
-  expect((await post('/api/session/start', { agent: 'opencode' })).status).toBe(200);
+  await post('/api/session/lane-1/stop');
+  expect((await post('/api/session/lane-1/start', { agent: 'opencode' })).status).toBe(200);
   await until(stateIs('ready'));
   expect(await session()).toMatchObject({ agent: 'opencode', sessionId: 'acp-session' });
-  await post('/api/session/message', { text: 'say:hi' });
+  await post('/api/session/lane-1/message', { text: 'say:hi' });
   await until(async () => (await session()).entries.some((entry) => entry.kind === 'turn'));
 });
 
 test('no body or no agent starts Claude Code, as before', async () => {
-  expect((await post('/api/session/start')).status).toBe(200);
+  expect((await post('/api/session/lane-1/start')).status).toBe(200);
   await until(stateIs('ready'));
   expect((await session()).agent).toBe('claude');
 });
 
 test('spec scenario: a chosen agent that is not installed starts nothing', async () => {
-  expect(await post('/api/session/start', { agent: 'cursor' })).toEqual({
+  expect(await post('/api/session/lane-1/start', { agent: 'cursor' })).toEqual({
     status: 503,
     body: { error: AGENTS.cursor.notFound },
   });
@@ -117,7 +117,7 @@ test('spec scenario: a chosen agent that is not installed starts nothing', async
 });
 
 test('an unknown agent is refused', async () => {
-  expect(await post('/api/session/start', { agent: 'gemini' })).toEqual({
+  expect(await post('/api/session/lane-1/start', { agent: 'gemini' })).toEqual({
     status: 400,
     body: { error: 'Unknown agent' },
   });

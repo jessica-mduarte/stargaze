@@ -17,10 +17,18 @@ until you click.
 | OpenCode    | `opencode acp`, ACP version 1                                           | with a fake agent              |
 | Codex       | `codex app-server`, the Codex app-server protocol (JSON-RPC over stdio) | with a fake agent              |
 
-Stargaze speaks these protocols itself: no SDK, no adapter to install. Pick the agent beside
-**Start session**: the list shows the installed ones, and with only one it is chosen
-already. The choice is kept in your browser for the project, and a running session keeps
-its agent until it stops. Each agent uses its own model and settings.
+Stargaze speaks these protocols itself: no SDK, no adapter to install. Pick the **Model** beside
+**Start session**: the list has the models your installed agents offer, with a search field. With several agents they
+are grouped by agent, and choosing a model chooses its agent too. Each agent's default comes first
+and means the model from your own settings. The choice is kept in your browser for the project, or
+with the project once it has more than one lane, and a running session keeps its agent and model
+until it stops.
+
+The names come from the agents themselves. When you open a stopped lane or **Add lane**, Stargaze
+starts each installed agent for a moment to ask for its list. It sends no message, so this uses no
+tokens, and it keeps the list until you stop the dashboard. An agent that tells its models only
+once a session runs shows just its default until then. If your agent no longer accepts a model you
+chose, you see its message, and Stargaze never uses another model in its place.
 
 - **Chat:** type a message and press Enter (Shift+Enter for a new line). Answers appear as
   they arrive. Each tool step is one short line, such as "Edited tasks.md". Messages sent
@@ -41,6 +49,36 @@ its agent until it stops. Each agent uses its own model and settings.
   cache lasts an hour, so this costs nothing) and when you stop the dashboard.
 - **Requests:** while the session runs, **New change**, **Ask**, **Revise**, **Implement**,
   **Verify** and **Other** go to it, and show as done when the agent finishes that turn.
+
+To resize the conversation window, drag its top edge, its left edge or the grip in its top left
+corner, or focus the grip and press the arrow keys. A double-click brings back the default size.
+Your browser remembers the size; on a phone the window fills the screen.
+
+### Lanes: more than one agent at a time
+
+A project starts with one lane: one agent, one conversation. To let a question run beside a long
+code change, open the conversation and click **+** (**Add lane**), then choose the model for the
+new lane, so two lanes can run the same agent with different models. Only installed agents are
+listed. Each lane has its own session and conversation, and you start and stop each one yourself. The strip beside the conversation shows every lane's number and state; open it to see
+each lane's agent, model and request. A lane whose session is stopped can get another model or be
+removed.
+
+The button in the top bar shows the most urgent lane, first of all one that waits for you. On the
+home page, **Notices** shows the next step for the first change in your work order that nothing is
+queued or running for, and names each lane that waits for you.
+
+You send requests as before. Stargaze starts each one in the first free lane that may take it:
+
+| Request                             | Can run beside                                           |
+| ----------------------------------- | -------------------------------------------------------- |
+| New change, Ask, Revise, Verify     | anything about another change, including one code change |
+| Implement, Other                    | the ones above; never another Implement or Other         |
+| Archive by the agent, project setup | nothing: it runs alone                                   |
+
+Two requests about the same change never run together, and a request never overtakes an earlier
+one it conflicts with. Messages you type go straight to their lane and are not checked. All lanes
+work in the same folder: Stargaze creates no git branches or worktrees. Each running lane is one
+more agent process, and uses tokens only when it works.
 
 A message costs the same tokens as typing it in a terminal: Stargaze adds nothing around
 it. Slash commands and terminal-only features (`/context`, `/compact`) are not available
@@ -105,7 +143,9 @@ queue until the current turn ends, after any message you typed.
 The agent answers in its terminal, as usual. The dashboard shows what it changes: artifacts,
 task checkboxes and implementation logs. The request list shows each request as **Queued**,
 **Sent to agent**, **Done** or **Cancelled**. A queued request says why it waits: "Waits for
-request #5", "Waits for the agent to be free" or "No agent connected". You can cancel it
+request #5", "Waits for the agent to be free" or "No agent connected". With several lanes it also
+says when no lane is free, and what it shares with the request it waits for: the project code, a
+change folder or the whole project. You can cancel it
 until it starts. On the home page, queued requests are listed in the order they will run, and
 each has buttons to move it up, down or to the top. A request that has already started cannot
 be moved. **Send now** is offered unless the agent is busy, because a busy agent takes
@@ -181,6 +221,7 @@ request it took in the request list. Cancelling does not stop an agent that is s
 - `openspec/.stargaze/requests/<id>.json`: one file per request. Stargaze keeps the 50 most
   recent finished ones. You may want to add this folder to `.gitignore`.
 - `openspec/.stargaze/priorities.yaml`: the work order and the declared dependencies.
+- `openspec/.stargaze/lanes.yaml`: each lane with its agent and model, written when you add a second lane.
 - `openspec/.stargaze/requests/session.json`: a trace of the connection, without the token,
   so the open dashboard notices `connect` and `disconnect`.
 - `~/.stargaze/connections/<id>.json`: the connected session's inbox address and token.

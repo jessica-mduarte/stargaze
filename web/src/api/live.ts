@@ -1,5 +1,7 @@
 import type {
+  AgentId,
   ChangedEvent,
+  LanesResponse,
   Scope,
   SessionChange,
   SessionSnapshot,
@@ -10,7 +12,7 @@ import type {
  * Live data: one EventSource for the page, and a small cache of API responses keyed by
  * path. When the server reports changed scopes, every cached path those scopes affect is
  * fetched again; after a lost connection comes back, everything is fetched again.
- * The dashboard session is kept apart: its transcript is loaded once, then grows from
+ * The lanes' sessions are kept apart: each transcript is loaded once, then grows from
  * `session` events.
  */
 
@@ -28,6 +30,15 @@ export interface Entry<T = unknown> {
   data: T | undefined;
   error: string | undefined;
   loading: boolean;
+}
+
+/** A lane with its session's conversation. */
+export interface LaneSession {
+  id: string;
+  agent: AgentId | null;
+  /** Its chosen model; none for the agent's default. */
+  model?: string;
+  session: SessionSnapshot;
 }
 
 export interface LiveOptions {
@@ -110,8 +121,11 @@ export class LiveData {
   private lostConnection = false;
   private readonly sessionListeners = new Set<() => void>();
   connection: Connection = 'connecting';
-  /** The dashboard session, once loaded. */
-  session: SessionSnapshot | undefined;
+  /** The lanes with their sessions, once loaded; a new array on every change. */
+  lanes: LaneSession[] | undefined;
+  private laneLoads = 0;
+  /** Events that arrive while the lanes load, applied again on top of what was loaded. */
+  private during: SessionStreamEvent[] | undefined;
 
   constructor(private readonly options: LiveOptions = {}) {
     this.fetchJson = options.fetchJson ?? defaultFetchJson;
@@ -128,7 +142,7 @@ export class LiveData {
       this.setConnection('live');
       if (reconnected) {
         this.refetch(() => true);
-        if (this.sessionListeners.size > 0) void this.loadSession();
+        if (this.sessionListeners.size > 0) void this.loadLanes();
       }
     };
     source.onerror = () => {
@@ -142,8 +156,13 @@ export class LiveData {
       } catch {
         return;
       }
-      if (event.type === 'changed') this.refetch((path) => isAffected(path, event.scopes));
-      else if (event.type === 'session') this.applySession(event.event);
+      if (event.type === 'changed') {
+        this.refetch((path) => isAffected(path, event.scopes));
+        if (event.scopes.includes('lanes') && this.sessionListeners.size > 0) void this.loadLanes();
+      } else if (event.type === 'session') {
+        this.during?.push(event);
+        this.applySession(event);
+      }
     };
   }
 
@@ -177,42 +196,47 @@ export class LiveData {
     };
   }
 
-  /** Watches the dashboard session; the first watcher loads it. */
-  onSession(listener: () => void): () => void {
+  /** Watches the lanes and their sessions; the first watcher loads them. */
+  onLanes(listener: () => void): () => void {
     this.sessionListeners.add(listener);
-    if (this.sessionListeners.size === 1) void this.loadSession();
+    if (this.sessionListeners.size === 1) void this.loadLanes();
     return () => this.sessionListeners.delete(listener);
   }
 
-  /** Loads the whole session, replacing what is kept. */
-  async loadSession(): Promise<void> {
+  /** Loads the lanes and their whole sessions, replacing what is kept. */
+  async loadLanes(): Promise<void> {
+    const load = ++this.laneLoads;
+    this.during ??= [];
+    let next: LaneSession[] | undefined;
     try {
-      this.session = (await this.fetchJson('/api/session')) as SessionSnapshot;
+      const { lanes } = (await this.fetchJson('/api/lanes')) as LanesResponse;
+      next = await Promise.all(
+        lanes.map(async (lane) => ({
+          ...lane,
+          session: (await this.fetchJson(
+            `/api/session/${encodeURIComponent(lane.id)}`,
+          )) as SessionSnapshot,
+        })),
+      );
     } catch {
-      return; // The next event or reconnect tries again.
+      // The next event or reconnect tries again.
     }
+    if (load !== this.laneLoads) return; // A later load brings newer lanes.
+    const during = this.during;
+    this.during = undefined;
+    if (!next) return;
+    this.lanes = next;
+    for (const event of during) this.applySession(event);
     this.notifySession();
   }
 
-  /** Applies one `session` event to the kept session. */
-  applySession(change: SessionChange): void {
-    const session = this.session;
-    if (!session) return; // Not loaded yet: the load brings it.
-    if (change.type === 'state') {
-      // A session starting again begins a new transcript.
-      const restarted = change.snapshot.state === 'starting' && session.state !== 'starting';
-      this.session = { ...change.snapshot, entries: restarted ? [] : session.entries };
-    } else if (change.type === 'entry') {
-      if (change.entry.seq <= (session.entries.at(-1)?.seq ?? 0)) return;
-      this.session = { ...session, entries: [...session.entries, change.entry] };
-    } else {
-      this.session = {
-        ...session,
-        entries: session.entries.map((entry) =>
-          entry.seq === change.entry.seq ? change.entry : entry,
-        ),
-      };
-    }
+  /** Applies one `session` event to its lane's kept session. */
+  private applySession({ lane: id, event }: SessionStreamEvent): void {
+    // Not loaded yet, or a lane just added: the load brings it.
+    if (!this.lanes?.some((lane) => lane.id === id)) return;
+    this.lanes = this.lanes.map((lane) =>
+      lane.id === id ? { ...lane, session: applyChange(lane.session, event) } : lane,
+    );
     this.notifySession();
   }
 
@@ -257,4 +281,23 @@ export class LiveData {
     this.connection = connection;
     for (const listener of this.connectionListeners) listener();
   }
+}
+
+/** A session after one of its events; the same object when the event changes nothing. */
+function applyChange(session: SessionSnapshot, change: SessionChange): SessionSnapshot {
+  if (change.type === 'state') {
+    // A session starting again begins a new transcript.
+    const restarted = change.snapshot.state === 'starting' && session.state !== 'starting';
+    return { ...change.snapshot, entries: restarted ? [] : session.entries };
+  }
+  if (change.type === 'entry') {
+    if (change.entry.seq <= (session.entries.at(-1)?.seq ?? 0)) return session;
+    return { ...session, entries: [...session.entries, change.entry] };
+  }
+  return {
+    ...session,
+    entries: session.entries.map((entry) =>
+      entry.seq === change.entry.seq ? change.entry : entry,
+    ),
+  };
 }

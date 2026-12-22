@@ -14,7 +14,11 @@
 //   crash        print two stderr lines and exit with code 3
 //   nologin      report "Not logged in" and exit with code 1
 //   hook         send a control request Stargaze does not support, then answer "ok"
+// FAKE_CLAUDE_ARGS names a file that gets one line of its arguments per start.
 import { appendFileSync, writeFileSync } from 'node:fs';
+
+if (process.env.FAKE_CLAUDE_ARGS)
+  appendFileSync(process.env.FAKE_CLAUDE_ARGS, `${JSON.stringify(process.argv.slice(2))}\n`);
 
 if (process.env.FAKE_CLAUDE_PID) writeFileSync(process.env.FAKE_CLAUDE_PID, String(process.pid));
 
@@ -239,6 +243,12 @@ function onControlRequest(message) {
           claude_code_version: '9.9.9-fake',
           current_permission_mode: 'default',
           account: { email: 'secret@example.com' },
+          // Shape seen from Claude Code 2.1.355.
+          models: [
+            { value: 'default', displayName: 'Default (recommended)' },
+            { value: 'opus', displayName: 'Opus 5.6' },
+            { value: 'claude-sonnet-5-5', displayName: 'Sonnet 5.5', overflow: true },
+          ],
         },
       },
     });

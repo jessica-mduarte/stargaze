@@ -111,7 +111,7 @@ export class CodexDriver implements AgentDriver {
   private startThread(): void {
     this.rpc.request(
       'thread/start',
-      { cwd: this.io.root },
+      { cwd: this.io.root, ...(this.io.model ? { model: this.io.model } : {}) },
       (result) => {
         const thread = isRecord(result.thread) ? result.thread : {};
         this.threadId = str(thread.id);

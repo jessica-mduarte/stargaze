@@ -1,3 +1,4 @@
+import { acpModelOption, acpModels } from '../models.js';
 import type { Entry, PromptAnswer } from '../session.js';
 import { clip } from '../tool-summary.js';
 import {
@@ -22,6 +23,8 @@ import { JsonRpc, type RpcError, str } from './jsonrpc.js';
 export const ACP_PROTOCOL_VERSION = 1;
 export const AUTH_REQUIRED = -32000;
 export const ALWAYS_LABEL = 'always allow this (the agent decides where this is kept)';
+export const NO_MODEL_CHOICE =
+  'The agent offers no choice of model. Choose its default, then start the session again.';
 export const LOGIN_HINT = 'Log in once in a terminal, then start the session again.';
 
 const STOP_REASONS: Record<string, string> = {
@@ -75,12 +78,27 @@ export class AcpDriver implements AgentDriver {
           { cwd: this.io.root, mcpServers: [] },
           (session) => {
             this.sessionId = str(session.sessionId);
-            this.io.info({ sessionId: this.sessionId || null });
-            this.io.ready();
+            const models = acpModels(session);
+            this.io.info({ sessionId: this.sessionId || null, ...(models ? { models } : {}) });
+            this.chooseModel(session);
           },
           (error) => this.io.fail(failure(error)),
         );
       },
+      (error) => this.io.fail(failure(error)),
+    );
+  }
+
+  /** Gives the new session the user's model, if any, before it takes a message. */
+  private chooseModel(session: Record<string, unknown>): void {
+    const value = this.io.model;
+    if (!value) return this.io.ready();
+    const option = acpModelOption(session);
+    if (!option) return this.io.fail(NO_MODEL_CHOICE);
+    this.rpc.request(
+      'session/set_config_option',
+      { sessionId: this.sessionId, configId: option.id, value },
+      () => this.io.ready(),
       (error) => this.io.fail(failure(error)),
     );
   }

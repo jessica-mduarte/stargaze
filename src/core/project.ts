@@ -130,8 +130,8 @@ export function readChange(
 /**
  * What a file change affects. `reviews:<id>`, `log:<id>` and `gates:<id>` are a change's
  * review state, implementation log and gate skips only, `groups` is the groups file,
- * `gates` the gate settings, `priorities` the work order and `usage` the recorded token use:
- * the reader keeps none of them.
+ * `gates` the gate settings, `priorities` the work order, `lanes` the agent lanes and `usage` the
+ * recorded token use: the reader keeps none of them.
  */
 export type Scope =
   | '*'
@@ -140,6 +140,7 @@ export type Scope =
   | 'groups'
   | 'gates'
   | 'priorities'
+  | 'lanes'
   | 'requests'
   | 'usage'
   | `change:${string}`
@@ -181,6 +182,7 @@ export class ProjectReader {
           scope !== 'groups' &&
           scope !== 'gates' &&
           scope !== 'priorities' &&
+          scope !== 'lanes' &&
           scope !== 'requests' &&
           scope !== 'usage' &&
           !scope.startsWith('reviews:') &&

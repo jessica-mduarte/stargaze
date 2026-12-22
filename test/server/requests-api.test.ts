@@ -323,11 +323,11 @@ test('a request taken by a waiting agent is named by the ones behind it', async 
   createRequest(root, { kind: 'propose', change: null, text: 'one' });
   createRequest(root, { kind: 'verify', change: 'add-login', text: '' });
   claimRequest(root, 1);
-  expect(await waitingOf(2)).toEqual({ reason: 'agent-busy', request: 1 });
+  expect(await waitingOf(2)).toEqual({ reason: 'no-lane', requests: [1] });
   expect(await waitingOf(1)).toBeUndefined();
   // The one it waits for is about no change, and is still named in the change's own list.
   const { body } = await get('/api/requests?change=add-login');
-  expect(body.requests).toMatchObject([{ id: 2, waiting: { request: 1 } }]);
+  expect(body.requests).toMatchObject([{ id: 2, waiting: { requests: [1] } }]);
 });
 
 test('a request that is about to be delivered has no waiting reason', async () => {

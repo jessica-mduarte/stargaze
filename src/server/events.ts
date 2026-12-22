@@ -8,9 +8,10 @@ export interface ChangedEvent {
   scopes: Scope[];
 }
 
-/** What the browser receives about the dashboard session: new entries and state changes. */
+/** What the browser receives about a lane's session: new entries and state changes. */
 export interface SessionStreamEvent {
   type: 'session';
+  lane: string;
   event: SessionChange;
 }
 
@@ -24,7 +25,7 @@ const RETRY_MS = 2000;
 export function eventsHandler(
   subscribe: (listener: (scopes: Scope[]) => void) => () => void,
   keepAliveMs = 25_000,
-  subscribeSession?: (listener: (event: SessionChange) => void) => () => void,
+  subscribeSessions?: (listener: (lane: string, event: SessionChange) => void) => () => void,
 ): Handler {
   return ({ req, res }) => {
     res.writeHead(200, {
@@ -38,8 +39,8 @@ export function eventsHandler(
       const event: ChangedEvent = { type: 'changed', scopes };
       res.write(`data: ${JSON.stringify(event)}\n\n`);
     });
-    const unsubscribeSession = subscribeSession?.((event) => {
-      const message: SessionStreamEvent = { type: 'session', event };
+    const unsubscribeSession = subscribeSessions?.((lane, event) => {
+      const message: SessionStreamEvent = { type: 'session', lane, event };
       res.write(`data: ${JSON.stringify(message)}\n\n`);
     });
     const keepAlive = setInterval(() => res.write(': keep-alive\n\n'), keepAliveMs);

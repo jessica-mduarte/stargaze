@@ -10,6 +10,7 @@
 //   slow         start a command and wait for turn/interrupt
 //   fail         end the turn as failed with an error message
 //   crash        print two stderr lines and exit with code 3
+// It lists its models in two pages, and refuses to start a thread with "bad-model".
 import { appendFileSync } from 'node:fs';
 
 const log = process.env.FAKE_AGENT_LOG;
@@ -182,7 +183,23 @@ process.stdin.on('data', (chunk) => {
                 },
         });
         break;
+      case 'model/list': {
+        const second = message.params.cursor === 'page-2';
+        const [model, displayName] = second ? ['gpt-small', 'GPT Small'] : ['gpt-big', 'GPT Big'];
+        out({
+          id: message.id,
+          result: {
+            data: [{ id: model, model, displayName }],
+            nextCursor: second ? null : 'page-2',
+          },
+        });
+        break;
+      }
       case 'thread/start':
+        if (message.params.model === 'bad-model') {
+          out({ id: message.id, error: { code: -32600, message: 'Unknown model bad-model' } });
+          break;
+        }
         out({ id: message.id, result: { thread: { id: threadId } } });
         notify('thread/started', { thread: { id: threadId } });
         break;

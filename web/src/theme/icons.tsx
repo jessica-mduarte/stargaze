@@ -1,6 +1,7 @@
 /*
  * The icons Stargaze uses, copied from Lucide 1.94.0 (ISC license, in
  * web/public/licenses/Lucide-LICENSE.txt). Only these paths ship; there is no icon package.
+ * `resize-corner` is Stargaze's own.
  * Which icon stands for which state is decided in ./states.ts, not where icons are shown.
  */
 
@@ -40,6 +41,7 @@ export const ICON_PATHS = {
   pencil:
     '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  'resize-corner': '<path d="m6 18 12-12"/><path d="m6 11 5-5"/>',
   'rotate-ccw': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
   'scan-eye':
     '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="1"/><path d="M18.944 12.33a1 1 0 0 0 0-.66 7.5 7.5 0 0 0-13.888 0 1 1 0 0 0 0 .66 7.5 7.5 0 0 0 13.888 0"/>',

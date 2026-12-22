@@ -14,6 +14,7 @@ import {
   type SessionInfo,
   type TurnUsage,
 } from './drivers/driver.js';
+import type { AgentModel } from './models.js';
 
 /*
  * The dashboard's agent session (add-dashboard-session D1–D3, D6; add-agent-choice D1): one
@@ -97,6 +98,8 @@ export interface SessionSnapshot {
   state: SessionState;
   /** The agent of the current or last session. */
   agent: AgentId | null;
+  /** The model the user chose for it; null for the agent's default. */
+  model: string | null;
   sessionId: string | null;
   /** The agent's version, when its protocol reports it. */
   agentVersion: string | null;
@@ -130,6 +133,8 @@ export interface SessionOptions {
   mcpPollMs?: number;
   stopGraceMs?: number;
   maxEntries?: number;
+  /** Told the models the agent offers, when it says so as it starts. */
+  onModels?: (agent: AgentId, models: AgentModel[]) => void;
   now?: () => Date;
   spawnProcess?: typeof spawn;
 }
@@ -141,6 +146,8 @@ interface Outgoing {
 
 export interface StartOptions {
   agent: AgentId;
+  /** The model to run; the agent's default without it. */
+  model?: string;
   command: Command;
 }
 
@@ -149,6 +156,7 @@ export class AgentSession {
   private child: ChildProcessWithoutNullStreams | null = null;
   private driver: AgentDriver | null = null;
   private agent: AgentId | null = null;
+  private model: string | null = null;
   private state: SessionState = 'none';
   private entries: Entry[] = [];
   private seq = 0;
@@ -198,9 +206,9 @@ export class AgentSession {
     return ['starting', 'ready', 'busy', 'waiting'].includes(this.state);
   }
 
-  /** Whether the session can start on a request right now: ready, with no message waiting. */
+  /** Whether the session can start on a request right now: ready, no message waiting, not stopping. */
   get free(): boolean {
-    return this.state === 'ready' && this.outbox.length === 0;
+    return this.state === 'ready' && this.outbox.length === 0 && this.stopping === null;
   }
 
   /** The request the agent is working on; undefined between turns and for a typed message. */
@@ -216,6 +224,7 @@ export class AgentSession {
     return {
       state: this.state,
       agent: this.agent,
+      model: this.model,
       sessionId: this.sessionId,
       agentVersion: this.agentVersion,
       permissionMode: this.permissionMode,
@@ -252,6 +261,7 @@ export class AgentSession {
     return {
       root: this.options.root,
       clientVersion: this.options.clientVersion ?? '0.0.0',
+      model: this.model ?? undefined,
       get state() {
         return session.state;
       },
@@ -288,6 +298,7 @@ export class AgentSession {
     this.reset();
     const agent = with_?.agent ?? this.options.agent ?? 'claude';
     const command = with_?.command ?? this.options.command;
+    this.model = with_?.model ?? null;
     const driver = this.createDriver(agent);
     const spawnProcess = this.options.spawnProcess ?? spawn;
     const run = spawnArgs(command, driver.args);
@@ -343,6 +354,7 @@ export class AgentSession {
   private reset(): void {
     this.entries = [];
     this.agent = null;
+    this.model = null;
     this.sessionId = null;
     this.agentVersion = null;
     this.permissionMode = null;
@@ -363,6 +375,7 @@ export class AgentSession {
   private setInfo(info: SessionInfo): void {
     if (info.sessionId !== undefined) this.sessionId = info.sessionId;
     if (info.version !== undefined) this.agentVersion = info.version;
+    if (info.models && this.agent) this.options.onModels?.(this.agent, info.models);
     if (info.cost !== undefined) this.cost = info.cost;
     if (info.usage !== undefined) this.turnUsage = hasUsage(info.usage) ? info.usage : null;
     if (info.permissionMode !== undefined && info.permissionMode !== this.permissionMode) {

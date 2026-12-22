@@ -57,7 +57,7 @@ async function post(path: string, body: unknown = {}, origin = base) {
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
-const get = async (path = '/api/session') =>
+const get = async (path = '/api/session/lane-1') =>
   (await (await fetch(base + path)).json()) as SessionSnapshot;
 
 async function until(check: () => Promise<boolean>, ms = 5000) {
@@ -77,76 +77,84 @@ test('no session yet: the snapshot says none', async () => {
 
 test('start, message, answer a prompt, interrupt and stop', async () => {
   await start();
-  expect((await post('/api/session/start')).status).toBe(200);
-  expect((await post('/api/session/start')).status).toBe(409);
+  expect((await post('/api/session/lane-1/start')).status).toBe(200);
+  expect((await post('/api/session/lane-1/start')).status).toBe(409);
   await until(stateIs('ready'));
 
-  expect((await post('/api/session/message', { text: 'say:hello' })).status).toBe(202);
+  expect((await post('/api/session/lane-1/message', { text: 'say:hello' })).status).toBe(202);
   await until(async () => (await turnCount()) === 1);
   expect(
     (await get()).entries.some((entry) => entry.kind === 'assistant' && entry.text === 'hello'),
   ).toBe(true);
 
-  await post('/api/session/message', { text: 'edit:design.md' });
+  await post('/api/session/lane-1/message', { text: 'edit:design.md' });
   await until(stateIs('waiting'));
   const prompt = (await get()).entries.find((entry) => entry.kind === 'prompt') as Extract<
     Entry,
     { kind: 'prompt' }
   >;
   expect(
-    (await post(`/api/session/prompts/${prompt.id}`, { answer: { kind: 'allow' } })).status,
+    (await post(`/api/session/lane-1/prompts/${prompt.id}`, { answer: { kind: 'allow' } })).status,
   ).toBe(200);
   expect(
-    (await post(`/api/session/prompts/${prompt.id}`, { answer: { kind: 'deny' } })).status,
+    (await post(`/api/session/lane-1/prompts/${prompt.id}`, { answer: { kind: 'deny' } })).status,
   ).toBe(409);
-  expect((await post('/api/session/prompts/nope', { answer: { kind: 'deny' } })).status).toBe(404);
+  expect(
+    (await post('/api/session/lane-1/prompts/nope', { answer: { kind: 'deny' } })).status,
+  ).toBe(404);
   await until(async () => (await turnCount()) === 2);
 
-  expect((await post('/api/session/interrupt')).status).toBe(409);
-  await post('/api/session/message', { text: 'slow' });
+  expect((await post('/api/session/lane-1/interrupt')).status).toBe(409);
+  await post('/api/session/lane-1/message', { text: 'slow' });
   await until(async () =>
     (await get()).entries.some((entry) => entry.kind === 'tool' && entry.text.startsWith('Ran')),
   );
-  expect((await post('/api/session/interrupt')).status).toBe(202);
+  expect((await post('/api/session/lane-1/interrupt')).status).toBe(202);
   await until(async () => (await turnCount()) === 3);
 
-  const stopped = await post('/api/session/stop');
+  const stopped = await post('/api/session/lane-1/stop');
   expect(stopped.status).toBe(200);
   expect(stopped.body.state).toBe('stopped');
-  expect((await post('/api/session/message', { text: 'say:late' })).status).toBe(409);
+  expect((await post('/api/session/lane-1/message', { text: 'say:late' })).status).toBe(409);
 });
 
 test('bad bodies are refused', async () => {
   await start();
-  await post('/api/session/start');
-  expect((await post('/api/session/message', { text: '   ' })).status).toBe(400);
-  expect((await post('/api/session/message', {})).status).toBe(400);
-  expect((await post('/api/session/prompts/x', { answer: { kind: 'maybe' } })).status).toBe(400);
+  await post('/api/session/lane-1/start');
+  expect((await post('/api/session/lane-1/message', { text: '   ' })).status).toBe(400);
+  expect((await post('/api/session/lane-1/message', {})).status).toBe(400);
+  expect((await post('/api/session/lane-1/prompts/x', { answer: { kind: 'maybe' } })).status).toBe(
+    400,
+  );
   expect(
-    (await post('/api/session/prompts/x', { answer: { kind: 'allow', suggestion: -1 } })).status,
-  ).toBe(400);
-  expect(
-    (await post('/api/session/prompts/x', { answer: { kind: 'answers', answers: { a: 1 } } }))
+    (await post('/api/session/lane-1/prompts/x', { answer: { kind: 'allow', suggestion: -1 } }))
       .status,
   ).toBe(400);
-  expect((await fetch(`${base}/api/session?after=-1`)).status).toBe(400);
+  expect(
+    (
+      await post('/api/session/lane-1/prompts/x', {
+        answer: { kind: 'answers', answers: { a: 1 } },
+      })
+    ).status,
+  ).toBe(400);
+  expect((await fetch(`${base}/api/session/lane-1?after=-1`)).status).toBe(400);
 });
 
 test('the transcript can be read from a sequence number', async () => {
   await start();
-  await post('/api/session/start');
-  await post('/api/session/message', { text: 'say:one' });
+  await post('/api/session/lane-1/start');
+  await post('/api/session/lane-1/message', { text: 'say:one' });
   await until(async () => (await turnCount()) === 1);
   const all = (await get()).entries;
   const last = all.at(-1)!.seq;
-  expect((await get(`/api/session?after=${last - 1}`)).entries.map((entry) => entry.seq)).toEqual([
-    last,
-  ]);
+  expect(
+    (await get(`/api/session/lane-1?after=${last - 1}`)).entries.map((entry) => entry.seq),
+  ).toEqual([last]);
 });
 
 test('Claude Code not found: 503 with how to install it, and nothing starts', async () => {
   await start(null);
-  const response = await post('/api/session/start');
+  const response = await post('/api/session/lane-1/start');
   expect(response.status).toBe(503);
   expect(String(response.body.error)).toContain('Claude Code was not found');
   expect((await get()).state).toBe('none');
@@ -154,9 +162,13 @@ test('Claude Code not found: 503 with how to install it, and nothing starts', as
 
 test('a post from another origin is refused and reaches no session', async () => {
   await start();
-  await post('/api/session/start');
+  await post('/api/session/lane-1/start');
   await until(stateIs('ready'));
-  const response = await post('/api/session/message', { text: 'say:evil' }, 'http://evil.example');
+  const response = await post(
+    '/api/session/lane-1/message',
+    { text: 'say:evil' },
+    'http://evil.example',
+  );
   expect(response.status).toBe(403);
   await new Promise((resolve) => setTimeout(resolve, 100));
   expect((await get()).entries.filter((entry) => entry.kind === 'user')).toEqual([]);
@@ -164,7 +176,7 @@ test('a post from another origin is refused and reaches no session', async () =>
 
 test('a request created while the session runs goes to it and is done when the turn ends', async () => {
   await start();
-  await post('/api/session/start');
+  await post('/api/session/lane-1/start');
   await until(stateIs('ready'));
   const created = await post('/api/requests', { kind: 'explore', text: 'Which tasks are open?' });
   expect(created.status).toBe(201);
@@ -185,7 +197,7 @@ test('a request queued before the session starts is sent to it on start', async 
   await start();
   const created = await post('/api/requests', { kind: 'explore', text: 'Earlier question' });
   expect(created.body.state).toBe('queued');
-  await post('/api/session/start');
+  await post('/api/session/lane-1/start');
   await until(async () => readRequest(root, created.body.id as number)?.state === 'done');
 });
 
@@ -198,9 +210,9 @@ const userEntries = async () =>
 /** Starts a session and a turn that lasts until it is interrupted. */
 async function startBusy() {
   await start();
-  await post('/api/session/start');
+  await post('/api/session/lane-1/start');
   await until(stateIs('ready'));
-  await post('/api/session/message', { text: 'slow' });
+  await post('/api/session/lane-1/message', { text: 'slow' });
   await until(stateIs('busy'));
 }
 
@@ -208,9 +220,9 @@ test('spec scenario: requests wait for the turn and run in order, after a typed 
   await startBusy();
   const first = await ask('first');
   const second = await ask('second');
-  await post('/api/session/message', { text: 'say:typed' });
+  await post('/api/session/lane-1/message', { text: 'say:typed' });
   expect([requestState(first), requestState(second)]).toEqual(['queued', 'queued']);
-  await post('/api/session/interrupt');
+  await post('/api/session/lane-1/interrupt');
   await until(isDone(second));
   expect(requestState(first)).toBe('done');
   expect((await userEntries()).map((entry) => entry.requestId ?? entry.text)).toEqual([
@@ -227,7 +239,7 @@ test('spec scenario: a request cancelled during a turn never reaches the session
   const kept = await ask('keep me');
   expect((await post(`/api/requests/${cancelled}/cancel`)).body.state).toBe('cancelled');
   expect((await get()).state).toBe('busy');
-  await post('/api/session/interrupt');
+  await post('/api/session/lane-1/interrupt');
   await until(isDone(kept));
   expect(requestState(cancelled)).toBe('cancelled');
   expect((await userEntries()).map((entry) => entry.requestId)).toEqual([undefined, kept]);
@@ -236,9 +248,9 @@ test('spec scenario: a request cancelled during a turn never reaches the session
 test('spec scenario: a waiting request outlives the session and goes to the next one', async () => {
   await startBusy();
   const id = await ask('later');
-  await post('/api/session/stop');
+  await post('/api/session/lane-1/stop');
   expect(requestState(id)).toBe('queued');
-  await post('/api/session/start');
+  await post('/api/session/lane-1/start');
   await until(isDone(id));
 });
 
@@ -246,7 +258,7 @@ test('spec scenario: a session that ends before it is ready leaves the request q
   // The program exits at once, as when the agent refuses to open a session.
   await start({ file: process.execPath, prefix: ['-e', 'process.exit(1)', '--'] });
   const id = await ask('Which tasks are open?');
-  await post('/api/session/start');
+  await post('/api/session/lane-1/start');
   await until(stateIs('ended'));
   expect(requestState(id)).toBe('queued');
 });
@@ -262,8 +274,8 @@ test('spec scenario: the waiting reason follows the session', async () => {
   await startBusy();
   const id = await ask('edit something');
   // A typed message is running: the agent is busy, with no request to name.
-  expect(await waitingOf(id)).toEqual({ reason: 'agent-busy' });
-  await post('/api/session/stop');
+  expect(await waitingOf(id)).toEqual({ reason: 'no-lane', requests: [] });
+  await post('/api/session/lane-1/stop');
   expect(await waitingOf(id)).toEqual({ reason: 'no-agent' });
 });
 
@@ -281,12 +293,12 @@ process.stdout.write = (line) => (line.includes('"type":"result"') ? true : writ
 
 test('spec scenario: a request behind another one names it', async () => {
   await start({ file: process.execPath, prefix: [silentAgent()] });
-  await post('/api/session/start');
+  await post('/api/session/lane-1/start');
   await until(stateIs('ready'));
   const first = await ask('first');
   const second = await ask('second');
   expect(requestState(first)).toBe('sent');
-  expect(await waitingOf(second)).toEqual({ reason: 'agent-busy', request: first });
+  expect(await waitingOf(second)).toEqual({ reason: 'no-lane', requests: [first] });
   expect(await waitingOf(first)).toBeUndefined();
 });
 
@@ -300,10 +312,10 @@ test('spec scenario: an implement request the agent is working on is not replace
 
   // It starts between the refusal and the user's choice to replace it, in a session whose
   // agent keeps working on it.
-  await post('/api/session/stop');
+  await post('/api/session/lane-1/stop');
   await stargaze.close();
   await start({ file: process.execPath, prefix: [silentAgent()] });
-  await post('/api/session/start');
+  await post('/api/session/lane-1/start');
   await until(async () => requestState(id) === 'sent');
   const refused = await implement({ replace: id });
   expect(refused.status).toBe(409);
@@ -311,23 +323,23 @@ test('spec scenario: an implement request the agent is working on is not replace
   expect(requestState(id)).toBe('sent');
 
   // Once the session stops, the request no longer blocks.
-  await post('/api/session/stop');
+  await post('/api/session/lane-1/stop');
   expect((await implement()).status).toBe(201);
 });
 
 test('the page is told to read the requests again when a turn starts and when it ends', async () => {
   await start();
-  await post('/api/session/start');
+  await post('/api/session/lane-1/start');
   await until(stateIs('ready'));
   const seen: string[] = [];
   stargaze.onInvalidate((scopes) => {
     if (scopes.includes('requests')) seen.push('requests');
   });
-  await post('/api/session/message', { text: 'slow' });
+  await post('/api/session/lane-1/message', { text: 'slow' });
   await until(stateIs('busy'));
   await until(async () => seen.length > 0);
   seen.length = 0;
-  await post('/api/session/interrupt');
+  await post('/api/session/lane-1/interrupt');
   await until(stateIs('ready'));
   await until(async () => seen.length > 0);
 });
@@ -364,9 +376,9 @@ async function events() {
 test('session entries reach event clients in order, and changed events still work', async () => {
   await start();
   const client = await events();
-  await post('/api/session/start');
+  await post('/api/session/lane-1/start');
   await until(stateIs('ready'));
-  await post('/api/session/message', { text: 'say:streamed' });
+  await post('/api/session/lane-1/message', { text: 'say:streamed' });
   const sessionEntries = () =>
     client
       .parsed()
@@ -398,12 +410,12 @@ test('closing the server stops the session and leaves no process behind', async 
   process.env.FAKE_CLAUDE_PID = pidFile;
   try {
     await start();
-    await post('/api/session/start');
+    await post('/api/session/lane-1/start');
     await until(stateIs('ready'));
   } finally {
     delete process.env.FAKE_CLAUDE_PID;
   }
-  await post('/api/session/message', { text: 'slow' });
+  await post('/api/session/lane-1/message', { text: 'slow' });
   await until(stateIs('busy'));
   const pid = Number(readFileSync(pidFile, 'utf8'));
   expect(isAlive(pid)).toBe(true);

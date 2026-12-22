@@ -133,7 +133,7 @@ test('a dashboard session records an implement request on its change and a typed
       },
       body: JSON.stringify(body),
     });
-  await post('/api/session/start', {});
+  await post('/api/session/lane-1/start', {});
   const created = await post('/api/requests', {
     kind: 'implement',
     change: 'add-login',
@@ -141,7 +141,7 @@ test('a dashboard session records an implement request on its change and a typed
   });
   expect(created.status).toBe(201);
   const { id } = (await created.json()) as { id: number };
-  await post('/api/session/message', { text: 'tokens' });
+  await post('/api/session/lane-1/message', { text: 'tokens' });
   const deadline = Date.now() + 5000;
   // The typed message may go before the request: the request waits until the session is free.
   while (!existsSync(usagePath(project())) || !existsSync(usagePath(dir('add-login')))) {

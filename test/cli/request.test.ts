@@ -130,6 +130,7 @@ test('the lines added around the text stay under 200 characters, in the invoking
     options: { section: '5. Dashboard' },
     state: 'taken',
     order: 123,
+    scope: ['code', 'change:add-dashboard-actions'],
     createdAt: '',
   };
   const command = invokingCommand({ npm_command: 'exec' });

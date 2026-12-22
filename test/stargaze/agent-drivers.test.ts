@@ -3,9 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { AgentId } from '../../src/stargaze/agents.js';
-import { ALWAYS_LABEL, LOGIN_HINT } from '../../src/stargaze/drivers/acp.js';
+import { ALWAYS_LABEL, LOGIN_HINT, NO_MODEL_CHOICE } from '../../src/stargaze/drivers/acp.js';
 import { CODEX_LOGIN, SESSION_LABEL } from '../../src/stargaze/drivers/codex.js';
-import { AgentSession, type Entry, type SessionState } from '../../src/stargaze/session.js';
+import {
+  AgentSession,
+  type Entry,
+  SESSION_ARGS,
+  type SessionState,
+} from '../../src/stargaze/session.js';
+import type { AgentModel } from '../../src/stargaze/models.js';
 
 /*
  * The ACP and Codex drivers through the real session core, against fake agents that speak
@@ -14,18 +20,22 @@ import { AgentSession, type Entry, type SessionState } from '../../src/stargaze/
 
 let dir: string;
 let session: AgentSession;
+let learned: [AgentId, AgentModel[]][];
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'stargaze-drivers-'));
+  learned = [];
 });
 
 afterEach(async () => {
   await session?.stop('shutdown');
   delete process.env.FAKE_AGENT_NOLOGIN;
+  delete process.env.FAKE_ACP_MODELS;
+  delete process.env.FAKE_CLAUDE_ARGS;
   rmSync(dir, { recursive: true, force: true });
 });
 
-function start(agent: AgentId, fake: string, env: Record<string, string> = {}) {
+function start(agent: AgentId, fake: string, env: Record<string, string> = {}, model?: string) {
   const log = join(dir, 'received.jsonl');
   Object.assign(process.env, { FAKE_AGENT_LOG: log, FAKE_CLAUDE_LOG: log, ...env });
   session = new AgentSession({
@@ -33,9 +43,11 @@ function start(agent: AgentId, fake: string, env: Record<string, string> = {}) {
     command: { file: process.execPath, prefix: [] },
     clientVersion: '0.4.0',
     stopGraceMs: 500,
+    onModels: (id, models) => learned.push([id, models]),
   });
   session.start({
     agent,
+    model,
     command: { file: process.execPath, prefix: [join(import.meta.dirname, fake)] },
   });
 }
@@ -91,6 +103,88 @@ describe('Claude Code', () => {
       { input: 12000, output: 1500, cacheRead: 40000, cacheWrite: 300 },
       undefined,
     ]);
+  });
+});
+
+describe('the chosen model (add-lane-models 2.2)', () => {
+  const params = (method: string) => received().find((line) => line.method === method)?.params;
+  const args = async (model?: string) => {
+    const file = join(dir, 'args.jsonl');
+    start('claude', 'fake-claude.mjs', { FAKE_CLAUDE_ARGS: file }, model);
+    await waitState('ready');
+    return JSON.parse(readFileSync(file, 'utf8')) as string[];
+  };
+
+  test('Claude Code gets it as an argument, and reports what it offers', async () => {
+    expect(await args('opus')).toEqual([...SESSION_ARGS, '--model', 'opus']);
+    expect(session.snapshot().model).toBe('opus');
+    expect(learned).toEqual([
+      [
+        'claude',
+        [
+          { id: 'opus', name: 'Opus 5.6' },
+          { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' },
+        ],
+      ],
+    ]);
+  });
+
+  test('Claude Code without one starts as before', async () => {
+    expect(await args()).toEqual(SESSION_ARGS);
+    expect(session.snapshot().model).toBeNull();
+  });
+
+  test.each(['cursor', 'opencode'] as const)(
+    '%s gets it before the first message',
+    async (agent) => {
+      start(agent, 'fake-acp.mjs', { FAKE_ACP_MODELS: '1' }, 'y/two');
+      await waitState('ready');
+      expect(params('session/set_config_option')).toEqual({
+        sessionId: 'acp-session',
+        configId: 'the-model',
+        value: 'y/two',
+      });
+      expect(learned).toEqual([
+        [
+          agent,
+          [
+            { id: 'x/one', name: 'One' },
+            { id: 'y/two', name: 'Two' },
+          ],
+        ],
+      ]);
+    },
+  );
+
+  test('ACP without one sets nothing, and one it cannot take ends the session', async () => {
+    start('opencode', 'fake-acp.mjs', { FAKE_ACP_MODELS: '1' });
+    await waitState('ready');
+    expect(params('session/set_config_option')).toBeUndefined();
+    await session.stop();
+    delete process.env.FAKE_ACP_MODELS;
+    start('opencode', 'fake-acp.mjs', {}, 'y/two');
+    await waitState('ended');
+    expect(session.snapshot().reason).toBe(NO_MODEL_CHOICE);
+  });
+
+  test('Codex gets it with the new thread, and nothing without one', async () => {
+    start('codex', 'fake-codex.mjs', {}, 'gpt-small');
+    await waitState('ready');
+    expect(params('thread/start')).toEqual({ cwd: dir, model: 'gpt-small' });
+    await session.stop();
+    rmSync(join(dir, 'received.jsonl'));
+    start('codex', 'fake-codex.mjs');
+    await waitState('ready');
+    expect(params('thread/start')).toEqual({ cwd: dir });
+  });
+
+  test.each([
+    ['opencode', 'fake-acp.mjs'],
+    ['codex', 'fake-codex.mjs'],
+  ] as const)('spec scenario: %s refuses the model and the session ends', async (agent, fake) => {
+    start(agent, fake, { FAKE_ACP_MODELS: '1' }, 'bad-model');
+    await waitState('ended');
+    expect(session.snapshot().reason).toContain('Unknown model bad-model');
   });
 });
 

@@ -90,6 +90,7 @@ function request(fields: Partial<AgentRequest>): AgentRequest {
     options: {},
     state: 'queued',
     order: fields.id ?? 1,
+    scope: [],
     createdAt: '2026-12-17T10:00:00.000Z',
     ...fields,
   };
@@ -191,8 +192,8 @@ test('a waiting request says why, and is not offered "Send now" while the agent 
   renderWith(
     <RequestList
       requests={[
-        request({ id: 6, waiting: { reason: 'agent-busy', request: 5 } }),
-        request({ id: 7, waiting: { reason: 'agent-busy' } }),
+        request({ id: 6, waiting: { reason: 'no-lane', requests: [5] } }),
+        request({ id: 7, waiting: { reason: 'no-lane', requests: [] } }),
         request({ id: 8, waiting: { reason: 'no-agent' } }),
         request({ id: 9 }),
       ]}
@@ -215,6 +216,36 @@ test('a waiting request says why, and is not offered "Send now" while the agent 
     ['Send now', 'Cancel'],
     ['Send now', 'Cancel'],
   ]);
+});
+
+test.each<[string, AgentRequest['waiting'], string]>([
+  [
+    'every lane busy',
+    { reason: 'no-lane', requests: [4, 5] },
+    'No lane is free: waits for request #4 and request #5',
+  ],
+  ['every lane busy with typed text', { reason: 'no-lane', requests: [] }, 'No lane is free'],
+  [
+    'code change running',
+    { reason: 'code-running', request: 5 },
+    'Waits for request #5, which changes the project code',
+  ],
+  [
+    'same change',
+    { reason: 'scope-conflict', request: 5, change: 'add-login' },
+    'Waits for request #5: both need the add-login change folder',
+  ],
+  [
+    'the whole project',
+    { reason: 'scope-conflict', request: 5, change: null },
+    'Waits for request #5: one of them needs the whole project',
+  ],
+])('add-agent-lanes: with two lanes, %s', async (_name, waiting, text) => {
+  gets['/api/lanes'] = { defined: true, lanes: [{ id: 'lane-1' }, { id: 'lane-2' }] };
+  gets['/api/session/lane-1'] = gets['/api/session/lane-2'] = { state: 'busy', entries: [] };
+  renderWith(<RequestList requests={[request({ id: 6, waiting })]} />);
+  expect(await screen.findByText(text)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
 });
 
 test('open requests come first, then the newest finished ones up to the limit', () => {

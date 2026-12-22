@@ -13,7 +13,8 @@ import {
   type NewRequest,
   type RequestKind,
 } from '../stargaze/requests.js';
-import { waitingReason, type SessionTarget, type WaitingReason } from '../stargaze/dispatch.js';
+import { waitingReasons, type LaneTarget } from '../stargaze/dispatch.js';
+import type { WaitingReason } from '../stargaze/schedule.js';
 import { HttpError } from './router.js';
 
 /*
@@ -54,23 +55,23 @@ export interface ListedRequest extends AgentRequest {
 export async function listRequests(
   root: string,
   change: string | null,
-  session: SessionTarget | undefined,
+  lanes: readonly LaneTarget[],
   home?: string,
 ): Promise<{ requests: ListedRequest[] }> {
   const all = readRequests(root);
   const requests = change ? all.filter((request) => request.change === change) : all;
   // Finding out may open the terminal session's inbox, so only when a request waits.
   if (!requests.some((request) => request.state === 'queued')) return { requests };
-  const waiting = await waitingReason(
+  const reasons = await waitingReasons(
     root,
-    session,
+    lanes,
     async () => (await agentStatus(root, home)).connected,
   );
-  if (!waiting) return { requests };
   return {
-    requests: requests.map((request) =>
-      request.state === 'queued' ? { ...request, waiting } : request,
-    ),
+    requests: requests.map((request) => {
+      const waiting = request.state === 'queued' ? reasons.get(request.id) : undefined;
+      return waiting ? { ...request, waiting } : request;
+    }),
   };
 }
 
@@ -139,7 +140,7 @@ export function parseReplace(body: unknown): number | undefined {
 
 /**
  * Creates an implement request unless its change already has one queued, taken, or being worked
- * on in the dashboard session (`running`). A request only marked sent does not count: Stargaze
+ * on in any lane (`running`). A request only marked sent does not count: Stargaze
  * never learns when a terminal session finishes it. `gate` runs after the check and before
  * anything is written, so a refused duplicate records no gate skip, and a request the gate
  * stops leaves the one it would replace in the queue.
@@ -147,7 +148,7 @@ export function parseReplace(body: unknown): number | undefined {
 export function createImplement(
   root: string,
   request: NewRequest,
-  running: number | undefined,
+  running: readonly number[],
   replace: number | undefined,
   gate: () => void,
 ): AgentRequest {
@@ -162,7 +163,7 @@ export function createImplement(
     (other) =>
       other.kind === 'implement' &&
       other.change === request.change &&
-      (other.state === 'queued' || other.state === 'taken' || other.id === running),
+      (other.state === 'queued' || other.state === 'taken' || running.includes(other.id)),
   );
   const started = active.find((other) => other.state !== 'queued');
   if (started) throw refuse(started.id, false);

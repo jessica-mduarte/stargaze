@@ -1,4 +1,5 @@
 import type { Entry, Question } from '../session.js';
+import { claudeModels } from '../models.js';
 import { permissionSummary, suggestionLabel, toolLine } from '../tool-summary.js';
 import {
   type AgentDriver,
@@ -108,7 +109,7 @@ function withSessionAllow(tool: string, suggestions: unknown[]): unknown[] {
 const blocks = (content: unknown): Block[] => (Array.isArray(content) ? (content as Block[]) : []);
 
 export class ClaudeDriver implements AgentDriver {
-  readonly args = SESSION_ARGS;
+  readonly args: string[];
   /** This turn's tool lines by tool call id, so a permission prompt can replace its line. */
   private toolLines = new Map<string, Entry>();
   private mcpTimer: NodeJS.Timeout | undefined;
@@ -121,10 +122,15 @@ export class ClaudeDriver implements AgentDriver {
   constructor(
     private readonly io: DriverIO,
     private readonly timings: ClaudeTimings = {},
-  ) {}
+  ) {
+    this.args = io.model ? [...SESSION_ARGS, '--model', io.model] : SESSION_ARGS;
+  }
 
   open(): void {
-    this.control({ subtype: 'initialize' });
+    this.control({ subtype: 'initialize' }, (response) => {
+      const models = claudeModels(response);
+      if (models) this.io.info({ models });
+    });
     this.waitForMcp();
   }
 

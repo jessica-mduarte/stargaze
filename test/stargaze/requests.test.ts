@@ -13,7 +13,9 @@ import {
   queuedRequests,
   readRequest,
   readRequests,
+  requestScope,
   requestsDir,
+  type RequestKind,
 } from '../../src/stargaze/requests.js';
 
 let root: string;
@@ -97,6 +99,38 @@ test('finished requests beyond the newest ones are pruned; queued ones are kept'
   const left = readRequests(root);
   expect(left.map((request) => request.id)).toEqual([queued.id, 5, 6, 7, 8, 9]);
   expect(readdirSync(requestsDir(root))).toHaveLength(6);
+});
+
+// add-agent-lanes: what each request reserves
+
+test.each<[RequestKind, string[], string[]]>([
+  ['propose', [], []],
+  ['explore', [], ['change:a']],
+  ['revise', [], ['change:a']],
+  ['verify', [], ['change:a']],
+  ['implement', ['code'], ['code', 'change:a']],
+  ['other', ['code'], ['code', 'change:a']],
+  ['archive', ['project'], ['project']],
+  ['onboard', ['project'], ['project']],
+])('a %s request reserves its scope, without and with a change', (kind, alone, withChange) => {
+  expect(requestScope(kind, null)).toEqual(alone);
+  if (kind !== 'propose') expect(requestScope(kind, 'a')).toEqual(withChange);
+  const { id } = createRequest(root, { kind, change: null, text: '' });
+  expect(JSON.parse(readFileSync(join(requestsDir(root), `${id}.json`), 'utf8')).scope).toEqual(
+    alone,
+  );
+});
+
+test('a file with no scope, or a bad one, gets it from its kind; the lane is kept', () => {
+  const { id } = createRequest(root, { ...revise, kind: 'implement' });
+  const path = join(requestsDir(root), `${id}.json`);
+  for (const scope of [undefined, 'code', ['everything']]) {
+    const old = JSON.parse(readFileSync(path, 'utf8'));
+    writeFileSync(path, JSON.stringify({ ...old, scope }));
+    expect(readRequest(root, id)?.scope).toEqual(['code', 'change:add-login']);
+  }
+  markSent(root, id, new Date(), 'lane-2');
+  expect(readRequest(root, id)).toMatchObject({ state: 'sent', lane: 'lane-2' });
 });
 
 // add-work-order: the queue order

@@ -17,6 +17,7 @@ const request = (fields: Partial<AgentRequest>): AgentRequest => ({
   options: {},
   state: 'queued',
   order: 5,
+  scope: ['change:add-login'],
   createdAt: '2026-12-17T10:00:00.000Z',
   ...fields,
 });

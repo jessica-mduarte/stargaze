@@ -82,7 +82,7 @@ test('a folder without openspec/ is served in setup mode and nothing is created'
     status: 200,
     body: { setup: true, folder, cli: true },
   });
-  for (const path of ['/api/project', '/api/specs', '/api/requests', '/api/session']) {
+  for (const path of ['/api/project', '/api/specs', '/api/requests', '/api/session/lane-1']) {
     expect((await getJson(path)).status, path).toBe(409);
   }
   expect((await getJson('/api/health')).status).toBe(200);

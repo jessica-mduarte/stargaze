@@ -1,0 +1,14 @@
+{
+  "options": {},
+  "change": null,
+  "order": 24,
+  "id": 24,
+  "kind": "explore",
+  "text": "The changes add-request-models and add-task-delegation both change the requirement \"One request per lane at a time\" of the spec agent-lanes. Suggest how to order or combine them so both archive cleanly.",
+  "state": "done",
+  "scope": [],
+  "createdAt": "2026-12-22T17:34:58.548Z",
+  "sentAt": "2026-12-22T17:34:58.586Z",
+  "lane": "lane-1",
+  "finishedAt": "2026-12-22T17:35:26.948Z"
+}

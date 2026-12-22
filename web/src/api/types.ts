@@ -211,6 +211,7 @@ export type Scope =
   | 'groups'
   | 'gates'
   | 'priorities'
+  | 'lanes'
   | 'requests'
   | 'usage'
   | `change:${string}`
@@ -405,6 +406,17 @@ export type RequestKind =
 
 export type RequestState = 'queued' | 'sent' | 'taken' | 'done' | 'cancelled';
 
+/** What a request reserves while it runs: everything, the project code, or a change folder. */
+export type Reservation = 'project' | 'code' | `change:${string}`;
+
+export type WaitingReason =
+  /** Every lane is working, on `requests` unless on a typed message or still starting. */
+  | { reason: 'no-lane'; requests: number[] }
+  | { reason: 'code-running'; request: number }
+  /** Both need the folder of `change`, or, when null, one needs the whole project. */
+  | { reason: 'scope-conflict'; request: number; change: string | null }
+  | { reason: 'no-agent' };
+
 export interface AgentRequest {
   id: number;
   kind: RequestKind;
@@ -415,12 +427,15 @@ export interface AgentRequest {
   state: RequestState;
   /** Place in the queue, lowest first. */
   order: number;
+  scope: Reservation[];
+  /** The lane it was sent to. */
+  lane?: string;
   createdAt: string;
   sentAt?: string;
   takenAt?: string;
   finishedAt?: string;
   /** In `GET /api/requests`, why a queued request cannot start yet; absent when it can. */
-  waiting?: { reason: 'agent-busy'; request?: number } | { reason: 'no-agent' };
+  waiting?: WaitingReason;
 }
 
 /** The answer to `POST /api/requests`. */
@@ -465,7 +480,7 @@ export type ArchiveResult =
   | { ok: true; archivedAs: string; warnings: string[]; output: string }
   | { ok: false; error: string; output: string };
 
-/* The dashboard session (`/api/session` and `session` events). Mirrors src/stargaze/session.ts. */
+/* A lane's session (`/api/session/:lane` and `session` events). Mirrors src/stargaze/session.ts. */
 
 export type SessionState = 'none' | 'starting' | 'ready' | 'busy' | 'waiting' | 'stopped' | 'ended';
 
@@ -530,9 +545,16 @@ export interface AgentsResponse {
   agents: { id: AgentId; name: string; installed: boolean }[];
 }
 
+/** `POST /api/models`: each installed agent's models, null when it gave none. */
+export interface ModelsResponse {
+  models: Partial<Record<AgentId, { id: string; name: string }[] | null>>;
+}
+
 export interface SessionSnapshot {
   state: SessionState;
   agent: AgentId | null;
+  /** The model chosen for it; null for the agent's default. */
+  model: string | null;
   sessionId: string | null;
   agentVersion: string | null;
   permissionMode: string | null;
@@ -549,8 +571,24 @@ export type SessionChange =
   | { type: 'update'; entry: SessionEntry }
   | { type: 'state'; snapshot: Omit<SessionSnapshot, 'entries'> };
 
+/** `GET /api/lanes`: the lanes, each with its session's state. */
+export interface LanesResponse {
+  /** Whether the project has a lanes file; without one, the browser remembers the agent. */
+  defined: boolean;
+  lanes: {
+    id: string;
+    agent: AgentId | null;
+    /** Absent for the agent's default. */
+    model?: string;
+    session: Omit<SessionSnapshot, 'entries'>;
+  }[];
+  /** Why the lanes file could not be used. */
+  problem?: string;
+}
+
 export interface SessionStreamEvent {
   type: 'session';
+  lane: string;
   event: SessionChange;
 }
 

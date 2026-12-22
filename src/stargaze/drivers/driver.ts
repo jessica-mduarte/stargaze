@@ -1,3 +1,4 @@
+import type { AgentModel } from '../models.js';
 import type { Entry, NewEntry, PromptAnswer, SessionState } from '../session.js';
 
 /*
@@ -33,6 +34,8 @@ export interface SessionInfo {
   cost?: number | null;
   /** The tokens of the current turn, reported before `turnEnded`. */
   usage?: TurnUsage;
+  /** The models the agent offers, when its handshake says so. */
+  models?: AgentModel[];
 }
 
 /** A token count as an agent sent it, or null when it is missing or not a count. */
@@ -63,6 +66,8 @@ export interface DriverIO {
   readonly root: string;
   /** The Stargaze version, for the client info some protocols send. */
   readonly clientVersion: string;
+  /** The model the user chose; undefined for the agent's default. */
+  readonly model: string | undefined;
   readonly state: SessionState;
   /** True after the user stopped the current turn, until the turn ends. */
   readonly interrupted: boolean;

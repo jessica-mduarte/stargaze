@@ -70,6 +70,7 @@ describe('scope table', () => {
     ],
     ['changes/add-login/.stargaze/gates', ['gates:add-login']],
     ['.stargaze/gates.yaml', ['gates']],
+    ['.stargaze/lanes.yaml', ['lanes']],
     [
       join('changes', 'add-login', '.stargaze', 'reviews', 'x.json'),
       ['reviews:add-login', 'groups'],

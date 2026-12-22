@@ -1,6 +1,6 @@
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { useSession } from '../api/hooks';
+import { LaneContext, useLane, useLanes, useSession, useSessionPath } from '../api/hooks';
 import { postJson } from '../api/post';
 import type { PromptAnswer, Question, SessionEntry, SessionSnapshot } from '../api/types';
 import { usageText } from '../log/usage';
@@ -8,15 +8,17 @@ import { Markdown } from '../markdown/markdown';
 import { readStored, store } from '../stored';
 import { Icon } from '../theme/icons';
 import { SESSION_DOTS } from '../theme/states';
-import { AgentPicker, agentBody, useAgentChoice } from './agent-choice';
+import { choiceBody, ModelPicker, useLaneChoice } from './agent-choice';
+import { laneName, LanesSidebar } from './lanes';
 import { AgentStatusLine } from './requests';
+import { useResize } from './resize';
 import { Switch } from './switch';
 
 /*
- * The dashboard session (design D7): a panel with the conversation, the message box and the
- * prompts the agent is waiting on, plus the session button in the header. The panel opens
- * from every page and is docked on the right, so the page narrows instead of being covered
- * (layout C, add-visual-design).
+ * The dashboard sessions (design D7): a window with one lane's conversation, the message box
+ * and the prompts the agent is waiting on, beside the list of lanes, plus the session button
+ * in the header. The window opens from every page and floats at the bottom right; on a phone
+ * it fills the screen (add-agent-lanes D9).
  */
 
 type Prompt = Extract<SessionEntry, { kind: 'prompt' }>;
@@ -25,15 +27,27 @@ const RUNNING: readonly SessionSnapshot['state'][] = ['starting', 'ready', 'busy
 export const isRunning = (session: SessionSnapshot | undefined) =>
   !!session && RUNNING.includes(session.state);
 
-/** Whether the panel is open, shared by the shell's session line and the panel. */
-const PanelContext = createContext<{ open: boolean; setOpen: (open: boolean) => void }>({
-  open: false,
-  setOpen: () => {},
-});
+/** Whether the panel is open and on which lane, shared by all that opens it. */
+export const PanelContext = createContext<{
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  lane: string | null;
+  /** Opens the panel on a lane. */
+  openLane: (lane: string) => void;
+}>({ open: false, setOpen: () => {}, lane: null, openLane: () => {} });
 
 export function SessionPanelProvider({ children }: { children: ComponentChildren }) {
   const [open, setOpen] = useState(false);
-  return <PanelContext.Provider value={{ open, setOpen }}>{children}</PanelContext.Provider>;
+  const [lane, setLane] = useState<string | null>(null);
+  const openLane = (id: string) => {
+    setLane(id);
+    setOpen(true);
+  };
+  return (
+    <PanelContext.Provider value={{ open, setOpen, lane, openLane }}>
+      {children}
+    </PanelContext.Provider>
+  );
 }
 
 const button = 'rounded-md border border-border px-2 py-0.5';
@@ -69,13 +83,20 @@ function ErrorText({ error }: { error: string | null }) {
 
 /** The session's state, or "Start session"; in the panel, without the buttons that open it. */
 export function SessionStatus({ inPanel = false }: { inPanel?: boolean }) {
-  const session = useSession();
+  const lane = useLane();
+  const several = (useLanes()?.length ?? 0) > 1;
+  const path = useSessionPath();
   const { setOpen } = useContext(PanelContext);
   const [run, error, busy] = useAction();
-  const choice = useAgentChoice();
-  if (!session) return null;
+  const choice = useLaneChoice();
+  if (!lane) return null;
+  const { session } = lane;
   const start = async () => {
-    if (await run('/api/session/start', agentBody(choice))) setOpen(true);
+    // The lane's saved agent is gone and only one is installed: that one takes its place.
+    const replaced = lane.agent && choice.chosen && choice.chosen !== lane.agent;
+    if (replaced && !(await run(`/api/lanes/${lane.id}`, choiceBody(choice.chosen)))) return;
+    const body = choice.agents && choice.chosen ? choiceBody(choice.chosen, choice.model) : {};
+    if (await run(path('start'), body)) setOpen(true);
   };
   // With the agents loaded, starting needs a chosen, installed agent.
   const canStart = !choice.agents || choice.chosen !== null;
@@ -108,7 +129,7 @@ export function SessionStatus({ inPanel = false }: { inPanel?: boolean }) {
       {session.state === 'ended' && session.reason && (
         <span class="text-warning">Session ended: {session.reason}</span>
       )}
-      {!isRunning(session) && <AgentPicker />}
+      {!isRunning(session) && <ModelPicker choice={choice} upwards />}
       {!isRunning(session) && !noAgent && (
         <button
           type="button"
@@ -117,6 +138,16 @@ export function SessionStatus({ inPanel = false }: { inPanel?: boolean }) {
           onClick={() => void start()}
         >
           Start session
+        </button>
+      )}
+      {inPanel && several && !isRunning(session) && (
+        <button
+          type="button"
+          class={button}
+          disabled={busy}
+          onClick={() => void run(`/api/lanes/${lane.id}/remove`)}
+        >
+          Remove lane
         </button>
       )}
       {session.entries.length > 0 && !inPanel && open}
@@ -141,17 +172,35 @@ const BUTTON_LABELS: Record<SessionSnapshot['state'], string> = {
   ended: 'Session ended',
 };
 
-/** The header's session button: the session's state and what waits; it opens the conversation. */
+/** What needs the user first, then what runs. */
+const URGENCY: readonly SessionSnapshot['state'][] = [
+  'waiting',
+  'busy',
+  'starting',
+  'ready',
+  'ended',
+  'stopped',
+  'none',
+];
+
+/**
+ * The header's session button: the most urgent lane's state and what waits there; it opens
+ * that lane's conversation.
+ */
 export function SessionButton() {
-  const session = useSession();
-  const { open, setOpen } = useContext(PanelContext);
-  if (!session) return null;
+  const lanes = useLanes();
+  const { open, setOpen, openLane } = useContext(PanelContext);
+  const lane = URGENCY.map((state) => lanes?.find((item) => item.session.state === state)).find(
+    Boolean,
+  );
+  if (!lane) return null;
+  const { session } = lane;
   const waiting = openPrompts(session);
   return (
     <button
       type="button"
       aria-expanded={open}
-      onClick={() => setOpen(!open)}
+      onClick={() => (open ? setOpen(false) : openLane(lane.id))}
       class={`flex items-center gap-2 rounded-full border border-border px-3 py-1 text-sm ${open ? 'bg-surface-muted' : ''}`}
     >
       <span aria-hidden="true" class={`h-2 w-2 rounded-full ${SESSION_DOTS[session.state]}`} />
@@ -161,7 +210,10 @@ export function SessionButton() {
       {waiting > 0 && session.state !== 'waiting' && (
         <span class="font-semibold text-warning">· {waiting} waiting for you</span>
       )}
-      <span class="sr-only">{open ? ', close the conversation' : ', open the conversation'}</span>
+      <span class="sr-only">
+        {lanes!.length > 1 && ` in ${laneName(lane.id)}`}
+        {open ? ', close the conversation' : ', open the conversation'}
+      </span>
     </button>
   );
 }
@@ -178,75 +230,101 @@ function useUsageShown(): [boolean, () => void] {
   return [shown, toggle];
 }
 
-/** The conversation panel, docked on the right; rendered once by the shell, shown while open. */
+/** The conversation window; rendered once by the shell, shown while open. */
 export function SessionPanel() {
+  const { lane } = useContext(PanelContext);
+  return (
+    <LaneContext.Provider value={lane}>
+      <Conversation />
+    </LaneContext.Provider>
+  );
+}
+
+function Conversation() {
+  const lane = useLane();
+  const several = (useLanes()?.length ?? 0) > 1;
   const session = useSession();
+  const path = useSessionPath();
   const { open, setOpen } = useContext(PanelContext);
   const [run, error] = useAction();
   const [usageShown, toggleUsage] = useUsageShown();
   const end = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLElement>(null);
+  const conversation = useRef<HTMLDivElement>(null);
+  const { style, handles } = useResize(frame, conversation);
   const count = session?.entries.length ?? 0;
-  useEffect(() => end.current?.scrollIntoView?.({ block: 'end' }), [count, open]);
-  if (!open || !session) return null;
+  useEffect(() => end.current?.scrollIntoView?.({ block: 'end' }), [count, open, lane?.id]);
+  if (!open || !lane || !session) return null;
   const working = session.state === 'busy' || session.state === 'waiting';
 
   return (
     <aside
+      ref={frame}
+      style={style}
       aria-labelledby="conversation-heading"
-      class="fixed inset-0 z-30 flex flex-col bg-surface md:sticky md:top-14 md:z-10 md:h-[calc(100vh-3.5rem)] md:w-[420px] md:shrink-0 md:border-l md:border-border-subtle"
+      class="fixed inset-0 z-30 flex overflow-hidden bg-surface md:inset-auto md:right-4 md:bottom-4 md:h-[min(var(--chat-h,36rem),calc(100vh-5.5rem))] md:max-w-[calc(100vw-2rem)] md:rounded-md md:border md:border-border md:shadow-md"
     >
-      <header class="flex flex-wrap items-center gap-2 border-b border-border-subtle px-4 py-3 text-sm">
-        <h2 id="conversation-heading" class="text-base font-semibold">
-          Conversation
-        </h2>
-        <span class="ml-auto flex items-center gap-2">
-          {working && (
-            <button type="button" class={button} onClick={() => void run('/api/session/interrupt')}>
-              Stop
+      {handles}
+      <LanesSidebar current={lane.id} />
+      {/* The key keeps what is typed or chosen in one lane out of another. */}
+      <div
+        key={lane.id}
+        ref={conversation}
+        class="flex min-w-0 flex-1 flex-col text-sm md:w-[var(--chat-w,340px)] md:flex-initial"
+      >
+        <header class="flex flex-wrap items-center gap-2 border-b border-border-subtle px-3 py-2">
+          <h2 id="conversation-heading" class="text-base font-semibold">
+            {several ? laneName(lane.id) : 'Conversation'}
+          </h2>
+          <span class="ml-auto flex items-center gap-2">
+            {working && (
+              <button type="button" class={button} onClick={() => void run(path('interrupt'))}>
+                Stop
+              </button>
+            )}
+            {isRunning(session) && (
+              <button type="button" class={button} onClick={() => void run(path('stop'))}>
+                Stop session
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Close the conversation"
+              class="rounded-md p-1"
+              onClick={() => setOpen(false)}
+            >
+              <Icon name="x" size={18} />
             </button>
+          </span>
+          <div class="flex w-full items-center gap-2 text-text-muted">
+            <Switch label="Usage" on={usageShown} toggle={toggleUsage} />
+            <span aria-hidden="true">Usage</span>
+            {usageShown && session.entries.some((entry) => entry.kind === 'turn') && (
+              <span class="ml-auto">Session: {usageText(session.usage)}</span>
+            )}
+          </div>
+        </header>
+        <div class="flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-3" aria-label="Messages">
+          {session.entries.map((entry) => (
+            <EntryView key={entry.seq} entry={entry} usageShown={usageShown} />
+          ))}
+          {session.waiting > 0 && (
+            <p class="text-sm text-text-muted">
+              {session.waiting === 1 ? '1 message waits' : `${session.waiting} messages wait`} for
+              the current turn to end.
+            </p>
           )}
-          {isRunning(session) && (
-            <button type="button" class={button} onClick={() => void run('/api/session/stop')}>
-              Stop session
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label="Close the conversation"
-            class="rounded-md p-1"
-            onClick={() => setOpen(false)}
-          >
-            <Icon name="x" size={18} />
-          </button>
-        </span>
-        <div class="flex w-full items-center gap-2 text-text-muted">
-          <Switch label="Usage" on={usageShown} toggle={toggleUsage} />
-          <span aria-hidden="true">Usage</span>
-          {usageShown && session.entries.some((entry) => entry.kind === 'turn') && (
-            <span class="ml-auto">Session: {usageText(session.usage)}</span>
-          )}
+          <div ref={end} />
         </div>
-      </header>
-      <div class="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" aria-label="Messages">
-        {session.entries.map((entry) => (
-          <EntryView key={entry.seq} entry={entry} usageShown={usageShown} />
-        ))}
-        {session.waiting > 0 && (
-          <p class="text-sm text-text-muted">
-            {session.waiting === 1 ? '1 message waits' : `${session.waiting} messages wait`} for the
-            current turn to end.
-          </p>
+        <ErrorText error={error} />
+        {isRunning(session) ? (
+          <MessageBox />
+        ) : (
+          <div class="border-t border-border px-3 py-3">
+            <AgentStatusLine inPanel />
+          </div>
         )}
-        <div ref={end} />
       </div>
-      <ErrorText error={error} />
-      {isRunning(session) ? (
-        <MessageBox />
-      ) : (
-        <div class="border-t border-border-subtle px-4 py-3">
-          <AgentStatusLine inPanel />
-        </div>
-      )}
     </aside>
   );
 }
@@ -290,9 +368,10 @@ const PROMPT_STATUS: Record<Exclude<Prompt['status'], 'open'>, string> = {
 
 /** A permission or question prompt, with its buttons while it is open. */
 export function PromptCard({ prompt }: { prompt: Prompt }) {
+  const path = useSessionPath();
   const [run, error, busy] = useAction();
   const answer = (value: PromptAnswer) =>
-    void run(`/api/session/prompts/${encodeURIComponent(prompt.id)}`, { answer: value });
+    void run(path(`prompts/${encodeURIComponent(prompt.id)}`), { answer: value });
   const open = prompt.status === 'open';
   return (
     <section
@@ -433,14 +512,15 @@ function Questions({
 /** The message box: Enter sends, Shift+Enter adds a line; empty text is not sent. */
 function MessageBox() {
   const [text, setText] = useState('');
+  const path = useSessionPath();
   const [run, error, busy] = useAction();
   const send = async () => {
     if (!text.trim()) return;
-    if (await run('/api/session/message', { text })) setText('');
+    if (await run(path('message'), { text })) setText('');
   };
   return (
     <form
-      class="flex flex-col gap-2 border-t border-border px-4 py-3"
+      class="flex flex-col gap-2 border-t border-border px-3 py-3"
       onSubmit={(event) => {
         event.preventDefault();
         void send();
@@ -448,7 +528,7 @@ function MessageBox() {
     >
       <textarea
         aria-label="Message to the agent"
-        rows={3}
+        rows={2}
         class="rounded-md border border-border bg-surface px-2 py-1"
         placeholder="Message Agent"
         title="Enter sends, Shift+Enter adds a line"

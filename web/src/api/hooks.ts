@@ -1,6 +1,6 @@
 import { createContext } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { LiveData, type Connection, type Entry } from './live';
+import { LiveData, type Connection, type Entry, type LaneSession } from './live';
 import type { SessionSnapshot } from './types';
 
 export const LiveContext = createContext<LiveData | null>(null);
@@ -41,13 +41,34 @@ export function useConnection(): Connection {
   return connection;
 }
 
-/** The dashboard session, kept up to date from `session` events. */
-export function useSession(): SessionSnapshot | undefined {
+/** The lanes with their sessions, kept up to date from `session` events. */
+export function useLanes(): LaneSession[] | undefined {
   const live = useLive();
-  const [session, setSession] = useState(live.session);
+  const [lanes, setLanes] = useState(live.lanes);
   useEffect(() => {
-    setSession(live.session);
-    return live.onSession(() => setSession(live.session));
+    setLanes(live.lanes);
+    return live.onLanes(() => setLanes(live.lanes));
   }, [live]);
-  return session;
+  return lanes;
+}
+
+/** The lane whose conversation is shown. */
+export const LaneContext = createContext<string | null>(null);
+
+/** The lane of `LaneContext`; the first one without it, or once that lane was removed. */
+export function useLane(): LaneSession | undefined {
+  const id = useContext(LaneContext);
+  const lanes = useLanes();
+  return lanes?.find((lane) => lane.id === id) ?? lanes?.[0];
+}
+
+/** That lane's session. */
+export function useSession(): SessionSnapshot | undefined {
+  return useLane()?.session;
+}
+
+/** The address of an action on that lane's session. */
+export function useSessionPath(): (action: string) => string {
+  const lane = useLane()?.id ?? '';
+  return (action) => `/api/session/${encodeURIComponent(lane)}/${action}`;
 }

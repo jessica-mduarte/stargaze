@@ -59,7 +59,10 @@ async function renderApp() {
           // The agent line and request lists; not counted here.
           if (path === '/api/agent') return { connected: true, connectedAt: null, waiting: false };
           if (path.startsWith('/api/requests')) return { requests: [] };
-          if (path === '/api/session') return { state: 'none', waiting: 0, entries: [] };
+          if (path === '/api/lanes')
+            return { defined: false, lanes: [{ id: 'lane-1', agent: null }] };
+          if (path === '/api/session/lane-1') return { state: 'none', waiting: 0, entries: [] };
+          if (path === '/api/priorities') return { changes: [], names: [], version: '' };
           if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project-health') return { problems: [] };
           if (path === '/api/cli') return { available: true };

@@ -39,7 +39,7 @@ import {
 } from './requests.js';
 import { parseContinueAnyway, parseGateSettings, passGate } from './gates.js';
 import { readGateSettings, writeGateSettings } from '../stargaze/gates.js';
-import { deliverQueued } from '../stargaze/dispatch.js';
+import { completeSessionRequests, deliverQueued } from '../stargaze/dispatch.js';
 import type { Command } from '../stargaze/command.js';
 import { findOpenSpecCli, type OpenSpecCli } from '../stargaze/openspec-cli.js';
 import {
@@ -48,9 +48,10 @@ import {
   type SessionOptions,
   type SessionState,
 } from '../stargaze/session.js';
-import { completeSessionRequests } from '../stargaze/dispatch.js';
-import { NO_SESSION, parseAfter, parseAgent, parseAnswer, parseMessage } from './session.js';
+import { LaneSessions } from './lanes.js';
+import { parseAfter, parseAgent, parseChoice, parseAnswer, parseMessage } from './session.js';
 import { AGENTS, type AgentId, findAgent, installedAgents } from '../stargaze/agents.js';
+import { type AgentModel, ModelLists } from '../stargaze/models.js';
 import { runArchive } from './archive.js';
 import { runInit } from './setup.js';
 import { runValidate } from './validate.js';
@@ -89,8 +90,15 @@ export interface ServerOptions extends ReadOptions {
   claudeCli?: Command | null;
   /** Each agent's program (tests); null for one that is not installed. Found by default. */
   agentCommands?: Partial<Record<AgentId, Command | null>>;
+  /** How long an agent may take to list its models (tests). */
+  modelListTimeoutMs?: number;
   /** Session timings (tests). */
   session?: Pick<SessionOptions, 'idleMs' | 'mcpWaitMs' | 'mcpPollMs' | 'stopGraceMs'>;
+}
+
+/** What `POST /api/models` sends: each installed agent's models, null when it gave none. */
+export interface ModelsOverview {
+  models: Partial<Record<AgentId, AgentModel[] | null>>;
 }
 
 export interface StargazeServer {
@@ -201,31 +209,44 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     return change;
   };
 
-  /** The dashboard session; created on the first start and kept for its transcript. */
-  let session: AgentSession | undefined;
-  const sessionListeners = new Set<(event: SessionEvent) => void>();
-  const killSession = () => session?.kill();
+  const sessionListeners = new Set<(lane: string, event: SessionEvent) => void>();
+  const killSessions = () => lanes.killAll();
 
-  /** Sends queued requests to the dashboard session or the connected one, then tells the page. */
+  const send = () =>
+    deliverQueued(options.root, options.home, options.deliveryGapMs, lanes.targets());
+  /** Sends queued requests to the lanes or the connected session, then tells the page. */
   const deliver = async () => {
-    await deliverQueued(options.root, options.home, options.deliveryGapMs, session);
+    await send();
     refresh(['requests']);
+  };
+  /**
+   * Sends what can start now that a request no longer holds it back. Only to a lane: a terminal
+   * session gets a queued request when the user sends one, never because another one ended.
+   */
+  const wakeLanes = () => {
+    if (!lanes.targets().some(({ session }) => session.free)) return;
+    send().then(
+      (sent) => sent.length > 0 && refresh(['requests']),
+      (error) => console.error(`A queued request was not sent: ${(error as Error).message}`),
+    );
+  };
+  /** A file change: requests are also taken, finished and cancelled by other processes. */
+  const onFiles = (scopes: Scope[]) => {
+    refresh(scopes);
+    if (scopes.includes('requests')) wakeLanes();
   };
 
   /**
-   * When the session becomes ready, the next queued request goes to it. Any other new state
-   * changes why the queued requests wait, so the page reads them again.
+   * A new state of a session changes why the queued requests wait, so the page reads them
+   * again; and when its request ended, or the session did, others may start in any free lane.
    */
   const followSession = (followed: AgentSession) => {
     let last: SessionState | undefined;
     followed.subscribe((event) => {
       if (event.type !== 'state' || event.snapshot.state === last) return;
       last = event.snapshot.state;
-      if (last === 'ready') {
-        deliver().catch((error) =>
-          console.error(`A queued request was not sent: ${(error as Error).message}`),
-        );
-      } else refresh(['requests']);
+      refresh(['requests']);
+      if (last === 'ready' || last === 'stopped' || last === 'ended') wakeLanes();
     });
   };
 
@@ -237,10 +258,28 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     return findAgent(id, options.root);
   };
 
-  const runningSession = (): AgentSession => {
-    if (!session?.accepting) throw new HttpError(409, 'No session is running');
+  const models = new ModelLists(options.root, options.version, options.modelListTimeoutMs);
+  const killModelLists = () => models.killAll();
+
+  const lanes = new LaneSessions(options.root, agentCommand, (lane, { agent, command }) => {
+    const session = new AgentSession({
+      root: options.root,
+      command,
+      agent,
+      clientVersion: options.version,
+      onModels: (id, found) => models.learn(id, found),
+      ...options.session,
+    });
+    session.subscribe((event) => {
+      for (const listener of sessionListeners) listener(lane, event);
+    });
+    recordSessionUsage(options.root, session, (error) =>
+      console.error(`Token use was not recorded: ${(error as Error).message}`),
+    );
+    completeSessionRequests(options.root, (listener) => session.subscribe(listener));
+    followSession(session);
     return session;
-  };
+  });
 
   const openspecCli = () =>
     options.openspecCli !== undefined ? options.openspecCli : findOpenSpecCli(options.root);
@@ -254,7 +293,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
   /** Leaves setup mode once `openspec/` exists: re-reads the project and starts watching. */
   const activate = async (afterSetup: boolean) => {
     if (inSetup() || watcher || !watchWanted) return;
-    watcher = watchProject(options.root, refresh, watchWanted);
+    watcher = watchProject(options.root, onFiles, watchWanted);
     await watcher.ready;
     // Files written before the watcher was ready (by `openspec init`) are read here.
     if (afterSetup) refresh(['*']);
@@ -393,7 +432,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         await listRequests(
           options.root,
           url.searchParams.get('change') || null,
-          session,
+          lanes.targets(),
           options.home,
         ),
       ),
@@ -407,7 +446,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         return createImplement(
           options.root,
           request,
-          session?.requestId,
+          lanes.requestIds(),
           parseReplace(body),
           () => {
             passDependencies(options.root, reader.model, change.name);
@@ -431,6 +470,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       const cancelled = cancelRequest(options.root, id);
       if (!cancelled) throw new HttpError(409, `Request ${id} has started or finished already`);
       refresh(['requests']);
+      wakeLanes();
       sendJson(res, 200, cancelled);
     })
     .post('/api/requests/:id/move', async ({ req, res, params }) => {
@@ -439,6 +479,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       const moved = moveRequest(options.root, id, to);
       if (!moved) throw new HttpError(409, `Request #${id} has already started or finished.`);
       refresh(['requests']);
+      wakeLanes();
       sendJson(res, 200, moved);
     })
     .get('/api/priorities', ({ res }) => sendJson(res, 200, workOrder(options.root, reader.model)))
@@ -452,60 +493,70 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       await deliver();
       sendJson(res, 200, readRequest(options.root, request.id) ?? request);
     })
-    .get('/api/session', ({ res, url }) =>
-      sendJson(
-        res,
-        200,
-        session?.snapshot(parseAfter(url.searchParams.get('after'))) ?? NO_SESSION,
-      ),
+    .get('/api/lanes', ({ res }) => sendJson(res, 200, lanes.overview()))
+    .post('/api/lanes', async ({ req, res }) => {
+      const overview = lanes.add(await readJsonBody(req));
+      refresh(['lanes']);
+      sendJson(res, 201, overview);
+    })
+    .post('/api/lanes/:lane', async ({ req, res, params }) => {
+      const overview = lanes.change(params.lane!, await readJsonBody(req));
+      refresh(['lanes']);
+      sendJson(res, 200, overview);
+    })
+    .post('/api/lanes/:lane/remove', ({ res, params }) => {
+      const overview = lanes.remove(params.lane!);
+      refresh(['lanes']);
+      sendJson(res, 200, overview);
+    })
+    .get('/api/session/:lane', ({ res, url, params }) =>
+      sendJson(res, 200, lanes.snapshot(params.lane!, parseAfter(url.searchParams.get('after')))),
     )
     .get('/api/agents', ({ res }) =>
       sendJson(res, 200, { agents: installedAgents(options.root, agentCommand) }),
     )
-    .post('/api/session/start', async ({ req, res }) => {
-      const agent = parseAgent(await readOptionalJsonBody(req));
-      if (session?.running) throw new HttpError(409, 'A session is already running');
-      const command = agentCommand(agent);
-      if (!command) throw new HttpError(503, AGENTS[agent].notFound);
-      if (!session) {
-        session = new AgentSession({
-          root: options.root,
-          command,
-          agent,
-          clientVersion: options.version,
-          ...options.session,
-        });
-        session.subscribe((event) => {
-          for (const listener of sessionListeners) listener(event);
-        });
-        followSession(session);
-        recordSessionUsage(options.root, session, (error) =>
-          console.error(`Token use was not recorded: ${(error as Error).message}`),
-        );
-        completeSessionRequests(options.root, (listener) => session!.subscribe(listener));
-      }
-      session.start({ agent, command });
-      process.off('exit', killSession);
-      process.once('exit', killSession);
+    // A POST, behind the guard, because it may start programs (add-lane-models D3).
+    .post('/api/models', async ({ res }) => {
+      process.off('exit', killModelLists);
+      process.once('exit', killModelLists);
+      const installed = installedAgents(options.root, agentCommand).filter(
+        (agent) => agent.installed,
+      );
+      const lists = await Promise.all(
+        installed.map(async ({ id }) => {
+          const command = agentCommand(id);
+          return [id, command && (await models.list(id, command))] as const;
+        }),
+      );
+      sendJson(res, 200, { models: Object.fromEntries(lists) } satisfies ModelsOverview);
+    })
+    .post('/api/session/:lane/start', async ({ req, res, params }) => {
+      const chosen = parseChoice(await readOptionalJsonBody(req));
+      const snapshot = lanes.start(params.lane!, chosen);
+      process.off('exit', killSessions);
+      process.once('exit', killSessions);
       // Requests queued before the session started go to it once it is ready.
+      sendJson(res, 200, snapshot);
+    })
+    .post('/api/session/:lane/stop', async ({ res, params }) => {
+      const session = lanes.running(params.lane!);
+      await session.stop('user');
       sendJson(res, 200, session.snapshot());
     })
-    .post('/api/session/stop', async ({ res }) => {
-      await runningSession().stop('user');
-      sendJson(res, 200, session!.snapshot());
-    })
-    .post('/api/session/message', async ({ req, res }) => {
+    .post('/api/session/:lane/message', async ({ req, res, params }) => {
       const text = parseMessage(await readJsonBody(req));
-      runningSession().send(text);
+      lanes.running(params.lane!).send(text);
       sendJson(res, 202, { ok: true });
     })
-    .post('/api/session/interrupt', ({ res }) => {
-      if (!runningSession().interrupt()) throw new HttpError(409, 'No turn is running');
+    .post('/api/session/:lane/interrupt', ({ res, params }) => {
+      if (!lanes.running(params.lane!).interrupt()) {
+        throw new HttpError(409, 'No turn is running');
+      }
       sendJson(res, 202, { ok: true });
     })
-    .post('/api/session/prompts/:id', async ({ req, res, params }) => {
+    .post('/api/session/:lane/prompts/:id', async ({ req, res, params }) => {
       const answer = parseAnswer(await readJsonBody(req));
-      const result = session ? session.answer(params.id!, answer) : 'not-found';
+      const result = lanes.session(params.lane!)?.answer(params.id!, answer) ?? 'not-found';
       if (result === 'not-found') throw new HttpError(404, 'No such prompt');
       if (result === 'answered') throw new HttpError(409, 'This prompt was already answered');
       sendJson(res, 200, { ok: true });
@@ -641,8 +692,10 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       return logsStarted!;
     },
     close: async () => {
-      await session?.stop('shutdown');
-      process.off('exit', killSession);
+      models.killAll();
+      process.off('exit', killModelLists);
+      await lanes.stopAll();
+      process.off('exit', killSessions);
       sessionListeners.clear();
       await watcher?.close();
       await logs?.idle();

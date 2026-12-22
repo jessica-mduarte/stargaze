@@ -1,0 +1,16 @@
+{
+  "options": {},
+  "change": "add-agent-lanes",
+  "order": 22,
+  "id": 22,
+  "kind": "revise",
+  "text": "Two things need to be changed.\n-The chat window dimensions with the agents needs to be reajustable manually.\n-I shouldn't just be able to choose whichever agents. If I don't have Codex connected, for example, it shouldn't show me the option. Instead, it should show me WHICH MODEL I want to use. Per example, do I wish to use Claude 5.5 Opus? Sonnet 5.5? And so on",
+  "state": "done",
+  "scope": [
+    "change:add-agent-lanes"
+  ],
+  "createdAt": "2026-12-22T17:14:37.209Z",
+  "sentAt": "2026-12-22T17:14:49.881Z",
+  "lane": "lane-1",
+  "finishedAt": "2026-12-22T17:15:29.007Z"
+}

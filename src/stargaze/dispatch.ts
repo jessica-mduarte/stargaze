@@ -10,14 +10,15 @@ import {
   readRequests,
   requestsDir,
 } from './requests.js';
+import { type Decision, schedule, type WaitingReason } from './schedule.js';
 import type { SessionEvent } from './session.js';
 
 /*
- * Sends queued requests, in the user's order: to the dashboard session when one runs, otherwise into
- * the connected terminal session's inbox. The dashboard session gets one request at a time,
- * when it is free; the others stay queued, where they can be cancelled and outlive the session.
- * Used when the dashboard creates or resends a request, when its session becomes ready, and by
- * `stargaze connect` for requests queued before it.
+ * Sends queued requests, in the user's order: to the lanes when one has a running session,
+ * otherwise into the connected terminal session's inbox. A lane gets one request at a time,
+ * when it is free and the rule in ./schedule.ts allows it; the others stay queued, where they
+ * can be cancelled and outlive the sessions. Used whenever something could let a request start,
+ * and by `stargaze connect` for requests queued before it.
  * Nothing is sent while a `stargaze request wait` process serves the queue, so a request
  * reaches exactly one agent. Deliveries in this process run one at a time, with a short gap,
  * because Claude Code refuses rapid bursts from one sender.
@@ -25,7 +26,7 @@ import type { SessionEvent } from './session.js';
 
 export const DELIVERY_GAP_MS = 500;
 
-/** The part of the dashboard session that delivery uses. */
+/** The part of a dashboard session that delivery uses. */
 export interface SessionTarget {
   /** The session runs, so the queue is held for it. */
   readonly accepting: boolean;
@@ -36,29 +37,59 @@ export interface SessionTarget {
   send(text: string, requestId?: number): void;
 }
 
-/** Why a queued request cannot start yet. */
-export type WaitingReason =
-  /** The agent is working, on `request` unless it is a typed message or still starting. */
-  { reason: 'agent-busy'; request?: number } | { reason: 'no-agent' };
+/** A lane and its session. */
+export interface LaneTarget {
+  id: string;
+  session: SessionTarget;
+}
+
+/** What to do with each queued request, for lanes of which at least one session runs. */
+function decisions(root: string, lanes: readonly LaneTarget[]): Map<number, Decision> {
+  const requests = readRequests(root);
+  const taken = requests.filter((request) => request.state === 'taken');
+  // A request file deleted while its agent works says no longer what it needs: nothing else runs.
+  const working = lanes.flatMap(({ session: { requestId } }) =>
+    requestId === undefined
+      ? []
+      : (requests.find((request) => request.id === requestId) ?? {
+          id: requestId,
+          scope: ['project' as const],
+        }),
+  );
+  return schedule(
+    queuedRequests(root),
+    [...working, ...taken],
+    lanes.map(({ id, session }) => ({ id, free: session.free, requestId: session.requestId })),
+  );
+}
+
+const running = (lanes: readonly LaneTarget[]) => lanes.filter((lane) => lane.session.accepting);
 
 /**
- * Why the queue is not moving; null when the next request is about to be delivered. Computed
+ * Why each queued request waits; one that is about to be delivered is not in the map. Computed
  * when asked, never stored: a stored reason would be wrong once the server stops.
  */
-export async function waitingReason(
+export async function waitingReasons(
   root: string,
-  session: SessionTarget | undefined,
+  lanes: readonly LaneTarget[],
   terminalConnected: () => Promise<boolean>,
-): Promise<WaitingReason | null> {
-  if (isAgentWaiting(root)) return null;
-  const busy = (request?: number): WaitingReason => ({
-    reason: 'agent-busy',
-    ...(request !== undefined ? { request } : {}),
-  });
-  if (session?.accepting) return session.free ? null : busy(session.requestId);
-  if (await terminalConnected()) return null;
-  const taken = readRequests(root).find((request) => request.state === 'taken');
-  return taken ? busy(taken.id) : { reason: 'no-agent' };
+): Promise<Map<number, WaitingReason>> {
+  const reasons = new Map<number, WaitingReason>();
+  if (isAgentWaiting(root)) return reasons;
+  const active = running(lanes);
+  if (active.length > 0) {
+    for (const [id, decision] of decisions(root, active)) {
+      if ('waiting' in decision) reasons.set(id, decision.waiting);
+    }
+    return reasons;
+  }
+  if (await terminalConnected()) return reasons;
+  const requests = readRequests(root);
+  const taken = requests.filter((request) => request.state === 'taken').map(({ id }) => id);
+  const reason: WaitingReason =
+    taken.length > 0 ? { reason: 'no-lane', requests: taken } : { reason: 'no-agent' };
+  for (const { id, state } of requests) if (state === 'queued') reasons.set(id, reason);
+  return reasons;
 }
 
 let chain: Promise<unknown> = Promise.resolve();
@@ -68,9 +99,9 @@ export function deliverQueued(
   root: string,
   home?: string,
   gapMs = DELIVERY_GAP_MS,
-  session?: SessionTarget,
+  lanes: readonly LaneTarget[] = [],
 ): Promise<number[]> {
-  const run = chain.then(() => deliverNow(root, home, gapMs, session));
+  const run = chain.then(() => deliverNow(root, home, gapMs, lanes));
   chain = run.catch(() => {});
   return run;
 }
@@ -79,16 +110,20 @@ async function deliverNow(
   root: string,
   home: string | undefined,
   gapMs: number,
-  session: SessionTarget | undefined,
+  lanes: readonly LaneTarget[],
 ): Promise<number[]> {
   const sent: number[] = [];
   if (isAgentWaiting(root)) return sent;
-  if (session?.accepting) {
-    const next = session.free ? queuedRequests(root)[0] : undefined;
-    // Marked first: if the file cannot be written, nothing is sent and nothing is sent twice.
-    if (next && markSent(root, next.id)) {
-      session.send(sessionMessage(next), next.id);
-      sent.push(next.id);
+  const active = running(lanes);
+  if (active.length > 0) {
+    for (const [id, decision] of decisions(root, active)) {
+      if (!('start' in decision)) continue;
+      const lane = active.find((candidate) => candidate.id === decision.start)!;
+      // Marked first: if the file cannot be written, nothing is sent and nothing is sent twice.
+      const request = markSent(root, id, new Date(), lane.id);
+      if (!request) continue;
+      lane.session.send(sessionMessage(request), id);
+      sent.push(id);
     }
     return sent;
   }
@@ -121,7 +156,7 @@ export function removeSessionMarker(root: string): void {
 }
 
 /**
- * Marks each request sent to the dashboard session done when the turn it started ends.
+ * Marks each request sent to a dashboard session done when the turn it started ends.
  * Returns the function that stops listening.
  */
 export function completeSessionRequests(

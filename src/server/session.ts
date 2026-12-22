@@ -1,16 +1,18 @@
 import { AGENTS, type AgentId, isAgentId } from '../stargaze/agents.js';
+import { isModelId } from '../stargaze/models.js';
 import type { PromptAnswer, SessionSnapshot } from '../stargaze/session.js';
 import { HttpError } from './router.js';
 
 /*
  * Request bodies of the dashboard session endpoints (design D6), checked before they reach
- * the session, and the answer for a project with no session yet.
+ * the session, and the answer for a lane with no session yet.
  */
 
-/** What `GET /api/session` returns before any session was started. */
+/** What `GET /api/session/:lane` returns before the lane's first session. */
 export const NO_SESSION: SessionSnapshot = {
   state: 'none',
   agent: null,
+  model: null,
   sessionId: null,
   agentVersion: null,
   permissionMode: null,
@@ -28,7 +30,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * The agent of `POST /api/session/start` and `POST /api/setup/init`: `{ "agent": id }`, or
+ * The agent of `POST /api/session/:lane/start` and `POST /api/setup/init`: `{ "agent": id }`, or
  * Claude Code when the body is empty or has no agent (add-agent-choice design D3).
  */
 export function parseAgent(body: unknown): AgentId {
@@ -39,7 +41,20 @@ export function parseAgent(body: unknown): AgentId {
   return body.agent;
 }
 
-/** The text of `POST /api/session/message`. */
+/** A `model` field: a name, or null or nothing for the agent's default. */
+export function parseModel(value: unknown): { model?: string } {
+  if (value === undefined || value === null) return {};
+  if (!isModelId(value)) throw new HttpError(400, 'Not a model name');
+  return { model: value };
+}
+
+/** The agent and model of `POST /api/session/:lane/start`. */
+export const parseChoice = (body: unknown): { agent: AgentId; model?: string } => ({
+  agent: parseAgent(body),
+  ...parseModel(isRecord(body) ? body.model : undefined),
+});
+
+/** The text of `POST /api/session/:lane/message`. */
 export function parseMessage(body: unknown): string {
   const text = isRecord(body) ? body.text : undefined;
   if (typeof text !== 'string') throw new HttpError(400, 'Expected { "text": string }');
@@ -47,7 +62,7 @@ export function parseMessage(body: unknown): string {
   return text;
 }
 
-/** The answer of `POST /api/session/prompts/:id`. */
+/** The answer of `POST /api/session/:lane/prompts/:id`. */
 export function parseAnswer(body: unknown): PromptAnswer {
   const answer = isRecord(body) ? body.answer : undefined;
   if (!isRecord(answer)) throw new HttpError(400, 'Expected { "answer": { "kind": ... } }');

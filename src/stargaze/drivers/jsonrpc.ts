@@ -28,7 +28,7 @@ export class JsonRpc {
   >();
 
   constructor(
-    private readonly io: DriverIO,
+    private readonly io: Pick<DriverIO, 'write'>,
     private readonly withVersion: boolean,
   ) {}
 

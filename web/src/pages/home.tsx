@@ -13,6 +13,7 @@ import type {
 } from '../api/types';
 import { PhaseBadge, WarningList, percent } from '../components/progress';
 import { GroupsSection } from '../components/groups';
+import { Notices } from '../components/notices';
 import { StarCluster } from '../components/star-field';
 import { NewChangeDialog } from '../components/new-change-dialog';
 import { RequestForm, RequestList, SentStatus } from '../components/requests';
@@ -42,8 +43,9 @@ export function HomePage() {
       <WarningList warnings={warnings} />
       <GroupsSection data={groups.data} />
       {changes.length === 0 && <EmptyGuidance hasHistory={summary.archived > 0} />}
-      {/* Home layout: the Changes window beside the latest agent actions. */}
-      <div class="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      {/* Home layout: the Changes window beside Notices and the latest agent actions. */}
+      <div class="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]">
+        <Notices changes={changes} requests={requests.data?.requests ?? []} />
         <ChangeWindow changes={changes} />
         <AgentActions requests={requests.data?.requests ?? []} />
       </div>
@@ -110,7 +112,7 @@ function ChangeWindow({ changes }: { changes: ActiveChangeListItem[] }) {
   return (
     <section
       aria-labelledby="changes-window"
-      class="flex min-w-0 flex-col overflow-hidden rounded-md border border-border bg-surface"
+      class="flex min-w-0 flex-col self-start overflow-hidden rounded-md border border-border bg-surface lg:col-start-1 lg:row-span-2 lg:row-start-1"
     >
       <div class="flex items-center justify-between gap-2 border-b border-border bg-surface-muted px-3 py-2">
         <h2 id="changes-window" class="text-base font-semibold">
@@ -201,7 +203,7 @@ function AgentActions({ requests }: { requests: RequestsResponse['requests'] }) 
   return (
     <section
       aria-labelledby="agent-actions"
-      class="flex min-w-0 flex-col overflow-hidden rounded-md border border-border bg-surface"
+      class="flex min-w-0 flex-col self-start overflow-hidden rounded-md border border-border bg-surface lg:col-start-2"
     >
       <div class="border-b border-border bg-surface-muted px-3 py-2">
         <h2 id="agent-actions" class="text-base font-semibold">

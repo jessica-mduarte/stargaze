@@ -33,6 +33,40 @@ export type RequestKind = (typeof REQUEST_KINDS)[number];
 
 export type RequestState = 'queued' | 'sent' | 'taken' | 'done' | 'cancelled';
 
+/**
+ * One thing a request needs for itself while it runs (add-agent-lanes D3): the whole project,
+ * the project's code, or one change's folder.
+ */
+export type Reservation = 'project' | 'code' | `change:${string}`;
+
+/** What a request of this kind reserves; nothing when it can run beside any other. */
+export function requestScope(kind: RequestKind, change: string | null): Reservation[] {
+  const folder: Reservation[] = change === null ? [] : [`change:${change}`];
+  switch (kind) {
+    case 'archive':
+    case 'onboard':
+      return ['project'];
+    case 'implement':
+    case 'other':
+      return ['code', ...folder];
+    case 'explore':
+    case 'revise':
+    case 'verify':
+      return folder;
+    case 'propose':
+      return []; // Its change does not exist yet.
+  }
+}
+
+const isScope = (value: unknown): value is Reservation[] =>
+  Array.isArray(value) &&
+  value.every(
+    (item) =>
+      item === 'project' ||
+      item === 'code' ||
+      (typeof item === 'string' && item.startsWith('change:')),
+  );
+
 export interface AgentRequest {
   id: number;
   kind: RequestKind;
@@ -43,6 +77,10 @@ export interface AgentRequest {
   state: RequestState;
   /** Place in the queue, lowest first: the id until the user moves it. May be a fraction. */
   order: number;
+  /** What it reserves while it runs. */
+  scope: Reservation[];
+  /** The lane it was sent to; absent for a terminal session or a `wait` agent. */
+  lane?: string;
   createdAt: string;
   sentAt?: string;
   takenAt?: string;
@@ -98,8 +136,10 @@ function readOne(path: string): AgentRequest | null {
       typeof value.text === 'string' &&
       typeof value.state === 'string'
     ) {
-      // Files from before the queue could be reordered have no order.
-      return { options: {}, change: null, order: value.id, ...value } as AgentRequest;
+      const request = { options: {}, change: null, order: value.id, ...value } as AgentRequest;
+      // Files from before the queue could be reordered have no order, and older ones no scope.
+      if (!isScope(value.scope)) request.scope = requestScope(request.kind, request.change);
+      return request;
     }
   } catch {
     // Missing, or created but not written yet.
@@ -171,6 +211,7 @@ export function createRequest(root: string, input: NewRequest, now = new Date())
     options: input.options ?? {},
     state: 'queued',
     order: id,
+    scope: requestScope(input.kind, input.change),
     createdAt: now.toISOString(),
   };
   writeRequest(root, request);
@@ -205,9 +246,18 @@ export function claimRequest(root: string, id: number, now = new Date()): AgentR
   return updateRequest(root, id, { state: 'taken', takenAt: now.toISOString() });
 }
 
-/** Marks a request delivered into a session's inbox. */
-export function markSent(root: string, id: number, now = new Date()): AgentRequest | null {
-  return updateRequest(root, id, { state: 'sent', sentAt: now.toISOString() });
+/** Marks a request delivered: to a lane's session, or into a terminal session's inbox. */
+export function markSent(
+  root: string,
+  id: number,
+  now = new Date(),
+  lane?: string,
+): AgentRequest | null {
+  return updateRequest(root, id, {
+    state: 'sent',
+    sentAt: now.toISOString(),
+    ...(lane !== undefined ? { lane } : {}),
+  });
 }
 
 /** Marks a taken request done; null when it is not taken. */

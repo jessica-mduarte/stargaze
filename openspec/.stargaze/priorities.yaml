@@ -1,0 +1,11 @@
+# The order of the active changes, and the changes each one depends on: Implement waits
+# until they are archived. Written by Stargaze.
+order:
+  - add-lane-models
+  - add-request-models
+  - add-task-delegation
+dependsOn:
+  add-task-delegation:
+    - add-request-models
+  add-request-models:
+    - add-lane-models

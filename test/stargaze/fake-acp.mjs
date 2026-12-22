@@ -12,7 +12,25 @@
 //   crash        print two stderr lines and exit with code 3
 //   refuse       end the turn with stopReason "refusal"
 //   garbage      print a line that is not JSON, then answer "ok"
+// FAKE_ACP_MODELS=1 makes sessions report a model selector, in groups; =options also offers
+// `session/options`, which tells it with no session. The model "bad-model" is refused.
 import { appendFileSync } from 'node:fs';
+
+const models = process.env.FAKE_ACP_MODELS;
+const configOptions = [
+  { id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: 'a', options: [] },
+  {
+    id: 'the-model',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue: 'x/one',
+    options: [
+      { group: 'x', name: 'X', options: [{ value: 'x/one', name: 'One' }] },
+      { group: 'y', name: 'Y', options: [{ value: 'y/two', name: 'Two' }] },
+    ],
+  },
+];
 
 const log = process.env.FAKE_AGENT_LOG;
 const sessionId = 'acp-session';
@@ -156,7 +174,7 @@ process.stdin.on('data', (chunk) => {
         id: message.id,
         result: {
           protocolVersion: 1,
-          agentCapabilities: {},
+          agentCapabilities: models === 'options' ? { sessionCapabilities: { options: {} } } : {},
           agentInfo: { name: 'fake-acp', version: '1.2.3' },
           authMethods: [],
         },
@@ -164,7 +182,13 @@ process.stdin.on('data', (chunk) => {
     } else if (message.method === 'session/new') {
       if (process.env.FAKE_AGENT_NOLOGIN === '1') {
         out({ id: message.id, error: { code: -32000, message: 'Authentication required.' } });
-      } else out({ id: message.id, result: { sessionId } });
+      } else out({ id: message.id, result: { sessionId, ...(models ? { configOptions } : {}) } });
+    } else if (message.method === 'session/options') {
+      out({ id: message.id, result: { configOptions } });
+    } else if (message.method === 'session/set_config_option') {
+      if (message.params.value === 'bad-model') {
+        out({ id: message.id, error: { code: -32602, message: 'Unknown model bad-model' } });
+      } else out({ id: message.id, result: { configOptions } });
     } else if (message.method === 'session/prompt') {
       prompt = message.id;
       onPrompt(message.params.prompt.map((block) => block.text).join(''));

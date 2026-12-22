@@ -29,6 +29,7 @@ const snapshot = (
   state,
   sessionId: null,
   agent: null,
+  model: null,
   agentVersion: null,
   permissionMode: null,
   startedAt: null,
@@ -60,7 +61,8 @@ function renderApp() {
   const live = new LiveData({
     connect: () => (source = { onopen: null, onmessage: null, onerror: null, close() {} }),
     fetchJson: async (path) => {
-      if (path === '/api/session') return session;
+      if (path === '/api/lanes') return { defined: false, lanes: [{ id: 'lane-1', agent: null }] };
+      if (path === '/api/session/lane-1') return session;
       if (path === '/api/agent') return agent;
       if (path === '/api/project') return { name: 'sample', changes: [] };
       throw new Error(`unexpected GET ${path}`);
@@ -82,7 +84,9 @@ function renderApp() {
 const sessionEvent = (event: SessionChange) =>
   act(() =>
     source.onmessage?.(
-      new MessageEvent('message', { data: JSON.stringify({ type: 'session', event }) }),
+      new MessageEvent('message', {
+        data: JSON.stringify({ type: 'session', lane: 'lane-1', event }),
+      }),
     ),
   );
 
@@ -123,15 +127,16 @@ afterEach(() => {
 test('no session and no agent: Start session and the connect line are offered', async () => {
   renderApp();
   expect(await screen.findByText('No agent connected: requests stay queued.')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Start session' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Start session' })).toBeTruthy();
   expect(screen.getByText('! stargaze connect')).toBeTruthy();
 });
 
 test('Start session posts the start and opens the panel', async () => {
   renderApp();
+  const start = await screen.findByRole('button', { name: 'Start session' });
   session = snapshot('starting', [notice]);
-  fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
-  await waitFor(() => expect(posted('/api/session/start')).toHaveLength(1));
+  fireEvent.click(start);
+  await waitFor(() => expect(posted('/api/session/lane-1/start')).toHaveLength(1));
   await sessionEvent({
     type: 'state',
     snapshot: { ...snapshot('starting'), entries: undefined } as never,
@@ -141,7 +146,7 @@ test('Start session posts the start and opens the panel', async () => {
 });
 
 test('Claude Code not found: the error is shown and nothing opens', async () => {
-  failures['/api/session/start'] = 'Claude Code was not found.';
+  failures['/api/session/lane-1/start'] = 'Claude Code was not found.';
   renderApp();
   fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
   expect((await screen.findByRole('alert')).textContent).toBe('Claude Code was not found.');
@@ -197,13 +202,13 @@ test('Enter sends the message, Shift+Enter does not, and empty text is never sen
   fireEvent.keyDown(box, { key: 'Enter' });
   fireEvent.input(box, { target: { value: '   ' } });
   fireEvent.keyDown(box, { key: 'Enter' });
-  expect(posted('/api/session/message')).toEqual([]);
+  expect(posted('/api/session/lane-1/message')).toEqual([]);
   fireEvent.input(box, { target: { value: 'Which tasks are open?' } });
   fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
-  expect(posted('/api/session/message')).toEqual([]);
+  expect(posted('/api/session/lane-1/message')).toEqual([]);
   fireEvent.keyDown(box, { key: 'Enter' });
   await waitFor(() =>
-    expect(posted('/api/session/message')).toEqual([{ text: 'Which tasks are open?' }]),
+    expect(posted('/api/session/lane-1/message')).toEqual([{ text: 'Which tasks are open?' }]),
   );
   await waitFor(() => expect(box.value).toBe(''));
 });
@@ -303,8 +308,8 @@ test('Stop ends the turn and Stop session ends the session', async () => {
   const panel = await openPanel();
   fireEvent.click(within(panel).getByRole('button', { name: 'Stop' }));
   fireEvent.click(within(panel).getByRole('button', { name: 'Stop session' }));
-  await waitFor(() => expect(posted('/api/session/interrupt')).toHaveLength(1));
-  await waitFor(() => expect(posted('/api/session/stop')).toHaveLength(1));
+  await waitFor(() => expect(posted('/api/session/lane-1/interrupt')).toHaveLength(1));
+  await waitFor(() => expect(posted('/api/session/lane-1/stop')).toHaveLength(1));
 });
 
 test('an ended session shows Claude Code message and offers to start again', async () => {
@@ -342,7 +347,7 @@ test.each<[string, unknown]>([
   const card = within(panel).getByRole('region', { name: 'Permission request' });
   expect(within(card).getByText('Write openspec/changes/add-login/design.md')).toBeTruthy();
   fireEvent.click(within(card).getByRole('button', { name: label }));
-  await waitFor(() => expect(posted('/api/session/prompts/perm-1')).toEqual([{ answer }]));
+  await waitFor(() => expect(posted('/api/session/lane-1/prompts/perm-1')).toEqual([{ answer }]));
 });
 
 test('a question is answered with a chosen option or the user own text', async () => {
@@ -387,7 +392,7 @@ test('a question is answered with a chosen option or the user own text', async (
   );
   fireEvent.click(send);
   await waitFor(() =>
-    expect(posted('/api/session/prompts/ask-1')).toEqual([
+    expect(posted('/api/session/lane-1/prompts/ask-1')).toEqual([
       {
         answer: {
           kind: 'answers',

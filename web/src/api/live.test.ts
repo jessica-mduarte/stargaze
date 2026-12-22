@@ -124,6 +124,7 @@ describe('session', () => {
     state,
     sessionId: null,
     agent: null,
+    model: null,
     agentVersion: null,
     permissionMode: null,
     startedAt: null,
@@ -140,6 +141,8 @@ describe('session', () => {
     text: value,
   });
 
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
   function setup(initial: SessionSnapshot) {
     let source!: {
       onopen: ((e: Event) => void) | null;
@@ -149,17 +152,19 @@ describe('session', () => {
     };
     let response = initial;
     let loads = 0;
+    let lanes = ['lane-1'];
     const live = new LiveData({
       connect: () => (source = { onopen: null, onmessage: null, onerror: null, close() {} }),
-      fetchJson: async () => {
+      fetchJson: async (path) => {
+        if (path === '/api/lanes') return { lanes: lanes.map((id) => ({ id, agent: null })) };
         loads++;
         return response;
       },
     });
     live.start();
-    const send = (event: SessionChange) =>
+    const send = (event: SessionChange, lane = 'lane-1') =>
       source.onmessage?.(
-        new MessageEvent('message', { data: JSON.stringify({ type: 'session', event }) }),
+        new MessageEvent('message', { data: JSON.stringify({ type: 'session', lane, event }) }),
       );
     return {
       live,
@@ -167,44 +172,47 @@ describe('session', () => {
       source: () => source,
       loads: () => loads,
       setResponse: (next: SessionSnapshot) => (response = next),
+      setLanes: (next: string[]) => (lanes = next),
+      changed: (scopes: Scope[]) =>
+        source.onmessage?.(
+          new MessageEvent('message', { data: JSON.stringify({ type: 'changed', scopes }) }),
+        ),
     };
   }
 
   test('entries append in order; repeats and older ones are ignored; updates replace', async () => {
     const { live, send } = setup(snapshot([text(1, 'a')]));
-    live.onSession(() => {});
+    live.onLanes(() => {});
     await new Promise((resolve) => setTimeout(resolve));
     send({ type: 'entry', entry: text(2, 'b') });
     send({ type: 'entry', entry: text(2, 'b again') });
     send({ type: 'entry', entry: text(1, 'old') });
     send({ type: 'entry', entry: text(3, 'c') });
     send({ type: 'update', entry: text(2, 'B') });
-    expect(live.session!.entries.map((entry) => (entry as { text: string }).text)).toEqual([
-      'a',
-      'B',
-      'c',
-    ]);
+    expect(
+      live.lanes![0]!.session.entries.map((entry) => (entry as { text: string }).text),
+    ).toEqual(['a', 'B', 'c']);
   });
 
   test('a state change keeps the entries; a new start clears them', async () => {
     const { live, send } = setup(snapshot([text(1, 'a')], 'stopped'));
-    live.onSession(() => {});
+    live.onLanes(() => {});
     await new Promise((resolve) => setTimeout(resolve));
     const rest: Omit<SessionSnapshot, 'entries'> = { ...snapshot([], 'stopped') };
     delete (rest as Partial<SessionSnapshot>).entries;
     send({ type: 'state', snapshot: { ...rest, cost: 0.5 } });
-    expect(live.session).toMatchObject({ cost: 0.5, entries: [text(1, 'a')] });
+    expect(live.lanes![0]!.session).toMatchObject({ cost: 0.5, entries: [text(1, 'a')] });
     send({ type: 'state', snapshot: { ...rest, state: 'starting' } });
-    expect(live.session!.entries).toEqual([]);
+    expect(live.lanes![0]!.session.entries).toEqual([]);
     send({ type: 'entry', entry: text(7, 'new session') });
-    expect(live.session!.entries).toEqual([text(7, 'new session')]);
+    expect(live.lanes![0]!.session.entries).toEqual([text(7, 'new session')]);
   });
 
   test('events before the first load are ignored; a reconnect reloads the transcript', async () => {
     const { live, send, source, loads, setResponse } = setup(snapshot([text(1, 'a')]));
     send({ type: 'entry', entry: text(2, 'early') });
-    expect(live.session).toBeUndefined();
-    live.onSession(() => {});
+    expect(live.lanes).toBeUndefined();
+    live.onLanes(() => {});
     await new Promise((resolve) => setTimeout(resolve));
     expect(loads()).toBe(1);
     setResponse(snapshot([text(1, 'a'), text(2, 'b'), text(3, 'c')]));
@@ -212,6 +220,30 @@ describe('session', () => {
     source().onopen?.(new Event('open'));
     await new Promise((resolve) => setTimeout(resolve));
     expect(loads()).toBe(2);
-    expect(live.session!.entries).toHaveLength(3);
+    expect(live.lanes![0]!.session.entries).toHaveLength(3);
+  });
+
+  test('an event reaches only its own lane; a change of the lanes loads them again', async () => {
+    const { live, send, setLanes, changed } = setup(snapshot([text(1, 'a')]));
+    live.onLanes(() => {});
+    await settle();
+    setLanes(['lane-1', 'lane-2']);
+    changed(['lanes']);
+    await settle();
+    send({ type: 'entry', entry: text(2, 'b') }, 'lane-2');
+    send({ type: 'entry', entry: text(2, 'nobody') }, 'lane-9');
+    expect(live.lanes!.map(({ id, session }) => [id, session.entries.length])).toEqual([
+      ['lane-1', 1],
+      ['lane-2', 2],
+    ]);
+  });
+
+  test('an event that arrives while the lanes load is not lost', async () => {
+    const { live, send } = setup(snapshot([text(1, 'a')]));
+    live.onLanes(() => {});
+    send({ type: 'entry', entry: text(1, 'a') });
+    send({ type: 'entry', entry: text(2, 'b') });
+    await settle();
+    expect(live.lanes![0]!.session.entries).toEqual([text(1, 'a'), text(2, 'b')]);
   });
 });

@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
-import { useApi, useSession } from '../api/hooks';
-import { useAgentChoice } from './agent-choice';
+import { useApi, useLanes, useSession } from '../api/hooks';
+import { useLaneChoice } from './agent-choice';
 import { SentWarning, useRefusal } from './gate-notice';
 import { isRunning, SessionStatus } from './session';
 import { postJson } from '../api/post';
@@ -53,10 +53,23 @@ const MOVES = [
   { to: 'down', icon: 'chevron-down', label: 'Move down' },
 ] as const;
 
-/** Why a queued request has not started. */
-function waitingText(waiting: NonNullable<AgentRequest['waiting']>): string {
-  if (waiting.reason === 'no-agent') return 'No agent connected';
-  return `Waits for ${waiting.request ? `request #${waiting.request}` : 'the agent to be free'}`;
+/** Why a queued request has not started. With one lane, a busy lane is a busy agent. */
+function waitingText(waiting: NonNullable<AgentRequest['waiting']>, lanes: number): string {
+  switch (waiting.reason) {
+    case 'no-agent':
+      return 'No agent connected';
+    case 'code-running':
+      return `Waits for request #${waiting.request}, which changes the project code`;
+    case 'scope-conflict':
+      return waiting.change
+        ? `Waits for request #${waiting.request}: both need the ${waiting.change} change folder`
+        : `Waits for request #${waiting.request}: one of them needs the whole project`;
+    case 'no-lane': {
+      const requests = waiting.requests.map((id) => `request #${id}`).join(' and ');
+      if (lanes < 2) return `Waits for ${requests || 'the agent to be free'}`;
+      return requests ? `No lane is free: waits for ${requests}` : 'No lane is free';
+    }
+  }
 }
 
 /**
@@ -129,6 +142,7 @@ function RequestItem({
       setBusy(false);
     }
   };
+  const lanes = useLanes()?.length ?? 1;
   const waiting = request.state === 'queued' ? request.waiting : undefined;
   const when =
     request.state === 'sent'
@@ -156,7 +170,7 @@ function RequestItem({
           {STATE_LABELS[request.state]}
         </span>
         <span class="text-text-muted" title={when}>
-          {waiting ? waitingText(waiting) : when}
+          {waiting ? waitingText(waiting, lanes) : when}
         </span>
         {request.state === 'taken' && (
           <span class="text-text-muted">Cancel does not stop the agent.</span>
@@ -177,8 +191,8 @@ function RequestItem({
                   <Icon name={icon} size={14} />
                 </button>
               ))}
-            {/* A busy agent takes the request by itself once it is free. */}
-            {request.state === 'queued' && waiting?.reason !== 'agent-busy' && (
+            {/* A request that waits for another one, or for the agent, then starts by itself. */}
+            {request.state === 'queued' && (!waiting || waiting.reason === 'no-agent') && (
               <button
                 type="button"
                 disabled={busy}
@@ -210,14 +224,15 @@ function RequestItem({
 }
 
 /**
- * Who receives the requests: the dashboard session, a connected terminal session or a
- * waiting agent; with none, how to start or connect one.
+ * Who receives the requests: the lane's session, a connected terminal session or a waiting
+ * agent; with none, how to start or connect one.
  */
 export function AgentStatusLine({ inPanel = false }: { inPanel?: boolean }) {
   const agent = useApi<AgentStatus>('/api/agent');
   const project = useApi<ProjectResponse>('/api/project');
   const session = useSession();
-  const { chosen } = useAgentChoice();
+  const otherLane = useLanes()?.some((lane) => isRunning(lane.session)) ?? false;
+  const { chosen } = useLaneChoice();
   if (!agent.data) return null;
   const { connected, connectedAt, waiting } = agent.data;
   const other = connected
@@ -230,6 +245,14 @@ export function AgentStatusLine({ inPanel = false }: { inPanel?: boolean }) {
       <div class="flex flex-wrap items-center gap-2 text-sm" aria-label="Agent status">
         <SessionStatus inPanel={inPanel} />
         {other && <span class="text-text-muted">{other}</span>}
+      </div>
+    );
+  }
+  if (otherLane) {
+    return (
+      <div class="flex flex-wrap items-center gap-2 text-sm" aria-label="Agent status">
+        <span>No session is running in this lane.</span>
+        <SessionStatus inPanel={inPanel} />
       </div>
     );
   }
