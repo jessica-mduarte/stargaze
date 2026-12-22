@@ -27,6 +27,11 @@ A live web dashboard for [OpenSpec](https://github.com/Fission-AI/OpenSpec) proj
 - **Implementation logs:** the files each task changed, recorded from git. [Guide](docs/logs.md)
 - **Change groups:** a release or milestone with its combined progress. [Guide](docs/groups.md)
 - **Agent actions:** propose, revise, implement and verify through Claude Code, Cursor, OpenCode or Codex, already installed on your machine. [Guide](docs/actions.md)
+- **Agent lanes:** several agents at a time, each with its own model and conversation; only one writes code at a time. [Guide](docs/actions.md#lanes-more-than-one-agent-at-a-time)
+- **Models by type of work:** one model writes the specs, another the code; or choose one per request. [Guide](docs/actions.md#choosing-a-model-for-each-type-of-work)
+- **Task delegation:** give sections or single tasks of a change to different lanes. [Guide](docs/actions.md#choosing-who-implements-what)
+- **Design handoff:** when an implementation pauses on a decision, discuss it with the model that writes the specs, update the plan and continue. [Guide](docs/actions.md#when-the-coding-model-meets-a-design-decision)
+- **Work order:** order the changes and declare what each depends on; a change cannot be implemented before its dependencies are archived. [Guide](docs/guidance.md#work-order)
 - **Guidance:** project setup, onboarding, health checks and strict validation. [Guide](docs/guidance.md)
 
 ## Quick start
@@ -38,7 +43,7 @@ npm install -g https://github.com/jessica-mduarte/stargaze/releases/download/v1.
 stargaze
 ```
 
-Or from a clone (`npm link` puts the `stargaze` command on your PATH):
+Agent lanes, models by type of work, task delegation, design handoff and work order are newer than v1.1.0. To use them before the next release, install from a clone (`npm link` puts the `stargaze` command on your PATH):
 
 ```bash
 git clone https://github.com/jessica-mduarte/stargaze.git
