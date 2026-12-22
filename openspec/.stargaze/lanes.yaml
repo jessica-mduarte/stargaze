@@ -1,0 +1,8 @@
+# The agent lanes: each one runs its own session of its agent. Written by Stargaze.
+lanes:
+  - id: lane-1
+    agent: claude
+    model: opus
+  - id: lane-2
+    agent: claude
+    model: sonnet

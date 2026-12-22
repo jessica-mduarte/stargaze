@@ -4,7 +4,11 @@ order:
   - add-lane-models
   - add-request-models
   - add-task-delegation
+  - add-design-handoff
 dependsOn:
+  add-design-handoff:
+    - add-request-models
+    - add-task-delegation
   add-task-delegation:
     - add-request-models
   add-request-models:

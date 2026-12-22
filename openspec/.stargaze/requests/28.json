@@ -1,0 +1,17 @@
+{
+  "options": {},
+  "change": "add-task-delegation",
+  "order": 28,
+  "id": 28,
+  "kind": "implement",
+  "text": "",
+  "state": "done",
+  "scope": [
+    "code",
+    "change:add-task-delegation"
+  ],
+  "createdAt": "2026-12-22T18:45:05.514Z",
+  "sentAt": "2026-12-22T18:45:05.569Z",
+  "lane": "lane-1",
+  "finishedAt": "2026-12-22T18:57:40.477Z"
+}

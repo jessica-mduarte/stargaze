@@ -1,0 +1,22 @@
+{
+  "options": {},
+  "change": "add-design-handoff",
+  "order": 29,
+  "id": 29,
+  "kind": "implement",
+  "text": "",
+  "state": "done",
+  "scope": [
+    "code",
+    "change:add-design-handoff"
+  ],
+  "model": {
+    "agent": "claude",
+    "model": "sonnet"
+  },
+  "modelName": "Sonnet 5.6",
+  "createdAt": "2026-12-22T19:14:33.573Z",
+  "sentAt": "2026-12-22T19:14:38.201Z",
+  "lane": "lane-2",
+  "finishedAt": "2026-12-22T19:33:21.261Z"
+}

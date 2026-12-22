@@ -1,0 +1,16 @@
+{
+  "options": {},
+  "change": "add-request-models",
+  "order": 27,
+  "id": 27,
+  "kind": "revise",
+  "text": "Something must be kept in mind.\n\nLet's assume Sonnet writes the code. If suddenly we come accross a decision that must be made structure wise, Sonnet pauses and questions. Opus should discuss with the USER (human) about the architectural changes, and Sonnet reads and applies the decisions made born from this discussion.",
+  "state": "done",
+  "scope": [
+    "change:add-request-models"
+  ],
+  "createdAt": "2026-12-22T18:33:23.899Z",
+  "sentAt": "2026-12-22T18:36:04.881Z",
+  "lane": "lane-1",
+  "finishedAt": "2026-12-22T18:37:03.880Z"
+}
