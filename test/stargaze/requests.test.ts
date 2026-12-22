@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -8,6 +8,7 @@ import {
   createRequest,
   finishRequest,
   markSent,
+  moveRequest,
   pruneRequests,
   queuedRequests,
   readRequest,
@@ -80,6 +81,15 @@ test('only queued requests can be cancelled, and they leave the queue', () => {
   expect(queuedRequests(root)).toEqual([]);
 });
 
+test('a taken request can be cancelled, and the agent can no longer finish it', () => {
+  const { id } = createRequest(root, revise);
+  claimRequest(root, id);
+  expect(cancelRequest(root, id)?.state).toBe('cancelled');
+  expect(finishRequest(root, id)).toBeNull();
+  expect(readRequest(root, id)?.state).toBe('cancelled');
+  expect(readdirSync(requestsDir(root))).toEqual([`${id}.json`]);
+});
+
 test('finished requests beyond the newest ones are pruned; queued ones are kept', () => {
   const queued = createRequest(root, revise);
   for (let index = 0; index < 8; index++) markSent(root, createRequest(root, revise).id);
@@ -87,4 +97,55 @@ test('finished requests beyond the newest ones are pruned; queued ones are kept'
   const left = readRequests(root);
   expect(left.map((request) => request.id)).toEqual([queued.id, 5, 6, 7, 8, 9]);
   expect(readdirSync(requestsDir(root))).toHaveLength(6);
+});
+
+// add-work-order: the queue order
+
+const queue = () => queuedRequests(root).map((request) => request.id);
+
+test('a new request goes last; a file without an order counts as its id', () => {
+  for (let index = 0; index < 3; index++) createRequest(root, revise);
+  expect(readRequest(root, 2)?.order).toBe(2);
+  const old = JSON.parse(readFileSync(join(requestsDir(root), '2.json'), 'utf8'));
+  delete old.order;
+  writeFileSync(join(requestsDir(root), '2.json'), JSON.stringify(old));
+  expect(readRequest(root, 2)?.order).toBe(2);
+  expect(queue()).toEqual([1, 2, 3]);
+});
+
+test('spec scenario: move up, down and to the top writes only the moved file', () => {
+  for (let index = 0; index < 4; index++) createRequest(root, revise);
+  const others = () => [1, 2, 3].map((id) => readFileSync(join(requestsDir(root), `${id}.json`)));
+  const before = others();
+  moveRequest(root, 4, 'top');
+  expect(queue()).toEqual([4, 1, 2, 3]);
+  expect(readRequest(root, 4)?.order).toBeLessThan(1);
+  moveRequest(root, 4, 'down');
+  expect(queue()).toEqual([1, 4, 2, 3]);
+  moveRequest(root, 4, 'down');
+  moveRequest(root, 4, 'down');
+  expect(queue()).toEqual([1, 2, 3, 4]);
+  moveRequest(root, 4, 'up');
+  expect(queue()).toEqual([1, 2, 4, 3]);
+  expect(others()).toEqual(before);
+});
+
+test('at the ends nothing moves, and a request created after a move still goes last', () => {
+  createRequest(root, revise);
+  createRequest(root, revise);
+  moveRequest(root, 1, 'up');
+  moveRequest(root, 2, 'down');
+  expect(queue()).toEqual([1, 2]);
+  for (let index = 0; index < 5; index++) moveRequest(root, queue()[0]!, 'down');
+  expect(queue()).toEqual([2, 1]);
+  createRequest(root, revise);
+  expect(queue()).toEqual([2, 1, 3]);
+});
+
+test('only a queued request can be moved', () => {
+  createRequest(root, revise);
+  createRequest(root, revise);
+  markSent(root, 1);
+  expect(moveRequest(root, 1, 'down')).toBeNull();
+  expect(moveRequest(root, 99, 'top')).toBeNull();
 });

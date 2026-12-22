@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Start a session from the dashboard
-The dashboard SHALL let the user start a session of the agent chosen for a lane, for the current project. It SHALL run the agent the user already has installed, in the project root, with the user's own settings, skills and login. Stargaze SHALL NOT start a session unless the user asks. Each lane SHALL have at most one running session, so a project SHALL have at most as many running sessions as it has lanes.
+The dashboard SHALL let the user start a session of the agent chosen for a lane, for the current project. It SHALL run the agent the user already has installed, in the project root, with the user's own settings, skills and login. Stargaze SHALL NOT start a session unless the user asks. Each lane SHALL have at most one running session.
 
 #### Scenario: Start a session
 - **WHEN** the user clicks "Start session" for a lane with no running session
@@ -25,19 +25,27 @@ The dashboard SHALL let the user start a session of the agent chosen for a lane,
 - **WHEN** one lane has a running session and the user starts a session in another lane
 - **THEN** both sessions run, each with its own conversation
 
-### Requirement: Session status in the dashboard
-The dashboard SHALL show on every page whether each lane's session is running, busy, waiting for the user's answer, or stopped. For a lane with no running session, it SHALL offer "Start session" for that lane. It SHALL still show a connected terminal session, if one exists.
+### Requirement: Stop a session
+The user SHALL be able to stop each lane's session from the dashboard. A session SHALL also stop when the dashboard server stops, and after 60 minutes with no message and no turn in progress. A stopped session's conversation SHALL stay readable in the dashboard until the server stops.
 
-#### Scenario: Waiting for permission while on another page
-- **WHEN** the user is on a change page and the agent in one lane asks for permission
-- **THEN** the session status shows that lane's agent is waiting for the user, with a link to the prompt
+#### Scenario: Stop by the user
+- **WHEN** the user clicks "Stop session"
+- **THEN** the agent's process ends, and the dashboard shows the session as stopped with the conversation still visible
 
-#### Scenario: One lane stopped, one running
-- **WHEN** one lane's session has stopped and another lane is running
-- **THEN** the stopped lane shows "Start session" and the running lane shows its state
+#### Scenario: Idle stop
+- **WHEN** a session receives no message for 60 minutes and no turn is in progress
+- **THEN** the session stops, and the dashboard says it stopped after being idle and offers to start a new one
+
+#### Scenario: Server stops
+- **WHEN** the user stops the dashboard server with Ctrl+C while sessions run in two lanes
+- **THEN** both agents' processes end too, and no process is left behind
+
+#### Scenario: Stop one lane
+- **WHEN** sessions run in two lanes and the user stops one
+- **THEN** that session stops, and the other continues its turn
 
 ### Requirement: Requests use the dashboard session first
-When a lane has a running dashboard session that accepts the request's kind of work, a request created from the dashboard forms SHALL be delivered to that lane, using the same first line per request kind as inbox delivery, followed by the user's text. A request delivered this way SHALL show as sent, and SHALL show as done when the agent finishes that turn. When no lane can take the request, requests SHALL be delivered as before: to a connected terminal session, or kept in the queue.
+When a lane has a running session, a request created from the dashboard forms SHALL be delivered to a lane, using the same first line per request kind as inbox delivery, followed by the user's text. A request delivered this way SHALL show as sent, and SHALL show as done when the agent finishes that turn. When no dashboard session is running, requests SHALL be delivered as before: to a connected terminal session, or kept in the queue.
 
 #### Scenario: Implement request with a session running
 - **WHEN** a dashboard session is running in a lane and the user sends an implement request for `add-login` limited to section `2. Server`
@@ -46,3 +54,14 @@ When a lane has a running dashboard session that accepts the request's kind of w
 #### Scenario: No dashboard session
 - **WHEN** no dashboard session is running and a terminal session is connected
 - **THEN** a new request is delivered to the terminal session, as in `add-dashboard-actions`
+
+### Requirement: Session status in the dashboard
+The dashboard SHALL show on every page whether each lane's session is running, busy, waiting for the user's answer, or stopped. For a lane with no running session, it SHALL offer "Start session". It SHALL still show a connected terminal session, if one exists.
+
+#### Scenario: Waiting for permission while on another page
+- **WHEN** the user is on a change page and the agent in one lane asks for permission
+- **THEN** the session status shows that the agent in that lane is waiting for the user, with a link to the prompt
+
+#### Scenario: One lane stopped, one running
+- **WHEN** one lane's session has stopped and another lane is working
+- **THEN** the stopped lane offers "Start session" and the other shows that it is working

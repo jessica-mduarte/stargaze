@@ -27,7 +27,7 @@ dependsOn:
 Alternative considered: a `depends_on` field in each change's `.openspec.yaml`. Rejected: that file belongs to the OpenSpec CLI, and Stargaze writes nothing there.
 
 ### D2. Queue order is an `order` field on each request
-Each request file gets an `order` number, set when the request is created to the next free number, and changed only by a move. The dispatcher sorts by `order`, then by id. A move rewrites only the moved file's `order`, so other requests keep their positions.
+Each request file gets an `order` number, set to the request's id when it is created, and changed only by a move. The dispatcher sorts by `order`, then by id. A move rewrites only the moved file's `order`, so other requests keep their positions. The new number lies between those of its new neighbors, so it may be a fraction, and it stays below the next id, so a request created later still goes last.
 
 ### D3. The dependency gate reuses the gate pattern, with no override
 The check sits next to `passGate`. It is a separate check from plan approval, with its own reason text, and it has no "Continue anyway". A planning request for the same change is allowed, and the response carries a `warnings` list. Alternative considered: an override with a recorded reason, as plan approval has. Rejected: the plan requires archiving dependencies first, and an override would make that rule optional.
@@ -37,6 +37,15 @@ A dependency is satisfied when the named change is in `openspec/changes/archive/
 
 ### D5. Unknown names are shown, not refused
 A dependency that matches no change is shown as unknown in the change, and it counts as not satisfied. An implement request is still refused, so a typo cannot unblock work.
+
+### D6. A file that cannot be read holds implement
+When `priorities.yaml` is not valid, the declared dependencies are unknown, so an implement request is refused and the refusal names the problem. Planning requests go ahead with the same text as a warning. The dashboard does not save over the file, because that would lose what it holds. Alternative considered: treat it as no dependencies. Rejected: a typo in the file would then unblock work, against D5.
+
+### D7. The dependency check runs before plan approval
+The order is: duplicate check, dependency check, plan approval. So a "Continue anyway" for plan approval is not recorded as a skip when a dependency refuses the request. The dependency check also applies when the implement gate is turned off.
+
+### D8. Dependencies are chosen in a searchable popup
+An "Add dependency" button on each row opens a popup with a search field and the changes in two groups, Active then Archived. Active ones come first because only those hold Implement back, and most names are archived. The user chose this over a search field always visible in every row, and over one A-Z list (2026-12-22). It is written by hand, so there is no new dependency.
 
 ## Risks / Trade-offs
 

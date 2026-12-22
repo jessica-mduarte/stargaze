@@ -18,7 +18,11 @@ The dashboard SHALL show the active changes in a priority list and SHALL let the
 - **THEN** it is listed after the changes that are in the file
 
 ### Requirement: Declared dependencies
-The user SHALL be able to declare, for each active change, the changes it depends on. Declared dependencies SHALL be saved in `openspec/.stargaze/priorities.yaml`. A dependency counts as satisfied when the named change is archived. A declared dependency that names no active or archived change SHALL be shown as unknown.
+The user SHALL be able to declare, for each active change, the changes it depends on. Declared dependencies SHALL be saved in `openspec/.stargaze/priorities.yaml`. A dependency counts as satisfied when the named change is archived. A declared dependency that names no active or archived change SHALL be shown as unknown. The user SHALL be able to search the changes by name when choosing a dependency, with active changes listed before archived ones.
+
+#### Scenario: Search for a dependency
+- **WHEN** the user types part of a change's name while choosing a dependency
+- **THEN** only the active and archived changes whose name contains that text are offered, active ones first
 
 #### Scenario: Dependency declared
 - **WHEN** the user declares `add-agent-lanes` as depending on `add-session-tool-allow`

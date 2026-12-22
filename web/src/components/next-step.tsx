@@ -10,7 +10,7 @@ import type {
   ReviewState,
   SpecImpact,
 } from '../api/types';
-import { gateFix, useGate, type Consent } from './gate-notice';
+import { gateFix, SentWarning, useGate, useRefusal, type Consent } from './gate-notice';
 import { impactSize } from './impact';
 import { reviewHref } from './review';
 
@@ -108,28 +108,36 @@ export function NextStepLine({
   const [sent, setSent] = useState<AgentRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const gate = useGate('implement', change.gates.implement, gateFix('implement', change));
+  const refusal = useRefusal();
   const send = async (
     action: Extract<StepAction, { type: 'request' }>,
-    consent?: Consent,
+    extra: { continueAnyway?: Consent; replace?: number } = {},
   ): Promise<void> => {
     setError(null);
+    refusal.clear();
     try {
       setSent(
         await postJson<AgentRequest>('/api/requests', {
           kind: action.kind,
           change: change.id,
           text: action.text,
-          ...(consent ? { continueAnyway: consent } : {}),
+          ...extra,
         }),
       );
     } catch (failure) {
-      if (!gate.refused(failure, (again) => void send(action, again))) {
+      if (
+        !refusal.refused(failure, (replace) => void send(action, { ...extra, replace })) &&
+        !gate.refused(failure, (continueAnyway) => void send(action, { ...extra, continueAnyway }))
+      ) {
         setError((failure as Error).message);
       }
     }
   };
   const click = (action: Extract<StepAction, { type: 'request' }>) => {
-    if (action.kind === 'implement') gate.guard((consent) => void send(action, consent));
+    if (action.kind === 'implement')
+      gate.guard(
+        (continueAnyway) => void send(action, continueAnyway ? { continueAnyway } : undefined),
+      );
     else void send(action);
   };
   const changePage = `/changes/${encodeURIComponent(change.id)}`;
@@ -143,7 +151,9 @@ export function NextStepLine({
         <span class="text-text-muted">Next:</span>
         <span>{step.label}</span>
         {sent ? (
-          <span role="status">Sent as request #{sent.id}.</span>
+          <span role="status">
+            Sent as request #{sent.id}.<SentWarning request={sent} />
+          </span>
         ) : (
           step.actions.map((action) =>
             action.type === 'request' ? (
@@ -168,6 +178,7 @@ export function NextStepLine({
         {error && <span class="text-error">{error}</span>}
       </p>
       {gate.notice}
+      {refusal.notice}
     </div>
   );
 }
@@ -210,7 +221,9 @@ export function SplitHint({
     >
       <span>This is a large change. Focused changes are easier to review and archive.</span>
       {sent ? (
-        <span role="status">Sent as request #{sent.id}.</span>
+        <span role="status">
+          Sent as request #{sent.id}.<SentWarning request={sent} />
+        </span>
       ) : (
         <button
           type="button"

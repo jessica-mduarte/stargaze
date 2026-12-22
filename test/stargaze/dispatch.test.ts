@@ -10,6 +10,7 @@ import {
 } from '../../src/stargaze/dispatch.js';
 import {
   createRequest,
+  moveRequest,
   readRequest,
   requestsDir,
   waitingMarker,
@@ -37,10 +38,16 @@ afterEach(async () => {
 function fakeSession(accepting = true) {
   const listeners = new Set<(event: SessionEvent) => void>();
   const sent: { text: string; requestId?: number }[] = [];
-  const target: SessionTarget = {
+  const target = {
     accepting,
-    send: (text, requestId) => sent.push({ text, requestId }),
-  };
+    free: accepting,
+    requestId: undefined as number | undefined,
+    send(text: string, requestId?: number) {
+      sent.push({ text, requestId });
+      target.free = false;
+      target.requestId = requestId;
+    },
+  } satisfies SessionTarget;
   let seq = 0;
   return {
     target,
@@ -50,6 +57,8 @@ function fakeSession(accepting = true) {
       return () => listeners.delete(listener);
     },
     endTurn(requestId?: number) {
+      target.free = target.accepting;
+      target.requestId = undefined;
       const entry = { seq: ++seq, at: '', kind: 'turn', outcome: 'done', requestId } as Entry;
       for (const listener of listeners) listener({ type: 'entry', entry });
     },
@@ -80,22 +89,36 @@ test('session running: the request is sent to it without the closing line, then 
   expect(readRequest(root, request.id)?.state).toBe('done');
 });
 
-test('two requests go to the session in order and finish with their own turns', async () => {
+test('two requests go to the session one at a time, in order, and finish with their own turns', async () => {
   const session = fakeSession();
   completeSessionRequests(root, session.subscribe);
   const first = implement();
   const second = createRequest(root, { kind: 'verify', change: 'add-login', text: '' });
-  expect(await deliverQueued(root, home, 0, session.target)).toEqual([first.id, second.id]);
-  expect(session.sent.map((message) => message.requestId)).toEqual([first.id, second.id]);
+  expect(await deliverQueued(root, home, 0, session.target)).toEqual([first.id]);
+  expect(session.sent.map((message) => message.requestId)).toEqual([first.id]);
   expect(session.sent[0]?.text).toBe(
     'Use openspec-apply-change on change add-login; stop after section 2. Server.',
   );
   session.endTurn(first.id);
   expect(readRequest(root, first.id)?.state).toBe('done');
+  expect(readRequest(root, second.id)?.state).toBe('queued');
+  expect(await deliverQueued(root, home, 0, session.target)).toEqual([second.id]);
   expect(readRequest(root, second.id)?.state).toBe('sent');
   session.endTurn(); // A turn the user typed has no request.
   session.endTurn(second.id);
   expect(readRequest(root, second.id)?.state).toBe('done');
+});
+
+test('session busy: the request is held for it, not sent to the connected terminal session', async () => {
+  inbox = await startFakeInbox();
+  writeConnection(root, { address: inbox.address, token: 't' }, home);
+  const session = fakeSession();
+  session.target.free = false;
+  const request = implement();
+  expect(await deliverQueued(root, home, 0, session.target)).toEqual([]);
+  expect(session.sent).toEqual([]);
+  expect(inbox.connections).toBe(0);
+  expect(readRequest(root, request.id)?.state).toBe('queued');
 });
 
 test('session stopped: the request goes to the connected terminal session', async () => {
@@ -126,4 +149,17 @@ test('a turn end never finishes a request that was not sent to the session', asy
   const request = implement();
   session.endTurn(request.id);
   expect(readRequest(root, request.id)?.state).toBe('queued');
+});
+
+test('spec scenario: a moved request is delivered first', async () => {
+  const [first, second] = [implement(), implement()];
+  moveRequest(root, second.id, 'top');
+  const session = fakeSession();
+  expect(await deliverQueued(root, home, 0, session.target)).toEqual([second.id]);
+  // The terminal session gets the rest in the same order.
+  inbox = await startFakeInbox();
+  writeConnection(root, { address: inbox.address, token: 't' }, home);
+  const third = implement();
+  moveRequest(root, third.id, 'top');
+  expect(await deliverQueued(root, home, 0)).toEqual([third.id, first.id]);
 });

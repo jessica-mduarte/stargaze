@@ -16,6 +16,8 @@ import { createStargazeServer, HOST, type StargazeServer } from '../../src/serve
 import { writeConnection } from '../../src/stargaze/connection.js';
 import { ONBOARD_LINE } from '../../src/stargaze/inbox.js';
 import {
+  claimRequest,
+  createRequest,
   readRequest,
   readRequests,
   requestsDir,
@@ -299,4 +301,182 @@ test('cancel and resend apply to queued requests only', async () => {
   expect(resent.body.state).toBe('sent');
   expect(readRequest(root, 1)?.state).toBe('cancelled');
   expect((await post('/api/requests/2/resend')).status).toBe(409);
+});
+
+// hold-queued-requests: why a queued request waits (the session's own cases are in
+// session-api.test.ts)
+
+const waitingOf = async (id: number) =>
+  (await get('/api/requests')).body.requests.find((r: { id: number }) => r.id === id).waiting;
+
+test('spec scenario: with no agent, a queued request says so and a finished one says nothing', async () => {
+  await post('/api/requests', { kind: 'propose', text: 'one' });
+  await post('/api/requests', { kind: 'propose', text: 'two' });
+  await post('/api/requests/1/cancel');
+  expect(await waitingOf(2)).toEqual({ reason: 'no-agent' });
+  expect(await waitingOf(1)).toBeUndefined();
+  // Never written to the file.
+  expect(readRequest(root, 2)).not.toHaveProperty('waiting');
+});
+
+test('a request taken by a waiting agent is named by the ones behind it', async () => {
+  createRequest(root, { kind: 'propose', change: null, text: 'one' });
+  createRequest(root, { kind: 'verify', change: 'add-login', text: '' });
+  claimRequest(root, 1);
+  expect(await waitingOf(2)).toEqual({ reason: 'agent-busy', request: 1 });
+  expect(await waitingOf(1)).toBeUndefined();
+  // The one it waits for is about no change, and is still named in the change's own list.
+  const { body } = await get('/api/requests?change=add-login');
+  expect(body.requests).toMatchObject([{ id: 2, waiting: { request: 1 } }]);
+});
+
+test('a request that is about to be delivered has no waiting reason', async () => {
+  createRequest(root, { kind: 'propose', change: null, text: 'one' });
+  connect();
+  expect(await waitingOf(1)).toBeUndefined();
+  rmSync(join(home, '.stargaze'), { recursive: true });
+  expect(await waitingOf(1)).toEqual({ reason: 'no-agent' });
+  writeFileSync(waitingMarker(root, process.pid), JSON.stringify({ pid: process.pid }));
+  expect(await waitingOf(1)).toBeUndefined();
+});
+
+// refuse-duplicate-implement (the running case is in session-api.test.ts)
+
+const implement = (change: string, extra: Record<string, unknown> = {}) =>
+  post('/api/requests', { kind: 'implement', change, ...extra });
+const states = () => readRequests(root).map((request) => request.state);
+
+test('spec scenario: a second implement request for the change is refused and names the first', async () => {
+  await approve('add-login');
+  expect((await implement('add-login')).status).toBe(201);
+  const { status, body } = await implement('add-login', { section: '2. Server' });
+  expect(status).toBe(409);
+  expect(body).toMatchObject({ existing: 1, replaceable: true });
+  expect(body.error).toContain('#1');
+  expect(states()).toEqual(['queued']);
+  // Another change, or another kind for the same change, is not a duplicate.
+  await approve('add-export');
+  expect((await implement('add-export')).status).toBe(201);
+  expect((await post('/api/requests', { kind: 'verify', change: 'add-login' })).status).toBe(201);
+});
+
+test('spec scenario: a duplicate is refused before the gate, and no skip is recorded', async () => {
+  await implement('add-export', { continueAnyway: { reason: 'first' } });
+  const { body } = await implement('add-export', { continueAnyway: { reason: 'second' } });
+  expect(body).toMatchObject({ existing: 1 });
+  expect(body).not.toHaveProperty('gate');
+  expect(skipRecords('add-export')).toHaveLength(1);
+});
+
+test('spec scenario: a request sent to a terminal session does not block a new one', async () => {
+  await approve('add-login');
+  connect();
+  expect((await implement('add-login')).body.state).toBe('sent');
+  expect((await implement('add-login')).status).toBe(201);
+});
+
+test('spec scenario: the agent of a taken request is gone: cancel it, then implement again', async () => {
+  await approve('add-login');
+  await implement('add-login');
+  claimRequest(root, 1);
+  const refused = await implement('add-login', { replace: 1 });
+  expect(refused.status).toBe(409);
+  expect(refused.body).toMatchObject({ existing: 1, replaceable: false });
+  expect(states()).toEqual(['taken']);
+  expect((await post('/api/requests/1/cancel')).body.state).toBe('cancelled');
+  expect((await implement('add-login')).status).toBe(201);
+});
+
+test('spec scenario: replace cancels the queued request and creates the new one', async () => {
+  await approve('add-login');
+  await implement('add-login');
+  const { status, body } = await implement('add-login', { section: '2. Server', replace: 1 });
+  expect(status).toBe(201);
+  expect(body).toMatchObject({ id: 2, state: 'queued', options: { section: '2. Server' } });
+  expect(states()).toEqual(['cancelled', 'queued']);
+});
+
+test('replace with another id is refused, and must be an id', async () => {
+  await approve('add-login');
+  await implement('add-login');
+  expect((await implement('add-login', { replace: 99 })).body).toMatchObject({ existing: 1 });
+  expect((await implement('add-login', { replace: 'one' })).status).toBe(400);
+  expect(states()).toEqual(['queued']);
+});
+
+test('spec scenario: when the gate stops the replacement, the queued request stays', async () => {
+  await implement('add-export', { continueAnyway: {} });
+  const { status, body } = await implement('add-export', { replace: 1 });
+  expect(status).toBe(409);
+  expect(body).toMatchObject({ gate: 'implement' });
+  expect(states()).toEqual(['queued']);
+});
+
+// add-work-order: moving queued requests, and the dependency gate
+
+const setPriorities = (text: string) => {
+  mkdirSync(join(root, 'openspec', '.stargaze'), { recursive: true });
+  writeFileSync(join(root, 'openspec', '.stargaze', 'priorities.yaml'), text);
+};
+
+test('a queued request can be moved; one that started says so', async () => {
+  for (const text of ['one', 'two']) await post('/api/requests', { kind: 'propose', text });
+  expect((await post('/api/requests/2/move', { to: 'top' })).body).toMatchObject({
+    id: 2,
+    order: 0,
+  });
+  expect((await post('/api/requests/2/move', { to: 'left' })).status).toBe(400);
+  expect((await post('/api/requests/9/move', { to: 'up' })).status).toBe(404);
+  claimRequest(root, 1);
+  const started = await post('/api/requests/1/move', { to: 'top' });
+  expect(started.status).toBe(409);
+  expect(started.body.error).toContain('already started');
+  expect(readRequest(root, 1)?.order).toBe(1);
+});
+
+test('spec scenario: implement is refused until every dependency is archived, with no override', async () => {
+  await approve('add-login');
+  setPriorities('dependsOn:\n  add-login: [add-export, add-signup, typo]\n');
+  const refused = await implement('add-login', { continueAnyway: { reason: 'x' } });
+  expect(refused.status).toBe(409);
+  expect(refused.body).toMatchObject({
+    gate: 'dependencies',
+    missing: ['add-export is not archived yet', 'No change is named typo'],
+  });
+  expect(readRequests(root)).toEqual([]);
+  // `add-signup` is archived in the sample project.
+  setPriorities('dependsOn:\n  add-login: [add-signup]\n');
+  expect((await implement('add-login')).status).toBe(201);
+});
+
+test('the dependencies hold with the plan gate off, come before it, and record no skip', async () => {
+  setPriorities('dependsOn:\n  add-export: [add-login]\n');
+  const consent = { continueAnyway: { reason: 'x' } };
+  expect((await implement('add-export', consent)).body.gate).toBe('dependencies');
+  expect(skipRecords('add-export')).toEqual([]);
+  setImplementGate(false);
+  expect((await implement('add-export')).body.gate).toBe('dependencies');
+});
+
+test('a priorities file that cannot be read holds implement and says why', async () => {
+  await approve('add-login');
+  setPriorities('order: [a\n');
+  const { status, body } = await implement('add-login');
+  expect(status).toBe(409);
+  expect(body.missing[0]).toContain('priorities.yaml is not valid YAML');
+});
+
+test('spec scenario: planning goes ahead with a warning; other kinds have none', async () => {
+  setPriorities('dependsOn:\n  add-login: [add-export]\n');
+  const send = async (kind: string, change: string | undefined = 'add-login') =>
+    (await post('/api/requests', { kind, ...(change ? { change } : {}), text: 'x' })).body;
+  for (const kind of ['explore', 'revise', 'verify'])
+    expect(await send(kind)).toMatchObject({
+      state: 'queued',
+      warnings: ['add-export is not archived yet'],
+    });
+  expect(await send('other')).not.toHaveProperty('warnings');
+  expect(await send('revise', 'add-export')).not.toHaveProperty('warnings');
+  // The warning is part of the answer, not of the request file.
+  expect(readRequest(root, 1)).not.toHaveProperty('warnings');
 });

@@ -66,3 +66,32 @@ archive: false
 A missing file or key means the gate is on. A file that cannot be read leaves both gates on and
 the page names it in a warning. A gate that is off never shows a notice, never refuses and
 records no skip.
+
+## Work order
+
+The Project page's **Work order** section lists the active changes in the order you want to work
+on them. Move a change with its arrows. A change you have not placed yet comes after the ones you
+have. The order is yours to follow: it starts nothing by itself and does not change the order of
+[groups](groups.md).
+
+Under each change, **Add dependency** declares a change that must be archived first. Type to search
+the changes, active ones first, then choose one with the mouse or with the arrow keys and Enter.
+Each dependency shows its state:
+
+- **not archived**: Implement waits for it, even when all its tasks are done.
+- **archived**: nothing left to wait for.
+- **unknown**: no change has that name, for example after a rename. Implement waits until you
+  remove it.
+
+Unlike the two gates above, this one has no switch and no **Continue anyway**: to go ahead,
+remove the dependency. Both lists are saved in openspec/.stargaze/priorities.yaml, which you can
+also edit by hand:
+
+```yaml
+order: [add-login, add-search]
+dependsOn:
+  add-search: [add-login]
+```
+
+Without the file nothing is held back. While the file cannot be read, every Implement request is
+refused with the reason, because what each change depends on is unknown.

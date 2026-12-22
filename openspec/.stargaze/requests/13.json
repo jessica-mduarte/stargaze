@@ -1,0 +1,11 @@
+{
+  "options": {},
+  "change": "add-agent-lanes",
+  "id": 13,
+  "kind": "explore",
+  "text": "Suggest how to split this change into smaller changes that can be archived separately.",
+  "state": "done",
+  "createdAt": "2026-12-22T14:22:53.805Z",
+  "sentAt": "2026-12-22T14:22:59.940Z",
+  "finishedAt": "2026-12-22T14:23:48.538Z"
+}

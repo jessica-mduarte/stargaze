@@ -193,9 +193,19 @@ export class AgentSession {
     return this.child !== null && !['stopped', 'ended', 'none'].includes(this.state);
   }
 
-  /** Whether a request can be handed to the session now or after the current turn. */
+  /** Whether a typed message can be handed to the session now or after the current turn. */
   get accepting(): boolean {
     return ['starting', 'ready', 'busy', 'waiting'].includes(this.state);
+  }
+
+  /** Whether the session can start on a request right now: ready, with no message waiting. */
+  get free(): boolean {
+    return this.state === 'ready' && this.outbox.length === 0;
+  }
+
+  /** The request the agent is working on; undefined between turns and for a typed message. */
+  get requestId(): number | undefined {
+    return this.state === 'busy' || this.state === 'waiting' ? this.currentRequest : undefined;
   }
 
   snapshot(after = 0): SessionSnapshot {

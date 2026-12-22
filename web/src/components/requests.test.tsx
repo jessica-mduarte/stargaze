@@ -89,6 +89,7 @@ function request(fields: Partial<AgentRequest>): AgentRequest {
     text: 'Use SQLite',
     options: {},
     state: 'queued',
+    order: fields.id ?? 1,
     createdAt: '2026-12-17T10:00:00.000Z',
     ...fields,
   };
@@ -149,7 +150,7 @@ afterEach(() => {
 
 // 5.1 The request list
 
-test('each state is shown, and only queued requests can be sent now or cancelled', async () => {
+test('each state is shown; queued requests can be sent now or cancelled, taken ones cancelled', async () => {
   renderWith(
     <RequestList
       requests={[
@@ -168,7 +169,15 @@ test('each state is shown, and only queued requests can be sent now or cancelled
   expect(within(item(4)).getByText('Done')).toBeTruthy();
   expect(within(item(5)).getByText('Cancelled')).toBeTruthy();
   expect(within(item(1)).getByText('Use SQLite')).toBeTruthy();
-  expect(within(item(2)).queryByRole('button')).toBeNull();
+  for (const id of [2, 4, 5]) expect(within(item(id)).queryByRole('button')).toBeNull();
+  // A taken request can be given up on, and the row says what that does not do.
+  expect(
+    within(item(3))
+      .getAllByRole('button')
+      .map((button) => button.textContent),
+  ).toEqual(['Cancel']);
+  expect(within(item(3)).getByText('Cancel does not stop the agent.')).toBeTruthy();
+  expect(within(item(1)).queryByText('Cancel does not stop the agent.')).toBeNull();
 
   fireEvent.click(within(item(1)).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(posts.map((post) => post.url)).toEqual(['/api/requests/1/cancel']));
@@ -176,6 +185,36 @@ test('each state is shown, and only queued requests can be sent now or cancelled
   await waitFor(() => expect(sendNow.disabled).toBe(false));
   fireEvent.click(sendNow);
   await waitFor(() => expect(posts.at(-1)?.url).toBe('/api/requests/1/resend'));
+});
+
+test('a waiting request says why, and is not offered "Send now" while the agent is busy', () => {
+  renderWith(
+    <RequestList
+      requests={[
+        request({ id: 6, waiting: { reason: 'agent-busy', request: 5 } }),
+        request({ id: 7, waiting: { reason: 'agent-busy' } }),
+        request({ id: 8, waiting: { reason: 'no-agent' } }),
+        request({ id: 9 }),
+      ]}
+    />,
+  );
+  const item = (id: number) =>
+    within(document.querySelector<HTMLElement>(`[data-request="${id}"]`)!);
+  const reason = item(6).getByText('Waits for request #5');
+  expect(reason.title).toMatch(/^asked /);
+  expect(item(7).getByText('Waits for the agent to be free')).toBeTruthy();
+  expect(item(8).getByText('No agent connected')).toBeTruthy();
+  expect(item(9).getByText(/^asked /)).toBeTruthy();
+  const buttons = (id: number) =>
+    item(id)
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+  expect([6, 7, 8, 9].map(buttons)).toEqual([
+    ['Cancel'],
+    ['Cancel'],
+    ['Send now', 'Cancel'],
+    ['Send now', 'Cancel'],
+  ]);
 });
 
 test('open requests come first, then the newest finished ones up to the limit', () => {
@@ -193,6 +232,69 @@ test('open requests come first, then the newest finished ones up to the limit', 
     item.getAttribute('data-request'),
   );
   expect(ids).toEqual(['2', '3']);
+});
+
+// add-work-order: moving queued requests
+
+const shownIds = () =>
+  [...document.querySelectorAll('[data-request]')].map((item) => item.getAttribute('data-request'));
+
+test('spec scenario: the queue shows in the order it will run, and can be moved', async () => {
+  renderWith(
+    <RequestList
+      movable
+      requests={[
+        request({ id: 1, state: 'done' }),
+        request({ id: 2, state: 'taken' }),
+        request({ id: 3 }),
+        request({ id: 4, order: 2.5 }),
+        request({ id: 5 }),
+      ]}
+    />,
+  );
+  expect(shownIds()).toEqual(['2', '4', '3', '5', '1']);
+  const button = (label: string, id: number) =>
+    screen.getByRole<HTMLButtonElement>('button', { name: `${label}: request #${id}` });
+  expect(button('Move up', 4).disabled).toBe(true);
+  expect(button('Move to the top', 4).disabled).toBe(true);
+  expect(button('Move down', 5).disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Move up: request #2' })).toBeNull();
+  fireEvent.click(button('Move to the top', 5));
+  await waitFor(() =>
+    expect(posts).toEqual([{ url: '/api/requests/5/move', body: { to: 'top' } }]),
+  );
+});
+
+test('spec scenario: a request that started in between says so', async () => {
+  answers['/api/requests/2/move'] = {
+    status: 409,
+    body: { error: 'Request #2 has already started or finished.' },
+  };
+  renderWith(<RequestList movable requests={[request({ id: 1 }), request({ id: 2 })]} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Move up: request #2' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('already started');
+});
+
+test('a list of one change, or a queue of one, has no move buttons', () => {
+  const two = [request({ id: 1 }), request({ id: 2 })];
+  renderWith(<RequestList requests={two} />);
+  expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull();
+  cleanup();
+  renderWith(<RequestList movable requests={two.slice(1)} />);
+  expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull();
+});
+
+test('spec scenario: a planning request shows what its change waits for', async () => {
+  answers['/api/requests'] = {
+    status: 201,
+    body: { ...request({ id: 7 }), warnings: ['add-export is not archived yet'] },
+  };
+  renderWith(<RequestForm kind="revise" change="add-login" />);
+  fireEvent.input(screen.getByLabelText('Your request'), { target: { value: 'x' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send to agent' }));
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'Request #7 queued. Before Implement: add-export is not archived yet.',
+  );
 });
 
 // 5.2 The agent connection line
@@ -311,6 +413,59 @@ test('spec scenario: implement up to a section', async () => {
       section: '2. Server',
     }),
   );
+});
+
+const refusal = (replaceable: boolean) => ({
+  status: 409,
+  body: {
+    error: `Request #6 to implement add-login is already ${replaceable ? 'queued' : 'with the agent'}.`,
+    existing: 6,
+    replaceable,
+  },
+});
+const REPLACE = 'Cancel the queued request and send this one';
+
+test('spec scenario: a queued implement request is named and can be replaced from the form', async () => {
+  answers['/api/requests'] = refusal(true);
+  renderChangePage(change);
+  const bar = await screen.findByRole('group', { name: 'Change actions' });
+  fireEvent.click(within(bar).getByRole('button', { name: 'Implement' }));
+  const form = screen.getByRole('form', { name: 'Implement' });
+  fireEvent.change(within(form).getByRole('combobox'), { target: { value: '2. Server' } });
+  fireEvent.click(within(form).getByRole('button', { name: 'Send to agent' }));
+  const notice = await within(form).findByRole('region', {
+    name: 'Request #6 to implement add-login is already queued.',
+  });
+  expect(within(form).queryByRole('alert')).toBeNull();
+
+  delete answers['/api/requests'];
+  fireEvent.click(within(notice).getByRole('button', { name: REPLACE }));
+  expect(await within(form).findByText('Request #7 sent to the agent.')).toBeTruthy();
+  expect(posts.at(-1)?.body).toEqual({
+    kind: 'implement',
+    change: 'add-login',
+    text: '',
+    section: '2. Server',
+    replace: 6,
+  });
+  expect(screen.queryByRole('button', { name: REPLACE })).toBeNull();
+});
+
+test('spec scenario: it started in between: the refusal comes back without the offer', async () => {
+  answers['/api/requests'] = refusal(true);
+  renderChangePage(change);
+  const next = await screen.findByLabelText('Next step for add-login');
+  fireEvent.click(within(next).getByRole('button', { name: /Implement|Continue/ }));
+  const replace = await screen.findByRole('button', { name: REPLACE });
+  answers['/api/requests'] = refusal(false);
+  fireEvent.click(replace);
+  const notice = await screen.findByRole('region', {
+    name: 'Request #6 to implement add-login is already with the agent.',
+  });
+  expect(posts.map((post) => (post.body as { replace?: number }).replace)).toEqual([undefined, 6]);
+  expect(screen.queryByRole('button', { name: REPLACE })).toBeNull();
+  fireEvent.click(within(notice).getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('region', { name: /Request #6/ })).toBeNull();
 });
 
 test('an archived change shows no actions', async () => {

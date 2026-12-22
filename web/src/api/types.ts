@@ -210,6 +210,7 @@ export type Scope =
   | 'history'
   | 'groups'
   | 'gates'
+  | 'priorities'
   | 'requests'
   | 'usage'
   | `change:${string}`
@@ -412,10 +413,34 @@ export interface AgentRequest {
   text: string;
   options: { section?: string };
   state: RequestState;
+  /** Place in the queue, lowest first. */
+  order: number;
   createdAt: string;
   sentAt?: string;
   takenAt?: string;
   finishedAt?: string;
+  /** In `GET /api/requests`, why a queued request cannot start yet; absent when it can. */
+  waiting?: { reason: 'agent-busy'; request?: number } | { reason: 'no-agent' };
+}
+
+/** The answer to `POST /api/requests`. */
+export interface CreatedRequest extends AgentRequest {
+  /** For a planning request, what its change still waits for. */
+  warnings?: string[];
+}
+
+/** `GET /api/priorities`: the active changes in work order, and what each depends on. */
+export interface WorkOrderResponse {
+  changes: {
+    name: string;
+    dependsOn: { name: string; state: 'archived' | 'active' | 'unknown' }[];
+  }[];
+  /** Every active and archived change name. */
+  names: string[];
+  /** Sent back with a save. */
+  version: string;
+  /** Why the file could not be used. */
+  problem?: string;
 }
 
 export interface RequestsResponse {

@@ -4,9 +4,10 @@ import type { ChangeModel, ProjectSummary, SpecModel } from '../src/core/project
 import type { ChangedEvent as ServerChangedEvent } from '../src/server/events.js';
 import type { DocumentFile } from '../src/server/documents.js';
 import type { ChangeLog, LogSearch } from '../src/server/logs.js';
+import type { WorkOrder } from '../src/server/work-order.js';
 import type { UsageOverview } from '../src/server/usage.js';
 import type { ReviewOverview } from '../src/stargaze/reviews.js';
-import type { AgentRequest as ServerRequest } from '../src/stargaze/requests.js';
+import type { ListedRequest as ServerRequest } from '../src/server/requests.js';
 import type { AgentStatus as ServerAgentStatus } from '../src/server/requests.js';
 import type { ArchiveResult as ServerArchiveResult } from '../src/server/archive.js';
 import type { InitResult as ServerInitResult } from '../src/server/setup.js';
@@ -46,6 +47,7 @@ import type {
   Spec,
   AgentsResponse,
   UsageResponse,
+  WorkOrderResponse,
 } from '../web/src/api/types.js';
 
 /*
@@ -76,5 +78,6 @@ test('web API types match what the server sends', () => {
   expectTypeOf<ServerHealthProblem>().toEqualTypeOf<HealthProblem>();
   expectTypeOf<ServerValidateResult>().toEqualTypeOf<ValidateResult>();
   expectTypeOf<ServerChangeStatus>().toEqualTypeOf<ChangeStatus>();
+  expectTypeOf<WorkOrder>().toEqualTypeOf<WorkOrderResponse>();
   expectTypeOf<ServerGateSettings>().toEqualTypeOf<GateSettingsResponse>();
 });

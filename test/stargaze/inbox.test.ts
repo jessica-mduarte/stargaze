@@ -16,6 +16,7 @@ const request = (fields: Partial<AgentRequest>): AgentRequest => ({
   text: '',
   options: {},
   state: 'queued',
+  order: 5,
   createdAt: '2026-12-17T10:00:00.000Z',
   ...fields,
 });

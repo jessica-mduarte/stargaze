@@ -101,13 +101,15 @@ test('spec scenario: a plan waiting for review links to its first document', () 
 });
 
 let posts: unknown[];
+let answer: { status: number; body: unknown };
 let settings: GateSettingsResponse;
 beforeEach(() => {
   posts = [];
+  answer = { status: 201, body: { id: 7, state: 'sent' } };
   settings = { implement: true, archive: true };
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
     posts.push(JSON.parse(String(init?.body)));
-    return new Response(JSON.stringify({ id: 7, state: 'sent' }), { status: 201 });
+    return new Response(JSON.stringify(answer.body), { status: answer.status });
   });
 });
 afterEach(() => {
@@ -167,6 +169,37 @@ test('implement with a closed gate shows the notice; Continue anyway sends with 
     ]),
   );
   expect(screen.queryByRole('region', { name: 'Implement waits for an approved plan' })).toBeNull();
+});
+
+test('spec scenario: a dependency refusal names what is missing and has no override', async () => {
+  answer = {
+    status: 409,
+    body: {
+      error: 'x',
+      gate: 'dependencies',
+      missing: ['add-export is not archived yet', 'No change is named typo'],
+    },
+  };
+  renderLine({ phase: 'approved', review: 'approved', implement: OPEN });
+  fireEvent.click(screen.getByRole('button', { name: 'Implement' }));
+  const notice = await screen.findByRole('region', {
+    name: 'Implement waits for what it depends on',
+  });
+  expect(notice.textContent).toContain('add-export is not archived yet');
+  expect(notice.textContent).toContain('No change is named typo');
+  expect(screen.queryByRole('button', { name: 'Continue anyway' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Open the work order' }).getAttribute('href')).toBe(
+    '/project',
+  );
+});
+
+test('a planning step on a change that waits for others shows the warning', async () => {
+  answer.body = { id: 7, state: 'sent', warnings: ['add-export is not archived yet'] };
+  renderLine({ phase: 'planning', review: 'changes-requested' });
+  fireEvent.click(screen.getByRole('button', { name: 'Ask the agent to revise' }));
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'Sent as request #7. Before Implement: add-export is not archived yet.',
+  );
 });
 
 test('a disabled implement gate sends without a notice', async () => {

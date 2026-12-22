@@ -1,6 +1,6 @@
 ## Why
 
-Queued requests run in the order they arrived, and the backlog of changes has no order the dashboard can show or change. With agent lanes, several requests can wait at once, and the user needs to move the one that matters most. The backlog order also lives only in `harness-plan.md`, so nothing stops a change from being implemented before the changes it depends on are archived, which the plan says must not happen.
+Queued requests run in the order they arrived, and the backlog of changes has no order the dashboard can show or change. Several requests can wait at once, and the user needs to move the one that matters most. The backlog order also lives only in `harness-plan.md`, so nothing stops a change from being implemented before the changes it depends on are archived, which the plan says must not happen.
 
 ## What Changes
 
@@ -27,4 +27,4 @@ Queued requests run in the order they arrived, and the backlog of changes has no
 - Web: the change list and the request list gain move controls, and the gate notice gains the dependency text.
 - Scope: this does not change the order of groups. The `change-groups` spec still says group order is shown and not enforced; the dependency gate applies only to the work order.
 - No new runtime dependency.
-- Depends on `add-agent-lanes`, because queue order matters most once several requests can wait at once.
+- Depends on `hold-queued-requests`, because until then a running session takes every request at once and nothing is left to reorder. It does not need `add-agent-lanes`; whichever is applied second keeps both rules, so lanes check the queue in the user's order.

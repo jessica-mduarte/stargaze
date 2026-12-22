@@ -28,13 +28,26 @@ import { watchProject, type ProjectWatcher, type WatchOptions } from './watcher.
 import { findGitProject } from '../stargaze/git-checkpoint.js';
 import { LogService } from '../stargaze/log-service.js';
 import { readChangeLog, searchLogs } from './logs.js';
-import { agentStatus, existingRequest, listRequests, parseNewRequest } from './requests.js';
+import {
+  agentStatus,
+  createImplement,
+  existingRequest,
+  listRequests,
+  parseMove,
+  parseNewRequest,
+  parseReplace,
+} from './requests.js';
 import { parseContinueAnyway, parseGateSettings, passGate } from './gates.js';
 import { readGateSettings, writeGateSettings } from '../stargaze/gates.js';
 import { deliverQueued } from '../stargaze/dispatch.js';
 import type { Command } from '../stargaze/command.js';
 import { findOpenSpecCli, type OpenSpecCli } from '../stargaze/openspec-cli.js';
-import { AgentSession, type SessionEvent, type SessionOptions } from '../stargaze/session.js';
+import {
+  AgentSession,
+  type SessionEvent,
+  type SessionOptions,
+  type SessionState,
+} from '../stargaze/session.js';
 import { completeSessionRequests } from '../stargaze/dispatch.js';
 import { NO_SESSION, parseAfter, parseAgent, parseAnswer, parseMessage } from './session.js';
 import { AGENTS, type AgentId, findAgent, installedAgents } from '../stargaze/agents.js';
@@ -43,7 +56,8 @@ import { runInit } from './setup.js';
 import { runValidate } from './validate.js';
 import { usageOverview } from './usage.js';
 import { recordSessionUsage } from '../stargaze/usage.js';
-import { cancelRequest, createRequest, readRequest } from '../stargaze/requests.js';
+import { cancelRequest, createRequest, moveRequest, readRequest } from '../stargaze/requests.js';
+import { dependencyWarnings, passDependencies, saveWorkOrder, workOrder } from './work-order.js';
 
 /** Loopback only: the dashboard is never reachable from another machine. */
 export const HOST = '127.0.0.1';
@@ -196,6 +210,23 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
   const deliver = async () => {
     await deliverQueued(options.root, options.home, options.deliveryGapMs, session);
     refresh(['requests']);
+  };
+
+  /**
+   * When the session becomes ready, the next queued request goes to it. Any other new state
+   * changes why the queued requests wait, so the page reads them again.
+   */
+  const followSession = (followed: AgentSession) => {
+    let last: SessionState | undefined;
+    followed.subscribe((event) => {
+      if (event.type !== 'state' || event.snapshot.state === last) return;
+      last = event.snapshot.state;
+      if (last === 'ready') {
+        deliver().catch((error) =>
+          console.error(`A queued request was not sent: ${(error as Error).message}`),
+        );
+      } else refresh(['requests']);
+    });
   };
 
   /** An agent's program: the test's, or looked up now (design D2: no cache, no process). */
@@ -355,28 +386,66 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     .get('/api/agent', async ({ res }) =>
       sendJson(res, 200, await agentStatus(options.root, options.home)),
     )
-    .get('/api/requests', ({ res, url }) =>
-      sendJson(res, 200, listRequests(options.root, url.searchParams.get('change') || null)),
+    .get('/api/requests', async ({ res, url }) =>
+      sendJson(
+        res,
+        200,
+        await listRequests(
+          options.root,
+          url.searchParams.get('change') || null,
+          session,
+          options.home,
+        ),
+      ),
     )
     .post('/api/requests', async ({ req, res }) => {
       const body = await readJsonBody(req);
       const request = parseNewRequest(body, (id) => findChange(reader.model.changes, id));
-      if (request.kind === 'implement') {
+      const implement = () => {
         const change = findChange(reader.model.changes, request.change!);
-        if (passGate(options.root, change, 'implement', parseContinueAnyway(body))) {
-          refresh([`gates:${change.id}`]);
-        }
-      }
-      const created = createRequest(options.root, request);
+        const consent = parseContinueAnyway(body);
+        return createImplement(
+          options.root,
+          request,
+          session?.requestId,
+          parseReplace(body),
+          () => {
+            passDependencies(options.root, reader.model, change.name);
+            if (passGate(options.root, change, 'implement', consent)) {
+              refresh([`gates:${change.id}`]);
+            }
+          },
+        );
+      };
+      const created =
+        request.kind === 'implement' ? implement() : createRequest(options.root, request);
       await deliver();
-      sendJson(res, 201, readRequest(options.root, created.id) ?? created);
+      const warnings = dependencyWarnings(options.root, reader.model, request);
+      sendJson(res, 201, {
+        ...(readRequest(options.root, created.id) ?? created),
+        ...(warnings.length > 0 ? { warnings } : {}),
+      });
     })
     .post('/api/requests/:id/cancel', ({ res, params }) => {
-      const request = existingRequest(options.root, params.id!, true);
-      const cancelled = cancelRequest(options.root, request.id);
-      if (!cancelled) throw new HttpError(409, `Request ${request.id} is no longer queued`);
+      const { id } = existingRequest(options.root, params.id!);
+      const cancelled = cancelRequest(options.root, id);
+      if (!cancelled) throw new HttpError(409, `Request ${id} has started or finished already`);
       refresh(['requests']);
       sendJson(res, 200, cancelled);
+    })
+    .post('/api/requests/:id/move', async ({ req, res, params }) => {
+      const to = parseMove(await readJsonBody(req));
+      const { id } = existingRequest(options.root, params.id!);
+      const moved = moveRequest(options.root, id, to);
+      if (!moved) throw new HttpError(409, `Request #${id} has already started or finished.`);
+      refresh(['requests']);
+      sendJson(res, 200, moved);
+    })
+    .get('/api/priorities', ({ res }) => sendJson(res, 200, workOrder(options.root, reader.model)))
+    .post('/api/priorities', async ({ req, res }) => {
+      const saved = saveWorkOrder(options.root, reader.model, await readJsonBody(req));
+      refresh(['priorities']);
+      sendJson(res, 200, saved);
     })
     .post('/api/requests/:id/resend', async ({ res, params }) => {
       const request = existingRequest(options.root, params.id!, true);
@@ -409,6 +478,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         session.subscribe((event) => {
           for (const listener of sessionListeners) listener(event);
         });
+        followSession(session);
         recordSessionUsage(options.root, session, (error) =>
           console.error(`Token use was not recorded: ${(error as Error).message}`),
         );
@@ -417,8 +487,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       session.start({ agent, command });
       process.off('exit', killSession);
       process.once('exit', killSession);
-      // Requests queued before the session started go to it.
-      await deliver();
+      // Requests queued before the session started go to it once it is ready.
       sendJson(res, 200, session.snapshot());
     })
     .post('/api/session/stop', async ({ res }) => {

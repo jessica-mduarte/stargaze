@@ -3,10 +3,11 @@ import { useApi, useLive } from '../api/hooks';
 import { postJson } from '../api/post';
 import type { GateId, GateSettingsResponse } from '../api/types';
 import { GATE_TITLES } from '../components/gate-notice';
+import { WorkOrderSection } from '../components/work-order';
 
 /*
- * The project's own settings. For now one section: the two gates on Implement and Archive
- * (add-workflow-phases). Loaded on demand, so it stays out of the main bundle.
+ * The project's own settings: the two gates on Implement and Archive (add-workflow-phases)
+ * and the work order of the active changes (add-work-order). Loaded on demand, so it stays out of the main bundle.
  */
 
 const GATES: GateId[] = ['implement', 'archive'];
@@ -90,6 +91,7 @@ export function ProjectPage() {
           </p>
         )}
       </section>
+      <WorkOrderSection />
     </div>
   );
 }

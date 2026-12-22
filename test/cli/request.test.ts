@@ -129,6 +129,7 @@ test('the lines added around the text stay under 200 characters, in the invoking
     text: 'x'.repeat(5000),
     options: { section: '5. Dashboard' },
     state: 'taken',
+    order: 123,
     createdAt: '',
   };
   const command = invokingCommand({ npm_command: 'exec' });

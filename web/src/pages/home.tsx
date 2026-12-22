@@ -209,7 +209,7 @@ function AgentActions({ requests }: { requests: RequestsResponse['requests'] }) 
         </h2>
       </div>
       <div class="max-h-[32rem] overflow-y-auto p-3">
-        <RequestList requests={requests} limitFinished={5} />
+        <RequestList requests={requests} limitFinished={5} movable />
       </div>
     </section>
   );

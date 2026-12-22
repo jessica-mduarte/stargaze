@@ -122,7 +122,7 @@ export function NewChangeDialog({
         )}
         <div class="flex flex-wrap items-center justify-end gap-2 text-sm">
           <span class="flex-1 basis-60 text-text-muted">
-            If the agent is busy, it reads this between the steps of its current work.
+            If the agent is busy, this waits until it is free.
           </span>
           <button type="button" class="rounded-md border border-border px-3 py-1" onClick={close}>
             Cancel

@@ -2,13 +2,22 @@ import { rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { readConnection } from './connection.js';
 import { deliver, requestMessage, sessionMessage } from './inbox.js';
-import { completeSent, isAgentWaiting, markSent, queuedRequests, requestsDir } from './requests.js';
+import {
+  completeSent,
+  isAgentWaiting,
+  markSent,
+  queuedRequests,
+  readRequests,
+  requestsDir,
+} from './requests.js';
 import type { SessionEvent } from './session.js';
 
 /*
- * Sends queued requests, oldest first: to the dashboard session when one runs, otherwise into
- * the connected terminal session's inbox. Used when the dashboard
- * creates or resends a request, and by `stargaze connect` for requests queued before it.
+ * Sends queued requests, in the user's order: to the dashboard session when one runs, otherwise into
+ * the connected terminal session's inbox. The dashboard session gets one request at a time,
+ * when it is free; the others stay queued, where they can be cancelled and outlive the session.
+ * Used when the dashboard creates or resends a request, when its session becomes ready, and by
+ * `stargaze connect` for requests queued before it.
  * Nothing is sent while a `stargaze request wait` process serves the queue, so a request
  * reaches exactly one agent. Deliveries in this process run one at a time, with a short gap,
  * because Claude Code refuses rapid bursts from one sender.
@@ -18,8 +27,38 @@ export const DELIVERY_GAP_MS = 500;
 
 /** The part of the dashboard session that delivery uses. */
 export interface SessionTarget {
+  /** The session runs, so the queue is held for it. */
   readonly accepting: boolean;
+  /** It can start on a request now. */
+  readonly free: boolean;
+  /** The request it is working on. */
+  readonly requestId: number | undefined;
   send(text: string, requestId?: number): void;
+}
+
+/** Why a queued request cannot start yet. */
+export type WaitingReason =
+  /** The agent is working, on `request` unless it is a typed message or still starting. */
+  { reason: 'agent-busy'; request?: number } | { reason: 'no-agent' };
+
+/**
+ * Why the queue is not moving; null when the next request is about to be delivered. Computed
+ * when asked, never stored: a stored reason would be wrong once the server stops.
+ */
+export async function waitingReason(
+  root: string,
+  session: SessionTarget | undefined,
+  terminalConnected: () => Promise<boolean>,
+): Promise<WaitingReason | null> {
+  if (isAgentWaiting(root)) return null;
+  const busy = (request?: number): WaitingReason => ({
+    reason: 'agent-busy',
+    ...(request !== undefined ? { request } : {}),
+  });
+  if (session?.accepting) return session.free ? null : busy(session.requestId);
+  if (await terminalConnected()) return null;
+  const taken = readRequests(root).find((request) => request.state === 'taken');
+  return taken ? busy(taken.id) : { reason: 'no-agent' };
 }
 
 let chain: Promise<unknown> = Promise.resolve();
@@ -45,11 +84,11 @@ async function deliverNow(
   const sent: number[] = [];
   if (isAgentWaiting(root)) return sent;
   if (session?.accepting) {
-    // The session queues messages itself and sends one per turn.
-    for (const request of queuedRequests(root)) {
-      session.send(sessionMessage(request), request.id);
-      markSent(root, request.id);
-      sent.push(request.id);
+    const next = session.free ? queuedRequests(root)[0] : undefined;
+    // Marked first: if the file cannot be written, nothing is sent and nothing is sent twice.
+    if (next && markSent(root, next.id)) {
+      session.send(sessionMessage(next), next.id);
+      sent.push(next.id);
     }
     return sent;
   }

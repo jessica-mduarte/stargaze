@@ -1,9 +1,11 @@
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import { useApi } from '../api/hooks';
 import { PostError } from '../api/post';
 import type {
   ArtifactStatus,
+  CreatedRequest,
   GateId,
   GateResult,
   GateSettingsResponse,
@@ -101,6 +103,111 @@ export function useGate(gate: GateId, result: GateResult | undefined, fix?: Gate
   return { guard, refused, notice, open: pending !== null };
 }
 
+/** The frame of a refusal under a button: a warning icon, what is refused, and Close. */
+function Notice({
+  title,
+  details,
+  onClose,
+  children,
+}: {
+  title: string;
+  details?: ComponentChildren;
+  onClose: () => void;
+  children?: ComponentChildren;
+}) {
+  return (
+    <section
+      role="region"
+      aria-label={title}
+      class="flex flex-col gap-2 rounded-md border border-border-subtle bg-surface-muted px-3 py-2 text-sm"
+    >
+      <div class="flex items-start gap-2">
+        <span class="text-warning">
+          <Icon name="triangle-alert" size={16} />
+        </span>
+        <div class="flex flex-1 flex-col gap-1">
+          <strong class="font-semibold">{title}</strong>
+          {details}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          class="rounded-sm text-text-muted hover:text-text"
+        >
+          <Icon name="x" size={16} />
+        </button>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Missing({ items }: { items: string[] }) {
+  return (
+    <ul class="flex flex-col">
+      {items.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  );
+}
+
+const secondary = 'self-start rounded-sm border border-border px-2 py-0.5 text-xs';
+
+/** After a planning request was sent: what its change still waits for, or nothing. */
+export function SentWarning({ request: { warnings } }: { request: CreatedRequest }) {
+  if (!warnings?.length) return null;
+  return <span class="text-warning">{` Before Implement: ${warnings.join('; ')}.`}</span>;
+}
+
+/**
+ * The server's refusals of an implement request that have no Continue anyway: a second request
+ * for the change, and dependencies that are not archived. `refused(error, replace)` shows it
+ * and returns true, or returns false for any other error; `replace` sends the request again in
+ * place of the queued one. Render `notice` under the button.
+ */
+export function useRefusal() {
+  const [pending, setPending] = useState<{ error: PostError; replace: (id: number) => void }>();
+  const clear = () => setPending(undefined);
+  const refused = (error: unknown, replace: (id: number) => void): boolean => {
+    if (!(error instanceof PostError)) return false;
+    const { existing, gate } = error.body;
+    if (typeof existing !== 'number' && gate !== 'dependencies') return false;
+    setPending({ error, replace });
+    return true;
+  };
+  const missing = pending?.error.body.missing;
+  const notice = pending && Array.isArray(missing) && (
+    <Notice
+      title="Implement waits for what it depends on"
+      onClose={clear}
+      details={<Missing items={missing.map(String)} />}
+    >
+      <Link href="/project" class={secondary}>
+        Open the work order
+      </Link>
+    </Notice>
+  );
+  const duplicate = pending && !missing && (
+    <Notice title={pending.error.message} onClose={clear}>
+      {pending.error.body.replaceable === true && (
+        <button
+          type="button"
+          class={secondary}
+          onClick={() => {
+            clear();
+            pending.replace(pending.error.body.existing as number);
+          }}
+        >
+          Cancel the queued request and send this one
+        </button>
+      )}
+    </Notice>
+  );
+  return { refused, notice: notice || duplicate, clear };
+}
+
 export function GateNotice({
   gate,
   missing,
@@ -119,32 +226,7 @@ export function GateNotice({
   const [reason, setReason] = useState('');
   const id = `gate-reason-${gate}`;
   return (
-    <section
-      role="region"
-      aria-label={GATE_TITLES[gate]}
-      class="flex flex-col gap-2 rounded-md border border-border-subtle bg-surface-muted px-3 py-2 text-sm"
-    >
-      <div class="flex items-start gap-2">
-        <span class="text-warning">
-          <Icon name="triangle-alert" size={16} />
-        </span>
-        <div class="flex flex-1 flex-col gap-1">
-          <strong class="font-semibold">{GATE_TITLES[gate]}</strong>
-          <ul class="flex flex-col">
-            {missing.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          class="rounded-sm text-text-muted hover:text-text"
-        >
-          <Icon name="x" size={16} />
-        </button>
-      </div>
+    <Notice title={GATE_TITLES[gate]} onClose={onClose} details={<Missing items={missing} />}>
       <div class="flex flex-wrap items-end gap-2">
         {fix && (
           <Link
@@ -173,6 +255,6 @@ export function GateNotice({
           Continue anyway
         </button>
       </div>
-    </section>
+    </Notice>
   );
 }

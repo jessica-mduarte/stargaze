@@ -137,6 +137,51 @@ test('two messages sent during a turn go out in order, one per turn', async () =
   ]);
 });
 
+test('the session is free only when ready with no message waiting, and names its request', async () => {
+  startSession();
+  expect(state()).toBe('starting');
+  expect(session.free).toBe(false);
+  await waitState('ready');
+  expect(session.free).toBe(true);
+
+  session.send('edit:design.md', 5);
+  expect(state()).toBe('busy');
+  expect([session.free, session.requestId]).toEqual([false, 5]);
+  await waitState('waiting');
+  expect([session.free, session.requestId]).toEqual([false, 5]);
+
+  // The state is ready for a moment between turns, but the typed message goes first.
+  const freeWhenReady: boolean[] = [];
+  session.subscribe((event) => {
+    if (event.type === 'state' && event.snapshot.state === 'ready')
+      freeWhenReady.push(session.free);
+  });
+  session.send('say:typed');
+  session.answer(lastPrompt().id, { kind: 'allow' });
+  await until(() => turns() === 2);
+  expect(freeWhenReady).toEqual([false, true]);
+  expect([session.free, session.requestId]).toEqual([true, undefined]);
+
+  await session.stop('user');
+  expect(session.free).toBe(false);
+});
+
+test('no request is named once its session stopped or ended during the turn', async () => {
+  startSession();
+  await waitState('ready');
+  session.send('slow', 5);
+  expect(session.requestId).toBe(5);
+  await session.stop('user');
+  expect(session.requestId).toBeUndefined();
+
+  session.start();
+  await waitState('ready');
+  session.send('crash', 6);
+  expect(session.requestId).toBe(6);
+  await waitState('ended');
+  expect(session.requestId).toBeUndefined();
+});
+
 test('an unparsable line is ignored', async () => {
   startSession();
   await waitState('ready');

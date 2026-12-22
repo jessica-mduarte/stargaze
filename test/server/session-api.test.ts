@@ -1,6 +1,7 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createStargazeServer, HOST, type StargazeServer } from '../../src/server/server.js';
 import { readRequest } from '../../src/stargaze/requests.js';
@@ -186,6 +187,149 @@ test('a request queued before the session starts is sent to it on start', async 
   expect(created.body.state).toBe('queued');
   await post('/api/session/start');
   await until(async () => readRequest(root, created.body.id as number)?.state === 'done');
+});
+
+const ask = async (text: string) =>
+  (await post('/api/requests', { kind: 'explore', text })).body.id as number;
+const requestState = (id: number) => readRequest(root, id)?.state;
+const isDone = (id: number) => async () => requestState(id) === 'done';
+const userEntries = async () =>
+  (await get()).entries.flatMap((entry) => (entry.kind === 'user' ? [entry] : []));
+/** Starts a session and a turn that lasts until it is interrupted. */
+async function startBusy() {
+  await start();
+  await post('/api/session/start');
+  await until(stateIs('ready'));
+  await post('/api/session/message', { text: 'slow' });
+  await until(stateIs('busy'));
+}
+
+test('spec scenario: requests wait for the turn and run in order, after a typed message', async () => {
+  await startBusy();
+  const first = await ask('first');
+  const second = await ask('second');
+  await post('/api/session/message', { text: 'say:typed' });
+  expect([requestState(first), requestState(second)]).toEqual(['queued', 'queued']);
+  await post('/api/session/interrupt');
+  await until(isDone(second));
+  expect(requestState(first)).toBe('done');
+  expect((await userEntries()).map((entry) => entry.requestId ?? entry.text)).toEqual([
+    'slow',
+    'say:typed',
+    first,
+    second,
+  ]);
+});
+
+test('spec scenario: a request cancelled during a turn never reaches the session', async () => {
+  await startBusy();
+  const cancelled = await ask('cancel me');
+  const kept = await ask('keep me');
+  expect((await post(`/api/requests/${cancelled}/cancel`)).body.state).toBe('cancelled');
+  expect((await get()).state).toBe('busy');
+  await post('/api/session/interrupt');
+  await until(isDone(kept));
+  expect(requestState(cancelled)).toBe('cancelled');
+  expect((await userEntries()).map((entry) => entry.requestId)).toEqual([undefined, kept]);
+});
+
+test('spec scenario: a waiting request outlives the session and goes to the next one', async () => {
+  await startBusy();
+  const id = await ask('later');
+  await post('/api/session/stop');
+  expect(requestState(id)).toBe('queued');
+  await post('/api/session/start');
+  await until(isDone(id));
+});
+
+test('spec scenario: a session that ends before it is ready leaves the request queued', async () => {
+  // The program exits at once, as when the agent refuses to open a session.
+  await start({ file: process.execPath, prefix: ['-e', 'process.exit(1)', '--'] });
+  const id = await ask('Which tasks are open?');
+  await post('/api/session/start');
+  await until(stateIs('ended'));
+  expect(requestState(id)).toBe('queued');
+});
+
+const waitingOf = async (id: number) => {
+  const { requests } = (await (await fetch(`${base}/api/requests`)).json()) as {
+    requests: { id: number; waiting?: unknown }[];
+  };
+  return requests.find((request) => request.id === id)?.waiting;
+};
+
+test('spec scenario: the waiting reason follows the session', async () => {
+  await startBusy();
+  const id = await ask('edit something');
+  // A typed message is running: the agent is busy, with no request to name.
+  expect(await waitingOf(id)).toEqual({ reason: 'agent-busy' });
+  await post('/api/session/stop');
+  expect(await waitingOf(id)).toEqual({ reason: 'no-agent' });
+});
+
+/** An agent that never ends a turn, so a request keeps running. */
+function silentAgent(): string {
+  const silent = join(root, 'silent.mjs');
+  writeFileSync(
+    silent,
+    `import(${JSON.stringify(pathToFileURL(FAKE).href)});
+const write = process.stdout.write.bind(process.stdout);
+process.stdout.write = (line) => (line.includes('"type":"result"') ? true : write(line));`,
+  );
+  return silent;
+}
+
+test('spec scenario: a request behind another one names it', async () => {
+  await start({ file: process.execPath, prefix: [silentAgent()] });
+  await post('/api/session/start');
+  await until(stateIs('ready'));
+  const first = await ask('first');
+  const second = await ask('second');
+  expect(requestState(first)).toBe('sent');
+  expect(await waitingOf(second)).toEqual({ reason: 'agent-busy', request: first });
+  expect(await waitingOf(first)).toBeUndefined();
+});
+
+test('spec scenario: an implement request the agent is working on is not replaced', async () => {
+  const consent = { continueAnyway: {} };
+  const implement = (extra = {}) =>
+    post('/api/requests', { kind: 'implement', change: 'add-login', ...consent, ...extra });
+  await startBusy();
+  const id = (await implement()).body.id as number;
+  expect((await implement()).body).toMatchObject({ existing: id, replaceable: true });
+
+  // It starts between the refusal and the user's choice to replace it, in a session whose
+  // agent keeps working on it.
+  await post('/api/session/stop');
+  await stargaze.close();
+  await start({ file: process.execPath, prefix: [silentAgent()] });
+  await post('/api/session/start');
+  await until(async () => requestState(id) === 'sent');
+  const refused = await implement({ replace: id });
+  expect(refused.status).toBe(409);
+  expect(refused.body).toMatchObject({ existing: id, replaceable: false });
+  expect(requestState(id)).toBe('sent');
+
+  // Once the session stops, the request no longer blocks.
+  await post('/api/session/stop');
+  expect((await implement()).status).toBe(201);
+});
+
+test('the page is told to read the requests again when a turn starts and when it ends', async () => {
+  await start();
+  await post('/api/session/start');
+  await until(stateIs('ready'));
+  const seen: string[] = [];
+  stargaze.onInvalidate((scopes) => {
+    if (scopes.includes('requests')) seen.push('requests');
+  });
+  await post('/api/session/message', { text: 'slow' });
+  await until(stateIs('busy'));
+  await until(async () => seen.length > 0);
+  seen.length = 0;
+  await post('/api/session/interrupt');
+  await until(stateIs('ready'));
+  await until(async () => seen.length > 0);
 });
 
 /** A minimal SSE client over fetch. */

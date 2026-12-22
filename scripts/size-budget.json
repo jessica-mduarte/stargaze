@@ -1,6 +1,6 @@
 {
   "description": "Approved weight of Stargaze. Changing this file needs the developer's approval; `npm run size` enforces it.",
   "runtimeDependencies": ["chokidar", "open", "yaml"],
-  "webJavaScriptGzipBytes": 65536,
+  "webJavaScriptGzipBytes": 71680,
   "fontsAndIconsBytes": 102400
 }

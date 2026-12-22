@@ -143,7 +143,8 @@ test('a dashboard session records an implement request on its change and a typed
   const { id } = (await created.json()) as { id: number };
   await post('/api/session/message', { text: 'tokens' });
   const deadline = Date.now() + 5000;
-  while (!existsSync(usagePath(project()))) {
+  // The typed message may go before the request: the request waits until the session is free.
+  while (!existsSync(usagePath(project())) || !existsSync(usagePath(dir('add-login')))) {
     if (Date.now() > deadline) throw new Error('timed out');
     await new Promise((resolve) => setTimeout(resolve, 20));
   }

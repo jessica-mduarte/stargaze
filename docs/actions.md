@@ -97,13 +97,32 @@ list there, and the first change: the one you described under `## First change` 
 about 140 tokens, sent once.
 
 Each request arrives in the session as one line naming the workflow, your text unchanged,
-and `(sent by the user from Stargaze, request <id>)`. If the agent is busy, it reads the
-request between the steps of its current work, just as when you type while it works.
+and `(sent by the user from Stargaze, request <id>)`. A busy
+terminal session reads the request between the steps of its current work, just as when you
+type while it works. A dashboard session gets one request at a time: the others wait in the
+queue until the current turn ends, after any message you typed.
 
 The agent answers in its terminal, as usual. The dashboard shows what it changes: artifacts,
-task checkboxes and implementation logs. The request list shows each request as **Queued**
-(no session connected yet), **Sent to agent**, or **Cancelled**. A queued request can be
-sent now or cancelled.
+task checkboxes and implementation logs. The request list shows each request as **Queued**,
+**Sent to agent**, **Done** or **Cancelled**. A queued request says why it waits: "Waits for
+request #5", "Waits for the agent to be free" or "No agent connected". You can cancel it
+until it starts. On the home page, queued requests are listed in the order they will run, and
+each has buttons to move it up, down or to the top. A request that has already started cannot
+be moved. **Send now** is offered unless the agent is busy, because a busy agent takes
+it by itself. Queued requests stay in the queue when the session stops, and the next session
+takes them.
+
+A change has one **Implement** request at a time. While one is queued or running, a second is
+refused, and the notice names the first. If that one has not started, **Cancel the queued
+request and send this one** replaces it, for example to implement up to another section. A
+request already sent to a terminal session does not count, because Stargaze cannot see when
+that session finishes it.
+
+A change can depend on others, declared in the **Work order** on the Project page. **Implement**
+is refused until all of them are archived, and the notice names each one that is not. There is no
+**Continue anyway**: archive them, or change what is declared. Explore, revise and verify requests
+for that change are sent as usual, and the confirmation names what Implement still waits for. See
+[guidance.md](guidance.md#work-order).
 
 ## What it costs in tokens
 
@@ -137,12 +156,16 @@ to archive**: the agent's archive workflow merges the specs itself, which uses t
 When the OpenSpec CLI is not installed, the button is disabled and the dashboard shows the
 command to run in a terminal.
 
-**Implement** is gated the same way: when the plan is not approved, it shows a notice with\nwhat is missing and **Continue anyway**, and sends nothing until you choose. The server checks\nboth gates too, so another tab cannot skip one silently.\n\n## Agents without an inbox
+**Implement** is gated the same way: when the plan is not approved, it shows a notice with
+what is missing and **Continue anyway**, and sends nothing until you choose. The server checks
+both gates too, so another tab cannot skip one silently.
+
+## Agents without an inbox
 
 Agent sessions that cannot receive messages from outside can serve the same queue:
 
 ```bash
-stargaze request wait                 # prints the oldest queued request, or waits for one
+stargaze request wait                 # prints the first queued request, or waits for one
 stargaze request wait --done <id>     # marks <id> done, then prints the next one
 stargaze request status               # one line: queued, taken, and whether a session is connected
 ```
@@ -150,12 +173,14 @@ stargaze request status               # one line: queued, taken, and whether a s
 Exit codes of `wait`: 0 a request was printed, 2 nothing arrived before `--timeout`, 1 error.
 Run it as a background command so waiting costs nothing. While a `wait` is running, the
 dashboard leaves new requests in the queue for it instead of sending them to a session.
-This path costs one command and its output per request.
+This path costs one command and its output per request. If such an agent is gone, cancel the
+request it took in the request list. Cancelling does not stop an agent that is still working.
 
 ## Files
 
 - `openspec/.stargaze/requests/<id>.json`: one file per request. Stargaze keeps the 50 most
   recent finished ones. You may want to add this folder to `.gitignore`.
+- `openspec/.stargaze/priorities.yaml`: the work order and the declared dependencies.
 - `openspec/.stargaze/requests/session.json`: a trace of the connection, without the token,
   so the open dashboard notices `connect` and `disconnect`.
 - `~/.stargaze/connections/<id>.json`: the connected session's inbox address and token.

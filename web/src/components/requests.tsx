@@ -2,8 +2,10 @@ import { useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import { useApi, useSession } from '../api/hooks';
 import { useAgentChoice } from './agent-choice';
+import { SentWarning, useRefusal } from './gate-notice';
 import { isRunning, SessionStatus } from './session';
 import { postJson } from '../api/post';
+import { Icon } from '../theme/icons';
 import type {
   AgentRequest,
   AgentStatus,
@@ -45,18 +47,39 @@ function time(iso: string | undefined): string {
   return iso ? new Date(iso).toLocaleString() : '';
 }
 
-/** The newest requests first. `limitFinished` keeps unfinished ones plus that many others. */
+const MOVES = [
+  { to: 'top', icon: 'arrow-up-to-line', label: 'Move to the top' },
+  { to: 'up', icon: 'chevron-up', label: 'Move up' },
+  { to: 'down', icon: 'chevron-down', label: 'Move down' },
+] as const;
+
+/** Why a queued request has not started. */
+function waitingText(waiting: NonNullable<AgentRequest['waiting']>): string {
+  if (waiting.reason === 'no-agent') return 'No agent connected';
+  return `Waits for ${waiting.request ? `request #${waiting.request}` : 'the agent to be free'}`;
+}
+
+/**
+ * What the agent works on, then the queue in the order it will run, then the others, newest
+ * first. `limitFinished` keeps unfinished ones plus that many others. `movable` adds the move
+ * buttons: only for a list that holds the whole queue.
+ */
 export function RequestList({
   requests,
   showChange = true,
   limitFinished,
+  movable = false,
 }: {
   requests: AgentRequest[];
   showChange?: boolean;
   limitFinished?: number;
+  movable?: boolean;
 }) {
   const newest = [...requests].reverse();
-  const open = newest.filter((request) => request.state === 'queued' || request.state === 'taken');
+  const queue = requests
+    .filter((request) => request.state === 'queued')
+    .sort((a, b) => a.order - b.order || a.id - b.id);
+  const open = [...newest.filter((request) => request.state === 'taken'), ...queue];
   const finished = newest.filter((request) => !open.includes(request));
   const shown = [...open, ...finished.slice(0, limitFinished ?? finished.length)];
   if (shown.length === 0) return null;
@@ -67,27 +90,46 @@ export function RequestList({
       </h2>
       <ul class="flex flex-col gap-2" aria-label="Requests">
         {shown.map((request) => (
-          <RequestItem key={request.id} request={request} showChange={showChange} />
+          <RequestItem
+            key={request.id}
+            request={request}
+            showChange={showChange}
+            place={
+              movable && queue.length > 1 && request.state === 'queued'
+                ? { first: request === queue[0], last: request === queue.at(-1) }
+                : undefined
+            }
+          />
         ))}
       </ul>
     </section>
   );
 }
 
-function RequestItem({ request, showChange }: { request: AgentRequest; showChange: boolean }) {
+function RequestItem({
+  request,
+  showChange,
+  place,
+}: {
+  request: AgentRequest;
+  showChange: boolean;
+  /** Where it is in the queue, for the move buttons; none when it cannot be moved. */
+  place?: { first: boolean; last: boolean };
+}) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const act = async (action: 'cancel' | 'resend') => {
+  const act = async (action: 'cancel' | 'resend' | 'move', body = {}) => {
     setBusy(true);
     setError(null);
     try {
-      await postJson(`/api/requests/${request.id}/${action}`, {});
+      await postJson(`/api/requests/${request.id}/${action}`, body);
     } catch (caught) {
       setError((caught as Error).message);
     } finally {
       setBusy(false);
     }
   };
+  const waiting = request.state === 'queued' ? request.waiting : undefined;
   const when =
     request.state === 'sent'
       ? `sent ${time(request.sentAt)}`
@@ -113,17 +155,39 @@ function RequestItem({ request, showChange }: { request: AgentRequest; showChang
         <span class="rounded-sm border border-border px-1.5 text-xs">
           {STATE_LABELS[request.state]}
         </span>
-        <span class="text-text-muted">{when}</span>
-        {request.state === 'queued' && (
+        <span class="text-text-muted" title={when}>
+          {waiting ? waitingText(waiting) : when}
+        </span>
+        {request.state === 'taken' && (
+          <span class="text-text-muted">Cancel does not stop the agent.</span>
+        )}
+        {(request.state === 'queued' || request.state === 'taken') && (
           <span class="ml-auto flex gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void act('resend')}
-              class="rounded-md border border-accent bg-accent px-2 text-accent-contrast"
-            >
-              Send now
-            </button>
+            {place &&
+              MOVES.map(({ to, icon, label }) => (
+                <button
+                  key={to}
+                  type="button"
+                  aria-label={`${label}: request #${request.id}`}
+                  title={label}
+                  disabled={busy || (to === 'down' ? place.last : place.first)}
+                  onClick={() => void act('move', { to })}
+                  class="rounded-md border border-border px-1 disabled:opacity-40"
+                >
+                  <Icon name={icon} size={14} />
+                </button>
+              ))}
+            {/* A busy agent takes the request by itself once it is free. */}
+            {request.state === 'queued' && waiting?.reason !== 'agent-busy' && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void act('resend')}
+                class="rounded-md border border-accent bg-accent px-2 text-accent-contrast"
+              >
+                Send now
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
@@ -272,6 +336,7 @@ export function SentStatus({ request }: { request: AgentRequest }) {
   return (
     <p role="status" class="text-sm">
       Request #{request.id} {request.state === 'sent' ? 'sent to the agent.' : 'queued.'}
+      <SentWarning request={request} />
     </p>
   );
 }
@@ -298,13 +363,16 @@ export function RequestForm({
   const [sent, setSent] = useState<AgentRequest | null>(null);
   const named = sections.filter((item) => item.heading !== null);
 
-  const send = async () => {
+  const refusal = useRefusal();
+
+  const send = async (replace?: number) => {
     if (NEEDS_TEXT.includes(kind) && !text.trim()) {
       setError('Write what you want the agent to do.');
       return;
     }
     setBusy(true);
     setError(null);
+    refusal.clear();
     try {
       const request = await postJson<AgentRequest>('/api/requests', {
         kind,
@@ -312,12 +380,13 @@ export function RequestForm({
         text,
         ...(kind === 'implement' && section ? { section } : {}),
         ...(continueAnyway ? { continueAnyway } : {}),
+        ...(replace ? { replace } : {}),
       });
       setSent(request);
       setText('');
       onSent?.(request);
     } catch (caught) {
-      setError((caught as Error).message);
+      if (!refusal.refused(caught, (id) => void send(id))) setError((caught as Error).message);
     } finally {
       setBusy(false);
     }
@@ -367,10 +436,9 @@ export function RequestForm({
         >
           Send to agent
         </button>
-        <span class="text-text-muted">
-          If the agent is busy, it reads this between the steps of its current work.
-        </span>
+        <span class="text-text-muted">If the agent is busy, this waits until it is free.</span>
       </div>
+      {refusal.notice}
       {sent && <SentStatus request={sent} />}
       {error && (
         <p role="alert" class="text-warning">

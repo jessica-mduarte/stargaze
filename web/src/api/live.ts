@@ -78,6 +78,10 @@ export function isAffected(path: string, scopes: readonly Scope[]): boolean {
     );
   }
   if (path === '/api/gates') return scopes.includes('gates');
+  // The work order lists the active changes, whose list `groups` also follows.
+  if (path === '/api/priorities') {
+    return scopes.includes('priorities') || scopes.includes('groups');
+  }
   if (path.startsWith('/api/documents?')) {
     const file = new URLSearchParams(path.slice(path.indexOf('?'))).get('path') ?? '';
     if (/^openspec\/changes\/archive\//.test(file)) return scopes.includes('history');

@@ -1,0 +1,13 @@
+{
+  "options": {
+    "section": "1. Lanes and scopes"
+  },
+  "change": "add-agent-lanes",
+  "id": 15,
+  "kind": "implement",
+  "text": "",
+  "state": "done",
+  "createdAt": "2026-12-22T14:41:50.575Z",
+  "sentAt": "2026-12-22T14:41:50.610Z",
+  "finishedAt": "2026-12-22T14:42:09.740Z"
+}

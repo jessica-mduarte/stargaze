@@ -4,11 +4,16 @@ import {
   REQUEST_KINDS,
   isAgentWaiting,
   readRequest,
+  cancelRequest,
+  createRequest,
+  MOVES,
   readRequests,
   type AgentRequest,
+  type Move,
   type NewRequest,
   type RequestKind,
 } from '../stargaze/requests.js';
+import { waitingReason, type SessionTarget, type WaitingReason } from '../stargaze/dispatch.js';
 import { HttpError } from './router.js';
 
 /*
@@ -41,9 +46,32 @@ export async function agentStatus(root: string, home?: string): Promise<AgentSta
   };
 }
 
-export function listRequests(root: string, change: string | null): { requests: AgentRequest[] } {
-  const requests = readRequests(root);
-  return { requests: change ? requests.filter((request) => request.change === change) : requests };
+/** A request as the page gets it: a queued one that cannot start yet says why. */
+export interface ListedRequest extends AgentRequest {
+  waiting?: WaitingReason;
+}
+
+export async function listRequests(
+  root: string,
+  change: string | null,
+  session: SessionTarget | undefined,
+  home?: string,
+): Promise<{ requests: ListedRequest[] }> {
+  const all = readRequests(root);
+  const requests = change ? all.filter((request) => request.change === change) : all;
+  // Finding out may open the terminal session's inbox, so only when a request waits.
+  if (!requests.some((request) => request.state === 'queued')) return { requests };
+  const waiting = await waitingReason(
+    root,
+    session,
+    async () => (await agentStatus(root, home)).connected,
+  );
+  if (!waiting) return { requests };
+  return {
+    requests: requests.map((request) =>
+      request.state === 'queued' ? { ...request, waiting } : request,
+    ),
+  };
 }
 
 /** Validates a new request from the page; `findChange` throws 404 for an unknown change. */
@@ -92,6 +120,60 @@ export function parseNewRequest(
     options.section = input.section;
   }
   return { kind, change: change?.id ?? null, text, options };
+}
+
+/** The body of `POST /api/requests/:id/move`. */
+export function parseMove(body: unknown): Move {
+  const to = (body as { to?: unknown } | null)?.to;
+  if (!MOVES.includes(to as Move)) throw new HttpError(400, `to must be ${MOVES.join(', ')}`);
+  return to as Move;
+}
+
+/** The `replace` of a new implement request: the queued request it takes the place of. */
+export function parseReplace(body: unknown): number | undefined {
+  const value = (body as Record<string, unknown>).replace;
+  if (value === undefined || value === null) return undefined;
+  if (!Number.isInteger(value)) throw new HttpError(400, 'replace must be a request id');
+  return value as number;
+}
+
+/**
+ * Creates an implement request unless its change already has one queued, taken, or being worked
+ * on in the dashboard session (`running`). A request only marked sent does not count: Stargaze
+ * never learns when a terminal session finishes it. `gate` runs after the check and before
+ * anything is written, so a refused duplicate records no gate skip, and a request the gate
+ * stops leaves the one it would replace in the queue.
+ */
+export function createImplement(
+  root: string,
+  request: NewRequest,
+  running: number | undefined,
+  replace: number | undefined,
+  gate: () => void,
+): AgentRequest {
+  const refuse = (id: number, replaceable: boolean) =>
+    new HttpError(
+      409,
+      `Request #${id} to implement ${request.change} is ` +
+        `${replaceable ? 'already queued' : 'already with the agent'}.`,
+      { existing: id, replaceable },
+    );
+  const active = readRequests(root).filter(
+    (other) =>
+      other.kind === 'implement' &&
+      other.change === request.change &&
+      (other.state === 'queued' || other.state === 'taken' || other.id === running),
+  );
+  const started = active.find((other) => other.state !== 'queued');
+  if (started) throw refuse(started.id, false);
+  const kept = active.find((other) => other.id !== replace);
+  if (kept) throw refuse(kept.id, true);
+  gate();
+  // A `wait` agent, another process, may have taken it since it was read.
+  if (active[0] && readRequest(root, active[0].id)?.state !== 'queued')
+    throw refuse(active[0].id, false);
+  if (active[0]) cancelRequest(root, active[0].id);
+  return createRequest(root, request);
 }
 
 /** The request with this id, or 404; with `queued`, 409 unless it is still queued. */

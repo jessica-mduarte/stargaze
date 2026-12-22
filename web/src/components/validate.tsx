@@ -5,6 +5,7 @@ import type { AgentRequest, FailedItem, ValidateResult } from '../api/types';
 import type { JSX } from 'preact';
 import { INSTALL_LINE } from '../pages/setup';
 import { Icon } from '../theme/icons';
+import { SentWarning } from './gate-notice';
 
 /*
  * Strict validation on demand (add-practice-guidance D2): the user's own
@@ -154,7 +155,10 @@ function FailedItemView({ item }: { item: FailedItem }) {
         ))}
       </ul>
       {sent ? (
-        <p>Sent to the agent as request #{sent.id}.</p>
+        <p>
+          Sent to the agent as request #{sent.id}.
+          <SentWarning request={sent} />
+        </p>
       ) : (
         <button
           type="button"

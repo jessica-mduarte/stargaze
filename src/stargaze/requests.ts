@@ -41,6 +41,8 @@ export interface AgentRequest {
   text: string;
   options: { section?: string };
   state: RequestState;
+  /** Place in the queue, lowest first: the id until the user moves it. May be a fraction. */
+  order: number;
   createdAt: string;
   sentAt?: string;
   takenAt?: string;
@@ -96,7 +98,8 @@ function readOne(path: string): AgentRequest | null {
       typeof value.text === 'string' &&
       typeof value.state === 'string'
     ) {
-      return { options: {}, change: null, ...value } as AgentRequest;
+      // Files from before the queue could be reordered have no order.
+      return { options: {}, change: null, order: value.id, ...value } as AgentRequest;
     }
   } catch {
     // Missing, or created but not written yet.
@@ -167,6 +170,7 @@ export function createRequest(root: string, input: NewRequest, now = new Date())
     text: input.text,
     options: input.options ?? {},
     state: 'queued',
+    order: id,
     createdAt: now.toISOString(),
   };
   writeRequest(root, request);
@@ -219,16 +223,44 @@ export function completeSent(root: string, id: number, now = new Date()): AgentR
   return updateRequest(root, id, { state: 'done', finishedAt: now.toISOString() });
 }
 
-/** Cancels a queued request; null when it is not queued. */
+/**
+ * Cancels a request that is queued, or taken by a `wait` agent; null in any other state. The
+ * agent of a taken one is not told: its later `--done` finds the request is not taken.
+ */
 export function cancelRequest(root: string, id: number, now = new Date()): AgentRequest | null {
-  if (readRequest(root, id)?.state !== 'queued') return null;
+  const state = readRequest(root, id)?.state;
+  if (state !== 'queued' && state !== 'taken') return null;
   rmSync(lockOf(root, id), { force: true });
   return updateRequest(root, id, { state: 'cancelled', finishedAt: now.toISOString() });
 }
 
-/** The queued requests, oldest first. */
+/** The queued requests in the user's order; those with the same order by id, oldest first. */
 export function queuedRequests(root: string): AgentRequest[] {
-  return readRequests(root).filter((request) => request.state === 'queued');
+  return readRequests(root)
+    .filter((request) => request.state === 'queued')
+    .sort((a, b) => a.order - b.order || a.id - b.id);
+}
+
+export const MOVES = ['up', 'down', 'top'] as const;
+export type Move = (typeof MOVES)[number];
+
+/**
+ * Moves a queued request; null when it is not queued. Only its own file is written: it gets an
+ * order between its new neighbors. An order never reaches the next id, so a request created
+ * later still goes last.
+ */
+export function moveRequest(root: string, id: number, move: Move): AgentRequest | null {
+  const queue = queuedRequests(root);
+  const from = queue.findIndex((request) => request.id === id);
+  if (from < 0) return null;
+  const others = queue.filter((request) => request.id !== id);
+  const to = move === 'top' ? 0 : from + (move === 'up' ? -1 : 1);
+  if (to < 0 || to >= queue.length || to === from) return queue[from]!;
+  const before = others[to - 1]?.order;
+  const after = others[to]?.order ?? highestId(root) + 1;
+  return updateRequest(root, id, {
+    order: before === undefined ? after - 1 : (before + after) / 2,
+  });
 }
 
 /** Deletes finished requests beyond the newest `keep`, with their lock files. */

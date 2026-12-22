@@ -4,6 +4,7 @@ import { useApi } from '../api/hooks';
 import { postJson } from '../api/post';
 import type { AgentRequest, HealthProblem, ProjectHealthResponse } from '../api/types';
 import { Icon } from '../theme/icons';
+import { SentWarning } from './gate-notice';
 
 /*
  * Project health on the home page (add-practice-guidance): practice problems found in the
@@ -71,7 +72,9 @@ function HealthItem({ problem }: { problem: HealthProblem }) {
           {fix.label}
         </Link>
       ) : sent ? (
-        <p role="status">Sent to the agent as request #{sent.id}.</p>
+        <p role="status">
+          Sent to the agent as request #{sent.id}.<SentWarning request={sent} />
+        </p>
       ) : (
         <button
           type="button"

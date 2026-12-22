@@ -68,7 +68,7 @@ When a session is connected, creating a request SHALL deliver it at once into th
 - **THEN** the request stays queued, and the dashboard shows the agent as not connected, with the `connect` line
 
 ### Requirement: Queue stored as files
-Each request SHALL be stored as one human-readable JSON file under `openspec/.stargaze/requests/`, written atomically. The file SHALL record the id, kind, change (if any), text, options, state and times. Request ids SHALL be increasing integers. Creating a request SHALL NOT require an agent to be running. Queued requests SHALL be delivered oldest first when a session connects.
+Each request SHALL be stored as one human-readable JSON file under `openspec/.stargaze/requests/`, written atomically. The file SHALL record the id, kind, change (if any), text, options, state, times and order. Request ids SHALL be increasing integers. Creating a request SHALL NOT require an agent to be running. Queued requests SHALL be delivered in the order of their `order` field when a session connects, and oldest first among requests with the same order.
 
 #### Scenario: Request written
 - **WHEN** the user sends a revise request for `add-login` with "Use SQLite"
@@ -78,6 +78,10 @@ Each request SHALL be stored as one human-readable JSON file under `openspec/.st
 - **WHEN** requests 3 and 4 are queued and the user connects a session
 - **THEN** the session receives request 3 and then request 4, and both show as sent
 
+#### Scenario: Moved request delivered first
+- **WHEN** requests 3 and 4 are queued, the user moves request 4 to the top, and a session connects
+- **THEN** the session receives request 4 and then request 3
+
 #### Scenario: No requests used
 - **WHEN** a project never creates a request
 - **THEN** no `openspec/.stargaze/requests/` folder is created
@@ -85,16 +89,20 @@ Each request SHALL be stored as one human-readable JSON file under `openspec/.st
 ### Requirement: Request states
 A request SHALL be in one of these states:
 - `queued`: waiting for a dashboard session, a connected session or `wait`
-- `sent`: delivered into the dashboard session or a session's inbox
+- `sent`: started by the dashboard session, or delivered into a session's inbox
 - `taken`: printed by `stargaze request wait`
 - `done`: finished through `wait --done`, or the dashboard session finished the turn the request started
 - `cancelled`
 
-The user SHALL be able to cancel or resend a queued request. A request SHALL reach only one agent.
+The user SHALL be able to cancel a queued request, and to resend it unless the agent is busy. A request SHALL reach only one agent.
 
 #### Scenario: Cancel before it is delivered
 - **WHEN** the user cancels queued request 4
 - **THEN** request 4 shows as cancelled and no agent receives it
+
+#### Scenario: Cancel while the agent works on another request
+- **WHEN** the dashboard session is working on request 3 and the user cancels queued request 4
+- **THEN** request 4 shows as cancelled, the session never receives it, and request 3 continues
 
 #### Scenario: Two waiting agents
 - **WHEN** two `stargaze request wait` commands are running and one request is queued
@@ -138,7 +146,7 @@ A connected session SHALL use no tokens while no request is sent. Stargaze SHALL
 - **THEN** the session received no message from Stargaze during that hour
 
 ### Requirement: Live request list
-The dashboard SHALL show each request with its kind, change, text, state and times. The list SHALL update in the open dashboard within a few seconds of any request file changing. A change page SHALL show that change's requests. The home page SHALL show requests that are not finished, plus the most recent finished ones.
+The dashboard SHALL show each request with its kind, change, text, state, times and, while it is queued, its waiting reason, which takes the place of the time it was asked (the time stays available on hover). The list SHALL update in the open dashboard within a few seconds of any request file changing. A change page SHALL show that change's requests. The home page SHALL show requests that are not finished, plus the most recent finished ones.
 
 #### Scenario: Request delivered on connect
 - **WHEN** request 3 is queued and the user connects a session while the dashboard is open
@@ -225,3 +233,67 @@ Text typed in the new change popup SHALL be kept in the browser tab until it is 
 #### Scenario: After sending
 - **WHEN** the user has sent a new change and clicks "New change" again
 - **THEN** every field is empty
+
+### Requirement: Waiting reason
+Each queued request that cannot start yet SHALL show why it waits: the agent is busy, naming the request it is working on when there is one, or no agent is connected. The reason SHALL update within a few seconds of the situation changing.
+
+#### Scenario: Agent busy with a request
+- **WHEN** the agent is working on request 5 and request 6 is queued
+- **THEN** request 6 says it waits for request 5
+
+#### Scenario: Agent busy with a typed message
+- **WHEN** the agent is answering a typed message and request 6 is queued
+- **THEN** request 6 says the agent is busy, and names no request
+
+#### Scenario: No agent connected
+- **WHEN** request 6 is queued and there is no dashboard session, no connected terminal session and no waiting agent
+- **THEN** request 6 says no agent is connected
+
+#### Scenario: Reason changes
+- **WHEN** request 6 waits for request 5 and the user stops the session, with no other agent connected
+- **THEN** request 6 says no agent is connected, without reloading the page
+
+### Requirement: One implement request per change
+The dashboard SHALL refuse a new implement request for a change that already has one queued, taken by a waiting agent, or being worked on by a dashboard session. The refusal SHALL name the existing request and SHALL create nothing. A request that was sent to a terminal session SHALL NOT cause a refusal.
+
+#### Scenario: Duplicate refused
+- **WHEN** implement request 6 for `add-login` is queued and the user sends another implement request for `add-login`
+- **THEN** no request is created, and the dashboard names request 6
+
+#### Scenario: Another change
+- **WHEN** implement request 6 for `add-login` is queued and the user sends an implement request for `add-search`
+- **THEN** the new request is created
+
+#### Scenario: Already sent to a terminal session
+- **WHEN** implement request 6 for `add-login` was sent to a connected terminal session and the user sends another one
+- **THEN** the new request is created
+
+#### Scenario: Refused before the plan approval gate
+- **WHEN** the plan of `add-login` is not approved, implement request 6 for it is queued, and the user sends another one
+- **THEN** the dashboard names request 6, and no "Continue anyway" is recorded
+
+### Requirement: Replace a queued implement request
+When the existing implement request has not started, the refusal SHALL offer "Cancel the queued request and send this one", which cancels the existing request and creates the new one in one step. A request that has started SHALL NOT be cancelled by this offer.
+
+#### Scenario: Replace
+- **WHEN** the user chooses "Cancel the queued request and send this one" for queued request 6
+- **THEN** request 6 shows as cancelled, and the new implement request is created
+
+#### Scenario: Running request
+- **WHEN** the agent is working on implement request 6 and the user sends another one for the same change
+- **THEN** the refusal names request 6 and offers no replacement
+
+#### Scenario: Started in between
+- **WHEN** request 6 starts after the refusal is shown, and the user then chooses to replace it
+- **THEN** request 6 continues, nothing is created, and the refusal is shown again without the offer
+
+#### Scenario: New request stopped by the gate
+- **WHEN** the user chooses to replace request 6 and the plan approval gate stops the new request
+- **THEN** request 6 stays queued
+
+### Requirement: Cancel a taken request
+The user SHALL be able to cancel a request that a waiting agent has taken. The dashboard SHALL say that cancelling does not stop that agent.
+
+#### Scenario: Agent is gone
+- **WHEN** implement request 6 for `add-login` is taken, its agent was closed, and the user cancels request 6
+- **THEN** request 6 shows as cancelled, and a new implement request for `add-login` can be created
