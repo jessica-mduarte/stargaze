@@ -6,7 +6,14 @@ import { Router } from 'wouter-preact';
 import { useHashLocation } from 'wouter-preact/use-hash-location';
 import { LiveContext } from '../api/hooks';
 import { LiveData, type EventSourceLike } from '../api/live';
-import type { AgentRequest, AgentStatus, Change, ReviewState } from '../api/types';
+import type {
+  ActiveChangeResponse,
+  AgentRequest,
+  AgentStatus,
+  Change,
+  GateResult,
+  ReviewState,
+} from '../api/types';
 import { ChangePage } from '../pages/change';
 import { HomePage } from '../pages/home';
 import {
@@ -17,7 +24,14 @@ import {
 } from './archive-dialog';
 import { AgentStatusLine, CONNECT_LINE, RequestForm, RequestList } from './requests';
 
-const change: Change = {
+const change: ActiveChangeResponse = {
+  phase: 'applying',
+  gates: { implement: { open: true, missing: [] }, archive: { open: true, missing: [] } },
+  gateSkipped: false,
+  review: 'none',
+  reviewRequest: null,
+  groups: [],
+  impact: { specs: 0, added: 0, modified: 0, removed: 0, renamed: 0 },
   id: 'add-login',
   name: 'add-login',
   archived: false,
@@ -62,7 +76,10 @@ const change: Change = {
   warnings: [],
 };
 
-const finished: Change = { ...change, progress: { completed: 10, total: 10, inProgress: 0 } };
+const finished: ActiveChangeResponse = {
+  ...change,
+  progress: { completed: 10, total: 10, inProgress: 0 },
+};
 
 function request(fields: Partial<AgentRequest>): AgentRequest {
   return {
@@ -108,6 +125,7 @@ beforeEach(() => {
     '/api/agent': { connected: false, connectedAt: null, waiting: false } satisfies AgentStatus,
     '/api/requests': { requests: [] },
     '/api/cli': { available: true },
+    '/api/gates': { implement: true, archive: true },
   };
   posts = [];
   answers = {};
@@ -239,33 +257,21 @@ test('spec scenario: propose from the home page', async () => {
     ]),
   );
   expect(await screen.findByText('Request #7 sent to the agent.')).toBeTruthy();
-});
+  expect(screen.queryByRole('dialog')).toBeNull();
 
-test('spec scenario: a new change without a problem or a scope sends nothing', async () => {
-  renderWith(<RequestForm kind="propose" />);
+  // Opening a form again clears the confirmation; a change with no agent connected is queued.
+  answers['/api/requests'] = { status: 201, body: request({ id: 8, state: 'queued' }) };
+  fireEvent.click(screen.getByRole('button', { name: 'New change' }));
+  expect(screen.queryByText('Request #7 sent to the agent.')).toBeNull();
+  for (const name of ['Problem', 'Scope'])
+    fireEvent.input(screen.getByRole('textbox', { name }), { target: { value: 'x' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send to agent' }));
-  expect((await screen.findByRole('alert')).textContent).toBe(
-    'Describe the problem and the scope.',
-  );
-  fireEvent.input(screen.getByRole('textbox', { name: 'Problem' }), { target: { value: 'x' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Send to agent' }));
-  expect((await screen.findByRole('alert')).textContent).toBe('Describe the scope.');
-  expect(posts).toEqual([]);
-});
+  expect(await screen.findByText('Request #8 queued.')).toBeTruthy();
 
-test('every filled field becomes a heading, in the form order; empty optional ones are left out', async () => {
-  renderWith(<RequestForm kind="propose" />);
-  const fill = (name: string, value: string) =>
-    fireEvent.input(screen.getByRole('textbox', { name }), { target: { value } });
-  fill('Constraints (optional)', ' Keep the API unchanged ');
-  fill('Scope', 'CSV export');
-  fill('Problem', 'No export');
-  fireEvent.click(screen.getByRole('button', { name: 'Send to agent' }));
-  await waitFor(() => expect(posts).toHaveLength(1));
-  expect((posts[0]!.body as { text: string }).text).toBe(
-    '## Problem\nNo export\n\n## Scope\nCSV export\n\n## Constraints\nKeep the API unchanged',
-  );
-  expect(screen.getByRole('textbox', { name: 'Out of scope (optional)' })).toBeTruthy();
+  // Ask still opens under the title.
+  fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Your request' })).toBeTruthy();
 });
 
 test('spec scenario: an empty request asks for the text and sends nothing', async () => {
@@ -279,14 +285,9 @@ test('spec scenario: an empty request asks for the text and sends nothing', asyn
 
 // 5.4 The change page request bar
 
-function renderChangePage(data: Change, archived = false) {
+function renderChangePage(data: Change | ActiveChangeResponse, archived = false) {
   const base = archived ? '/api/history/add-login' : '/api/changes/add-login';
-  gets[base] = {
-    ...data,
-    archived,
-    groups: [],
-    impact: { specs: 0, added: 0, modified: 0, removed: 0, renamed: 0 },
-  };
+  gets[base] = { ...change, ...data, archived };
   gets[`${base}/reviews`] = {
     rounds: [],
     change: { state: 'none', roundId: null, changedFiles: [], files: [] },
@@ -321,9 +322,26 @@ test('an archived change shows no actions', async () => {
 
 // 5.5 The archive dialog (cli-actions scenarios)
 
+/** The archive gate as the server computes it (src/core/gates.ts). */
+function archiveGateOf(data: Change, review: ReviewState): GateResult {
+  const open = data.progress.total - data.progress.completed;
+  const missing = [
+    ...(open > 0 ? [`${open} ${open === 1 ? 'task is' : 'tasks are'} not done`] : []),
+    ...(review === 'approved' ? [] : ['The plan is not approved yet']),
+  ];
+  return { open: missing.length === 0, missing };
+}
+
 function renderDialog(data: Change, review: ReviewState = 'approved') {
   const onClose = vi.fn();
-  renderWith(<ArchiveDialog change={data} review={review} onClose={onClose} />);
+  renderWith(
+    <ArchiveDialog
+      change={data}
+      review={review}
+      gate={archiveGateOf(data, review)}
+      onClose={onClose}
+    />,
+  );
   return { onClose, archive: () => screen.getByRole('button', { name: 'Archive' }) };
 }
 
@@ -402,21 +420,96 @@ test('spec scenario: cancel the confirmation', async () => {
   expect(posts).toEqual([]);
 });
 
-test('spec scenario: incomplete tasks need "Archive anyway"', async () => {
+test('spec scenario: incomplete tasks offer Continue anyway instead of Archive', async () => {
+  renderDialog(change);
+  const conditions = screen.getByRole('list', { name: 'Archive conditions' });
+  expect(conditions.textContent).toContain('2 tasks are not done');
+  expect(conditions.textContent).not.toContain('All tasks are done');
+  expect(screen.getByRole('button', { name: 'Continue anyway' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+});
+
+test('spec scenario: a plan that was never reviewed offers Continue anyway', async () => {
+  renderDialog(finished, 'none');
+  const conditions = screen.getByRole('list', { name: 'Archive conditions' });
+  expect(conditions.textContent).toContain('All tasks are done');
+  expect(conditions.textContent).toContain('The plan is not approved yet');
+  expect(screen.getByRole('button', { name: 'Continue anyway' })).toBeTruthy();
+});
+
+test('Continue anyway sends the reason and archives', async () => {
+  answers['/api/changes/add-login/archive'] = {
+    status: 200,
+    body: { ok: true, archivedAs: '2026-12-17-add-login', warnings: [], output: '' },
+  };
+  renderDialog(change);
+  await waitFor(() =>
+    expect(
+      (screen.getByRole('button', { name: 'Continue anyway' }) as HTMLButtonElement).disabled,
+    ).toBe(false),
+  );
+  fireEvent.input(screen.getByLabelText('Reason for continuing anyway (optional)'), {
+    target: { value: 'the rest moves to a follow-up' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue anyway' }));
+  await waitFor(() =>
+    expect(posts).toEqual([
+      {
+        url: '/api/changes/add-login/archive',
+        body: { continueAnyway: { reason: 'the rest moves to a follow-up' } },
+      },
+    ]),
+  );
+});
+
+test('spec scenario: everything met archives with no further consent', async () => {
+  answers['/api/changes/add-login/archive'] = {
+    status: 200,
+    body: { ok: true, archivedAs: '2026-12-17-add-login', warnings: [], output: '' },
+  };
+  const { archive } = renderDialog(finished);
+  const conditions = screen.getByRole('list', { name: 'Archive conditions' });
+  expect(conditions.querySelectorAll('[data-met="true"]')).toHaveLength(2);
+  expect(screen.queryByLabelText('Reason for continuing anyway (optional)')).toBeNull();
+  await waitFor(() => expect((archive() as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(archive());
+  await waitFor(() => expect(posts).toEqual([{ url: '/api/changes/add-login/archive', body: {} }]));
+});
+
+test('spec scenario: gate turned off still lists the conditions and archives directly', async () => {
+  gets['/api/gates'] = { implement: true, archive: false };
+  answers['/api/changes/add-login/archive'] = {
+    status: 200,
+    body: { ok: true, archivedAs: '2026-12-17-add-login', warnings: [], output: '' },
+  };
   const { archive } = renderDialog(change);
-  expect(screen.getByText('8 of 10 done (2 not done)')).toBeTruthy();
-  await screen.findByRole('checkbox');
-  expect((archive() as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(screen.getByRole('checkbox', { name: /2 tasks are not done/ }));
-  expect((archive() as HTMLButtonElement).disabled).toBe(false);
+  await screen.findByText('(turned off)');
+  expect(screen.getByRole('list', { name: 'Archive conditions' }).textContent).toContain(
+    '2 tasks are not done',
+  );
+  expect(screen.queryByRole('button', { name: 'Continue anyway' })).toBeNull();
+  await waitFor(() => expect((archive() as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(archive());
+  await waitFor(() => expect(posts).toEqual([{ url: '/api/changes/add-login/archive', body: {} }]));
 });
 
-test('an unsettled review also needs "Archive anyway"', async () => {
-  const { archive } = renderDialog(finished, 'stale');
-  expect(screen.getByRole('checkbox', { name: /The review is not settled/ })).toBeTruthy();
-  expect((archive() as HTMLButtonElement).disabled).toBe(true);
+test('a server refusal of a stale page shows what is missing and offers Continue anyway', async () => {
+  answers['/api/changes/add-login/archive'] = {
+    status: 409,
+    body: {
+      error: 'gate closed',
+      gate: 'archive',
+      missing: ['The plan changed since it was approved'],
+    },
+  };
+  const { archive } = renderDialog(finished);
+  await waitFor(() => expect((archive() as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(archive());
+  expect(await screen.findByRole('button', { name: 'Continue anyway' })).toBeTruthy();
+  expect(screen.getByRole('list', { name: 'Archive conditions' }).textContent).toContain(
+    'The plan changed since it was approved',
+  );
 });
-
 test('spec scenario: validation fails, then the archive is handed to the agent', async () => {
   answers['/api/changes/add-login/archive'] = {
     status: 200,

@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -275,4 +283,28 @@ test('without git, entries are still written, marked as having no statistics', a
     expect.objectContaining({ taskId: '2.1', type: 'task-complete', noStats: 'no-git' }),
   ]);
   expect(log().entries[0]!.files).toBeUndefined();
+});
+
+test('a task checked just before its change is archived is logged in the archived change', async () => {
+  await setUp(false);
+  await saveTasks(check('1.1'));
+  const saved = saveTasks(check('2.1'));
+  // The entry is written after a checkpoint; the change is archived before that.
+  const archived = join('openspec', 'changes', 'archive', '2026-12-22-add-login');
+  mkdirSync(join(root, archived, '..'), { recursive: true });
+  renameSync(join(root, CHANGE), join(root, archived));
+  await saved;
+  expect(existsSync(join(root, CHANGE))).toBe(false);
+  expect(readLog(join(root, archived)).entries.map((entry) => entry.taskId)).toEqual([
+    '1.1',
+    '2.1',
+  ]);
+});
+
+test('a task checked just before its change is deleted does not bring the change back', async () => {
+  await setUp(false);
+  const saved = saveTasks(check('1.1'));
+  rmSync(join(root, CHANGE), { recursive: true });
+  await saved;
+  expect(existsSync(join(root, CHANGE))).toBe(false);
 });

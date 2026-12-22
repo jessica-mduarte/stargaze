@@ -40,9 +40,15 @@ test.skipIf(cli === null)(
       openspecCli: cli,
     });
     const base = `http://${HOST}:${await stargaze.listen(0)}`;
+    // add-export is unreviewed with open tasks, so the archive gate needs Continue anyway.
     const response = await fetch(`${base}/api/changes/add-export/archive`, {
       method: 'POST',
-      headers: { Origin: base, 'X-Stargaze-Token': stargaze.token },
+      headers: {
+        Origin: base,
+        'X-Stargaze-Token': stargaze.token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ continueAnyway: { reason: 'fixture' } }),
     });
     const body = await response.json();
     expect(response.status).toBe(200);

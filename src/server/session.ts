@@ -16,6 +16,7 @@ export const NO_SESSION: SessionSnapshot = {
   permissionMode: null,
   startedAt: null,
   cost: null,
+  usage: null,
   reason: null,
   waiting: 0,
   entries: [],

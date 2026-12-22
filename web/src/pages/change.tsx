@@ -3,27 +3,37 @@ import { useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import { useApi } from '../api/hooks';
 import type {
+  ActiveChangeResponse,
   ArtifactStatus,
   Change,
   ChangeResponse,
+  Phase,
   DeltaSpec,
   ReviewRound,
   RequestKind,
   RequestsResponse,
-  ReviewState,
   ReviewsResponse,
   SectionProgress,
   Task,
 } from '../api/types';
 import { docHref, documentList, encodePath, type DocumentEntry } from '../components/documents';
-import { ProgressBar, StateBadge, WarningList } from '../components/progress';
+import { PhaseBadge, ProgressBar, WarningList } from '../components/progress';
 import { Breadcrumbs } from '../components/breadcrumbs';
-import { ARTIFACT_STATES, CHANGE_STATES, StateMark, type StateLook } from '../theme/states';
+import {
+  ARTIFACT_STATES,
+  GATE_SKIPPED,
+  PHASE_STATES,
+  SECTION_COMPLETE,
+  StateMark,
+  type StateLook,
+} from '../theme/states';
 import { GroupTags } from '../components/groups';
 import { ReviewBadge } from '../components/review';
 import { ArchiveDialog, SteeringQuestion } from '../components/archive-dialog';
 import { KIND_LABELS, RequestForm, RequestList } from '../components/requests';
 import { NextStepLine, SplitHint } from '../components/next-step';
+import { PhaseTrack } from '../components/phase-track';
+import { gateFix, useGate, type Consent } from '../components/gate-notice';
 
 /*
  * One change: its artifact pipeline, tasks grouped by section, delta specs and documents.
@@ -37,7 +47,7 @@ export interface ChangePageProps {
 
 export function ChangePage({ id, archived = false }: ChangePageProps) {
   const base = `${archived ? '/history' : '/changes'}/${encodeURIComponent(id)}`;
-  const change = useApi<ChangeResponse>(`/api${base}`);
+  const change = useApi<ChangeResponse | ActiveChangeResponse>(`/api${base}`);
   const reviews = useApi<ReviewsResponse>(`/api${base}/reviews`);
   if (!change.data) {
     if (change.loading || !change.error) return <p class="text-text-muted">Loading…</p>;
@@ -50,6 +60,8 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
     );
   }
   const data = change.data;
+  // Active changes carry their phase, gates and review state (add-workflow-phases).
+  const active = archived ? null : (data as ActiveChangeResponse);
   // Active changes link the badge to their first document, which has the review panel.
   const firstDocument = archived ? undefined : documentList(data)[0];
   const review = reviews.data && (
@@ -61,9 +73,15 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
 
   return (
     <div class="flex flex-col gap-8">
-      <Header change={data} review={review} logHref={`${base}/log`} groups={data.groups} />
+      <Header
+        change={data}
+        active={active}
+        review={review}
+        logHref={`${base}/log`}
+        groups={data.groups}
+      />
       {archived && <SteeringQuestion archivedAs={id} />}
-      {!archived && <RequestBar change={data} review={reviews.data?.change.state ?? 'none'} />}
+      {active && <RequestBar change={active} />}
       <Pipeline artifacts={data.artifacts} schema={data.schema.name} />
       <Tasks change={data} />
       <Deltas deltas={data.deltas} change={data} docsBase={`${base}/docs`} />
@@ -78,15 +96,37 @@ export function ChangePage({ id, archived = false }: ChangePageProps) {
 /** The actions of an active change: requests to the agent, and archiving with no agent. */
 const BAR_KINDS: RequestKind[] = ['revise', 'implement', 'verify', 'other'];
 
-function RequestBar({ change, review }: { change: ChangeResponse; review: ReviewState }) {
+/** The Actions bar's primary button for each phase: the action of its next step. */
+const PRIMARY: Record<Phase, RequestKind | null> = {
+  planning: 'revise',
+  // The next step is reviewing, a link on the next step line.
+  'in-review': null,
+  approved: 'implement',
+  applying: 'implement',
+  'ready-to-archive': 'archive',
+};
+
+function RequestBar({ change }: { change: ActiveChangeResponse }) {
   const [open, setOpen] = useState<RequestKind | null>(null);
+  /** Set when Implement was opened through Continue anyway; sent with the request. */
+  const [consent, setConsent] = useState<Consent | undefined>(undefined);
   const requests = useApi<RequestsResponse>(
     `/api/requests?change=${encodeURIComponent(change.id)}`,
   );
-  const toggle = (kind: RequestKind) => setOpen(open === kind ? null : kind);
+  const implementGate = useGate('implement', change.gates.implement, gateFix('implement', change));
+  const show = (kind: RequestKind | null, withConsent?: Consent) => {
+    setConsent(withConsent);
+    setOpen(kind);
+  };
+  const toggle = (kind: RequestKind) => {
+    if (open === kind) return show(null);
+    if (kind === 'implement') implementGate.guard((given) => show('implement', given));
+    else show(kind);
+  };
+  const primary = PRIMARY[change.phase];
   return (
     <section class="flex flex-col gap-3" aria-label="Actions">
-      <NextStepLine change={change} review={review} onArchive={() => setOpen('archive')} />
+      <NextStepLine change={change} onArchive={() => show('archive')} />
       <SplitHint change={change} />
       <div role="group" aria-label="Change actions" class="flex flex-wrap gap-2 text-sm">
         {[...BAR_KINDS, 'archive' as const].map((kind) => (
@@ -94,17 +134,36 @@ function RequestBar({ change, review }: { change: ChangeResponse; review: Review
             key={kind}
             type="button"
             aria-expanded={open === kind}
+            data-primary={kind === primary ? 'true' : undefined}
             onClick={() => toggle(kind)}
-            class="rounded-md border border-border px-3 py-1"
+            class={
+              kind === primary
+                ? 'rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast'
+                : 'rounded-md border border-border px-3 py-1'
+            }
           >
             {KIND_LABELS[kind]}
           </button>
         ))}
       </div>
+      {implementGate.notice}
       {open === 'archive' ? (
-        <ArchiveDialog change={change} review={review} onClose={() => setOpen(null)} />
+        <ArchiveDialog
+          change={change}
+          review={change.review}
+          gate={change.gates.archive}
+          onClose={() => show(null)}
+        />
       ) : (
-        open && <RequestForm key={open} kind={open} change={change.id} sections={change.sections} />
+        open && (
+          <RequestForm
+            key={open}
+            kind={open}
+            change={change.id}
+            sections={change.sections}
+            continueAnyway={open === 'implement' ? consent : undefined}
+          />
+        )
       )}
       {requests.data && <RequestList requests={requests.data.requests} showChange={false} />}
     </section>
@@ -113,28 +172,31 @@ function RequestBar({ change, review }: { change: ChangeResponse; review: Review
 
 function Header({
   change,
+  active,
   review,
   logHref,
   groups,
 }: {
   change: Change;
+  /** The same change with its phase; null when archived. */
+  active: ActiveChangeResponse | null;
   review: ComponentChildren;
   logHref: string;
   groups: string[];
 }) {
+  const look = active ? PHASE_STATES[active.phase] : undefined;
   return (
     <header class="flex flex-col gap-3">
       <Breadcrumbs
         items={[
-          change.archived
-            ? { label: 'History', href: '/history' }
-            : { label: 'Changes', href: '/' },
+          change.archived ? { label: 'History', href: '/history' } : { label: 'Home', href: '/' },
           { label: change.name, mono: true },
         ]}
       />
       <div class="flex flex-wrap items-center gap-3">
         <h1 class="font-mono text-2xl font-semibold">{change.name}</h1>
-        <StateBadge state={change.state} />
+        {active && <PhaseBadge phase={active.phase} />}
+        {active?.gateSkipped && <StateMark look={GATE_SKIPPED} />}
         {review}
         <GroupTags groups={groups} />
         {change.archived && (
@@ -149,11 +211,12 @@ function Header({
         <code class="font-mono">{change.path}</code> · schema {change.schema.name} ·{' '}
         <Link href={logHref}>Implementation log</Link>
       </p>
+      {active && <PhaseTrack phase={active.phase} />}
       <ProgressBar
         completed={change.progress.completed}
         total={change.progress.total}
         label={`${change.name} tasks`}
-        look={CHANGE_STATES[change.state]}
+        look={look}
       />
       <WarningList warnings={change.warnings} />
     </header>
@@ -216,7 +279,6 @@ function Tasks({ change }: { change: Change }) {
               (task) => task.file === section.file && task.section === section.heading,
             )}
             current={change.currentTask}
-            look={CHANGE_STATES[change.state]}
             showFile={files.size > 1}
           />
         ))
@@ -236,8 +298,8 @@ function Section({
   tasks: Task[];
   current: Task | null;
   showFile: boolean;
-  /** The change's state: its bars fill in that state's color. */
-  look: StateLook;
+  /** Fill the bars in this look's color; the progress gradient without one. */
+  look?: StateLook;
 }) {
   const isCurrent = sameSection(current, section);
   const title = section.heading ?? 'Tasks';
@@ -251,7 +313,7 @@ function Section({
       <div class="flex flex-wrap items-center gap-3">
         <h3 class="font-semibold">{title}</h3>
         {showFile && <code class="font-mono text-sm text-text-muted">{section.file}</code>}
-        {section.complete && <StateMark look={CHANGE_STATES.complete} />}
+        {section.complete && <StateMark look={SECTION_COMPLETE} />}
         {isCurrent && (
           <span class="rounded-sm border border-accent px-2 text-xs text-accent">Current</span>
         )}

@@ -1,4 +1,4 @@
-import { readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readdirSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
 import { OPENSPEC_DIR } from './root.js';
 import type { ReaderWarning } from './warnings.js';
@@ -43,6 +43,28 @@ export function parseArchiveFolderName(folder: string): {
   return valid
     ? { name, archivedOn: `${year}-${month}-${day}` }
     : { name: folder, archivedOn: null };
+}
+
+/**
+ * The folder of an active change, or of its newest archive when it was archived since; null
+ * when it is gone. For writes that end after the change may have moved: writing to the old
+ * place would bring back an empty change.
+ */
+export function changeFolder(root: string, id: string): string | null {
+  const changes = join(root, OPENSPEC_DIR, 'changes');
+  if (existsSync(join(changes, id))) return join(changes, id);
+  const archive = join(changes, 'archive');
+  let folders: string[];
+  try {
+    folders = readdirSync(archive);
+  } catch {
+    return null;
+  }
+  const newest = folders
+    .filter((folder) => parseArchiveFolderName(folder).name === id)
+    .sort()
+    .at(-1);
+  return newest === undefined ? null : join(archive, newest);
 }
 
 /**

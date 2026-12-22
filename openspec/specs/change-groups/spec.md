@@ -29,32 +29,32 @@ Each change name in a group SHALL be matched first to an active change with that
 - **THEN** `add-search` is shown as planned, with no tasks and no link
 
 ### Requirement: Group progress
-For each group the dashboard SHALL show the number of members that are done (complete or archived) out of all members, and the combined completed/total task count of members that have tasks. Planned members SHALL count as not done.
+For each group the dashboard SHALL show the number of members that are done (ready to archive or archived) out of all members, and the combined completed/total task count of members that have tasks. Planned members SHALL count as not done.
 
 #### Scenario: Mixed members
 - **WHEN** group `v1` has an archived member with 10/10 tasks, an active member with 2/8 tasks, and one planned member
 - **THEN** the group shows 1 of 3 changes done and 12/18 tasks complete
 
 ### Requirement: Current change in a group
-The dashboard SHALL mark as current the first member, in the order listed, that is neither complete nor archived. The order SHALL be shown but SHALL NOT be enforced.
+The dashboard SHALL mark as current the first member, in the order listed, that is neither ready to archive nor archived. The order SHALL be shown but SHALL NOT be enforced.
 
 #### Scenario: Next change
-- **WHEN** group `v1` lists `add-a` (archived), `add-b` (in progress), and `add-c` (planned)
+- **WHEN** group `v1` lists `add-a` (archived), `add-b` (applying), and `add-c` (planned)
 - **THEN** `add-b` is marked as the current change of `v1`
 
 ### Requirement: Group page
-Each group SHALL have a page showing its title, description, progress, and members in order, each with its state (planned, planning, ready, in progress, complete, or archived), task progress, current section when active, and a link to its change page when it exists.
+Each group SHALL have a page showing its title, description, progress, and members in order, each with its state (planned, archived, or its phase when active), task progress, current section when active, and a link to its change page when it exists.
 
 #### Scenario: Open a group
 - **WHEN** the user clicks "Stargaze v1" on the home page
 - **THEN** the group page lists its members in file order with state, task progress, and links
 
 ### Requirement: Group tags on changes
-Every change row on the home page and every change page SHALL show a tag for each group the change belongs to, linking to that group's page. A change MAY belong to several groups.
+Every change page SHALL show a tag for each group the change belongs to, linking to that group's page. A change MAY belong to several groups.
 
 #### Scenario: Change in a group
 - **WHEN** `add-login` is a member of group `v1`
-- **THEN** its home row and change page show a `v1` tag linking to the group page
+- **THEN** its change page shows a `v1` tag linking to the group page
 
 ### Requirement: Tolerate an invalid groups file
 An unreadable or invalid groups file, a group without an id or title, or a duplicate group id SHALL produce a warning shown in the dashboard; valid groups SHALL still be shown and the rest of the dashboard SHALL be unaffected. Unknown keys SHALL be ignored.

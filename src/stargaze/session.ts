@@ -4,12 +4,15 @@ import { type Command, spawnArgs } from './command.js';
 import { AcpDriver } from './drivers/acp.js';
 import { ClaudeDriver } from './drivers/claude.js';
 import { CodexDriver } from './drivers/codex.js';
-import type {
-  AgentDriver,
-  DriverIO,
-  OpenPrompt,
-  PromptEntry,
-  SessionInfo,
+import {
+  addUsage,
+  type AgentDriver,
+  type DriverIO,
+  hasUsage,
+  type OpenPrompt,
+  type PromptEntry,
+  type SessionInfo,
+  type TurnUsage,
 } from './drivers/driver.js';
 
 /*
@@ -76,6 +79,8 @@ export type Entry = EntryBase &
         outcome: 'done' | 'stopped' | 'error';
         error?: string;
         cost?: number;
+        /** The tokens the agent reported for this turn; absent when it reported none. */
+        usage?: TurnUsage;
         requestId?: number;
       }
     | { kind: 'notice'; text: string }
@@ -98,6 +103,8 @@ export interface SessionSnapshot {
   permissionMode: string | null;
   startedAt: string | null;
   cost: number | null;
+  /** The tokens of every finished turn added up; null while no turn reported any. */
+  usage: TurnUsage | null;
   /** Why the session stopped or ended. */
   reason: string | null;
   /** Messages typed during a turn, waiting for it to end. */
@@ -150,6 +157,8 @@ export class AgentSession {
   private permissionMode: string | null = null;
   private startedAt: string | null = null;
   private cost: number | null = null;
+  private usage: TurnUsage | null = null;
+  private turnUsage: TurnUsage | null = null;
   private reason: string | null = null;
   private outbox: Outgoing[] = [];
   private currentRequest: number | undefined;
@@ -202,6 +211,7 @@ export class AgentSession {
       permissionMode: this.permissionMode,
       startedAt: this.startedAt,
       cost: this.cost,
+      usage: this.usage,
       reason: this.reason,
       waiting: this.outbox.length,
     };
@@ -327,6 +337,8 @@ export class AgentSession {
     this.agentVersion = null;
     this.permissionMode = null;
     this.cost = null;
+    this.usage = null;
+    this.turnUsage = null;
     this.reason = null;
     this.outbox = [];
     this.currentRequest = undefined;
@@ -342,6 +354,7 @@ export class AgentSession {
     if (info.sessionId !== undefined) this.sessionId = info.sessionId;
     if (info.version !== undefined) this.agentVersion = info.version;
     if (info.cost !== undefined) this.cost = info.cost;
+    if (info.usage !== undefined) this.turnUsage = hasUsage(info.usage) ? info.usage : null;
     if (info.permissionMode !== undefined && info.permissionMode !== this.permissionMode) {
       this.permissionMode = info.permissionMode;
       this.emit({ type: 'state', snapshot: this.status() });
@@ -441,6 +454,9 @@ export class AgentSession {
   private turnEnded(error?: string): void {
     const requestId = this.currentRequest;
     this.currentRequest = undefined;
+    const usage = this.turnUsage;
+    this.turnUsage = null;
+    if (usage) this.usage = addUsage(this.usage, usage);
     const outcome = this.interrupted ? 'stopped' : error !== undefined ? 'error' : 'done';
     if (outcome === 'error') this.lastError = error!;
     this.add({
@@ -448,6 +464,7 @@ export class AgentSession {
       outcome,
       ...(outcome === 'error' ? { error } : {}),
       ...(this.cost !== null ? { cost: this.cost } : {}),
+      ...(usage ? { usage } : {}),
       ...(requestId !== undefined ? { requestId } : {}),
     });
     this.interrupted = false;

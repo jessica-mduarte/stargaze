@@ -1,5 +1,5 @@
 import { createContext } from 'preact';
-import { useContext, useEffect, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { LiveData, type Connection, type Entry } from './live';
 import type { SessionSnapshot } from './types';
 
@@ -20,6 +20,14 @@ export function useApi<T>(path: string): Entry<T> {
     return live.subscribe(path, () => setEntry(live.get<T>(path)));
   }, [live, path]);
   return entry;
+}
+
+/** Like `useApi`, but keeps the last data while the response for another path loads. */
+export function useLatest<T>(path: string): { data: T | undefined; error: string | undefined } {
+  const { data, error } = useApi<T>(path);
+  const last = useRef<T | undefined>(undefined);
+  if (data) last.current = data;
+  return { data: last.current, error };
 }
 
 /** Whether the live update stream is connected. */

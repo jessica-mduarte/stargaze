@@ -128,18 +128,23 @@ export function readChange(
 
 /** What needs re-reading: everything, the main specs, the archive, or one active change. */
 /**
- * What a file change affects. `reviews:<id>` and `log:<id>` are a change's review state and
- * implementation log only, and `groups` is the groups file: the reader keeps none of them.
+ * What a file change affects. `reviews:<id>`, `log:<id>` and `gates:<id>` are a change's
+ * review state, implementation log and gate skips only, `groups` is the groups file,
+ * `gates` the gate settings and `usage` the recorded token use: the reader keeps none of
+ * them.
  */
 export type Scope =
   | '*'
   | 'specs'
   | 'history'
   | 'groups'
+  | 'gates'
   | 'requests'
+  | 'usage'
   | `change:${string}`
   | `reviews:${string}`
-  | `log:${string}`;
+  | `log:${string}`
+  | `gates:${string}`;
 
 /**
  * Keeps the project model in memory and re-reads only what a file change affects.
@@ -173,9 +178,12 @@ export class ProjectReader {
       [...scopes].filter(
         (scope) =>
           scope !== 'groups' &&
+          scope !== 'gates' &&
           scope !== 'requests' &&
+          scope !== 'usage' &&
           !scope.startsWith('reviews:') &&
-          !scope.startsWith('log:'),
+          !scope.startsWith('log:') &&
+          !scope.startsWith('gates:'),
       ),
     );
     if (wanted.size === 0) return;

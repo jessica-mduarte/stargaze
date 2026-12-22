@@ -1,16 +1,11 @@
-import type { ArtifactStatus, ChangeState, Warning } from '../api/types';
+import type { ArtifactStatus, Phase, Warning } from '../api/types';
 import { Icon } from '../theme/icons';
-import { ARTIFACT_STATES, CHANGE_STATES, StateMark, type StateLook } from '../theme/states';
+import { ARTIFACT_STATES, PHASE_STATES, StateMark, type StateLook } from '../theme/states';
 
 /*
  * Small building blocks shared by the pages. Colors come only from the theme's semantic
  * names, and states only from the state registry (theme/states.tsx).
  */
-
-/** How each change state is named, from the state registry. */
-export const STATE_LABELS = Object.fromEntries(
-  Object.entries(CHANGE_STATES).map(([state, look]) => [state, look.label]),
-) as Record<ChangeState, string>;
 
 /** Whole percent, rounded down so an unfinished list never shows 100%. */
 export function percent(completed: number, total: number): number {
@@ -49,8 +44,8 @@ export function ProgressBar({
   );
 }
 
-export function StateBadge({ state }: { state: ChangeState }) {
-  return <StateMark look={CHANGE_STATES[state]} />;
+export function PhaseBadge({ phase }: { phase: Phase }) {
+  return <StateMark look={PHASE_STATES[phase]} />;
 }
 
 export function ArtifactChips({ artifacts }: { artifacts: ArtifactStatus[] }) {

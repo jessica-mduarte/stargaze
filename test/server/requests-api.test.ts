@@ -1,4 +1,13 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  mkdirSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -124,7 +133,92 @@ test('while a wait process serves the queue, nothing goes to the inbox', async (
   expect(inbox.connections).toBe(1); // only the presence check
 });
 
+const approve = (change: string) =>
+  post(`/api/changes/${change}/reviews/decision`, {
+    scope: { type: 'change' },
+    status: 'approved',
+  });
+const setImplementGate = (enabled: boolean) => {
+  mkdirSync(join(root, 'openspec', '.stargaze'), { recursive: true });
+  writeFileSync(join(root, 'openspec', '.stargaze', 'gates.yaml'), `implement: ${enabled}\n`);
+};
+const skipRecords = (change: string) => {
+  const dir = join(root, 'openspec', 'changes', change, '.stargaze', 'gates');
+  return existsSync(dir)
+    ? readdirSync(dir).map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')))
+    : [];
+};
+
+test('spec scenario: an implement request without consent is refused and nothing is queued', async () => {
+  const { status, body } = await post('/api/requests', { kind: 'implement', change: 'add-export' });
+  expect(status).toBe(409);
+  expect(body).toMatchObject({ gate: 'implement', missing: ['The plan is not approved yet'] });
+  expect(body.error).toContain('The plan is not approved yet');
+  expect(readRequests(root)).toEqual([]);
+  expect(skipRecords('add-export')).toEqual([]);
+});
+
+test('spec scenario: with consent, the skip is recorded with its reason, then the request is queued', async () => {
+  const { status, body } = await post('/api/requests', {
+    kind: 'implement',
+    change: 'add-export',
+    continueAnyway: { reason: 'hotfix' },
+  });
+  expect(status).toBe(201);
+  expect(body).toMatchObject({ kind: 'implement', change: 'add-export', state: 'queued' });
+  expect(skipRecords('add-export')).toEqual([
+    {
+      gate: 'implement',
+      at: expect.any(String),
+      missing: ['The plan is not approved yet'],
+      reason: 'hotfix',
+    },
+  ]);
+  expect(events).toContainEqual(['gates:add-export']);
+  // The change now reads as having a skipped gate.
+  expect((await get('/api/changes/add-export')).body.gateSkipped).toBe(true);
+});
+
+test('an approved plan passes the implement gate with nothing recorded', async () => {
+  await approve('add-export');
+  const { status } = await post('/api/requests', { kind: 'implement', change: 'add-export' });
+  expect(status).toBe(201);
+  expect(skipRecords('add-export')).toEqual([]);
+});
+
+test('a disabled implement gate is never checked', async () => {
+  setImplementGate(false);
+  const { status } = await post('/api/requests', {
+    kind: 'implement',
+    change: 'add-export',
+    continueAnyway: { reason: 'ignored' },
+  });
+  expect(status).toBe(201);
+  expect(skipRecords('add-export')).toEqual([]);
+});
+
+test('only implement requests are gated', async () => {
+  for (const kind of ['verify', 'archive'] as const) {
+    expect((await post('/api/requests', { kind, change: 'add-export' })).status).toBe(201);
+  }
+  expect(
+    (await post('/api/requests', { kind: 'revise', change: 'add-export', text: 'x' })).status,
+  ).toBe(201);
+  expect(skipRecords('add-export')).toEqual([]);
+});
+
+test('continueAnyway is validated', async () => {
+  const bad = await post('/api/requests', {
+    kind: 'implement',
+    change: 'add-export',
+    continueAnyway: { reason: 5 },
+  });
+  expect(bad.status).toBe(400);
+  expect(readRequests(root)).toEqual([]);
+});
+
 test('implement can stop after a section of the change', async () => {
+  await approve('add-login');
   const { body } = await post('/api/requests', {
     kind: 'implement',
     change: 'add-login',

@@ -5,7 +5,7 @@ when it was checked off and which files changed for it, with line counts. It bui
 this on its own from the task checkboxes and git, so the agent spends no tokens on it.
 
 Open a change and click **Implementation log** to see its timeline, or use **Logs** in
-the top bar to search every change's log by task text, notes or file path (for example
+the sidebar to search every change's log by task text, notes or file path (for example
 `routes.ts`, to find each task that touched that file).
 
 ## What gets recorded
@@ -49,6 +49,26 @@ It prints one line (`add-login: note added to 2.1`). `<task>` is the task's numb
 its text for a task without one. Logging works without notes; nothing needs to be set up
 for it.
 
+## Token usage
+
+When a turn of a [dashboard session](actions.md) ends, Stargaze records the tokens the agent
+reported for it: input, output, and tokens read from and written to the cache. It never
+records or shows money, and it never estimates: a turn whose agent sent no numbers reads
+"not reported by this agent". Terminal sessions connected with `stargaze connect` are not
+recorded, because Stargaze does not see their turns.
+
+There are two places to see it:
+
+- **In the conversation:** turn on **Usage** at the top of the conversation panel. Each
+  finished turn then shows its tokens, such as `12.0k in · 1.5k out · 40.0k cached`, and the
+  top shows the session's totals. It is off until you turn it on, and your browser remembers
+  the choice.
+- **On the Logs page:** the **Usage** tab lists the totals per change and per session,
+  newest first, archived changes included. Filter it by change, or pick **No change** for
+  turns that were not about one, such as messages you typed.
+
+Cached tokens have their own number and are not part of the input.
+
 ## How Stargaze uses git
 
 Stargaze never changes your git state: no commits, branches, stash entries or staged
@@ -76,6 +96,10 @@ openspec/changes/<change>/.stargaze/log.jsonl
 - `openspec archive` moves it along with the change, and the archived change's page
   still shows its log (read-only).
 - If a line gets damaged, the dashboard skips it with a warning and shows the rest.
+
+Token use is stored the same way, one line per turn: in the change's
+`.stargaze/usage.jsonl` when the turn came from a request about that change, otherwise in
+`openspec/.stargaze/usage.jsonl`.
 
 The log files show up in `git status`, so they are versioned with your project like the
 plan they belong to. If you would rather not commit them, add `.stargaze/` to your

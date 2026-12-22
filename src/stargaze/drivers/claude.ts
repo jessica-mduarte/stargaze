@@ -1,6 +1,13 @@
 import type { Entry, Question } from '../session.js';
 import { permissionSummary, suggestionLabel, toolLine } from '../tool-summary.js';
-import type { AgentDriver, AnswerResult, DriverIO, OpenPrompt } from './driver.js';
+import {
+  type AgentDriver,
+  type AnswerResult,
+  type DriverIO,
+  isRecord,
+  type OpenPrompt,
+  tokenCount,
+} from './driver.js';
 import type { PromptAnswer } from '../session.js';
 
 /*
@@ -58,6 +65,7 @@ interface Line {
   };
   response?: { subtype?: string; request_id?: string; response?: Record<string, unknown> };
   total_cost_usd?: unknown;
+  usage?: unknown;
   is_error?: unknown;
   result?: unknown;
 }
@@ -65,6 +73,36 @@ interface Line {
 interface PromptData {
   input: Record<string, unknown>;
   suggestions: unknown[];
+}
+
+/** Prompts that are the user's decision each time, never a tool to trust for the session. */
+const ALWAYS_ASK = ['AskUserQuestion', 'ExitPlanMode'];
+
+/**
+ * The agent's own suggestions plus one that allows the whole tool until the session ends,
+ * unless the agent already offers exactly that. Nothing is saved to a settings file.
+ */
+function withSessionAllow(tool: string, suggestions: unknown[]): unknown[] {
+  if (ALWAYS_ASK.includes(tool)) return suggestions;
+  const offered = suggestions.some(
+    (item) =>
+      isRecord(item) &&
+      item.type === 'addRules' &&
+      item.behavior === 'allow' &&
+      item.destination === 'session' &&
+      Array.isArray(item.rules) &&
+      item.rules.some((rule) => isRecord(rule) && rule.toolName === tool && !rule.ruleContent),
+  );
+  if (offered) return suggestions;
+  return [
+    ...suggestions,
+    {
+      type: 'addRules',
+      rules: [{ toolName: tool }],
+      behavior: 'allow',
+      destination: 'session',
+    },
+  ];
 }
 
 const blocks = (content: unknown): Block[] => (Array.isArray(content) ? (content as Block[]) : []);
@@ -241,9 +279,12 @@ export class ClaudeDriver implements AgentDriver {
     }
     const tool = String(request.tool_name ?? 'tool');
     const input = request.input ?? {};
-    const suggestions = Array.isArray(request.permission_suggestions)
-      ? (request.permission_suggestions as unknown[])
-      : [];
+    const suggestions = withSessionAllow(
+      tool,
+      Array.isArray(request.permission_suggestions)
+        ? (request.permission_suggestions as unknown[])
+        : [],
+    );
     const questions =
       tool === 'AskUserQuestion' && Array.isArray(input.questions)
         ? (input.questions as Question[])
@@ -270,9 +311,20 @@ export class ClaudeDriver implements AgentDriver {
 
   private onResult(message: Line): void {
     this.toolLines.clear();
+    const usage = message.usage;
     this.io.info({
       ...(message.session_id ? { sessionId: message.session_id } : {}),
       ...(typeof message.total_cost_usd === 'number' ? { cost: message.total_cost_usd } : {}),
+      ...(isRecord(usage)
+        ? {
+            usage: {
+              input: tokenCount(usage.input_tokens),
+              output: tokenCount(usage.output_tokens),
+              cacheRead: tokenCount(usage.cache_read_input_tokens),
+              cacheWrite: tokenCount(usage.cache_creation_input_tokens),
+            },
+          }
+        : {}),
     });
     const failed = message.is_error === true || message.subtype !== 'success';
     this.io.turnEnded(failed ? String(message.result ?? message.subtype ?? 'error') : undefined);

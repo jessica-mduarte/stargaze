@@ -1,0 +1,28 @@
+{
+  "id": "2026-12-22T13-06-47-087Z-bc848a",
+  "scope": {
+    "type": "change"
+  },
+  "status": "approved",
+  "requestedBy": "user",
+  "requestedAt": "2026-12-22T13:06:47.087Z",
+  "decidedAt": "2026-12-22T13:06:47.087Z",
+  "comments": [],
+  "files": [
+    {
+      "path": "proposal.md",
+      "sha256": "4956bce96ee5924b31d016214f2724537618d59a7e3d46cf1877c289e47ba3c3",
+      "content": "# Proposal\n\n## Why\n\nIn a dashboard session, Claude Code asks for permission on every shell command. Its own suggestions often cover only one path or command (for example, a `Read` rule for one folder), so a user who trusts the agent with PowerShell or Bash for this session still has to click Allow on every command. In the terminal they can choose to stop being asked; the dashboard should offer the same.\n\n## What Changes\n\n- On a Claude Code permission prompt, the dashboard adds one choice: **\"Allow, and always allow <tool> for this session\"**, for example PowerShell or Bash.\n  - Choosing it allows this call and tells the agent to allow that tool until the session ends. Nothing is saved to a settings file.\n  - It is added only when the agent's own suggestions do not already offer the same rule.\n  - It is not added to agent questions or to the plan-exit prompt.\n- Codex already offers a for-session choice, and ACP agents offer their own allow-always option. Both stay as they are.\n- Stargaze still never answers a prompt by itself: the user picks the choice, and the agent then stops asking.\n\n## Capabilities\n\n### New Capabilities\n\nNone.\n\n### Modified Capabilities\n\n- `agent-session`: the permission choices gain \"allow this tool for the session\" for Claude Code prompts.\n\n## Impact\n\n- **Code:** `src/stargaze/drivers/claude.ts` (an extra suggestion on `can_use_tool` prompts) and its tests. The prompt card in `web/src/components/session.tsx` already renders each suggestion as its own button, so the page needs no change.\n- **Depends on:** nothing new. Planned to be applied right after `add-workflow-phases`. Later, `add-phase-permissions` will add its own automatic allow rules per phase; this choice stays the user's manual shortcut.\n- **Lightweightness:** nothing is affected: no dependency, asset or background work.\n"
+    },
+    {
+      "path": "specs/agent-session/spec.md",
+      "sha256": "5b5e10d36ee7462a29ca5574f16a109ffec3b626fab6acba61dc3f0b022e5b66",
+      "content": "# Spec Delta\n\n## ADDED Requirements\n\n### Requirement: Allow a tool for the session\nFor a Claude Code permission prompt about a tool, the dashboard SHALL offer \"Allow, and always allow <tool> for this session\" besides the agent's own choices, unless one of those already allows the whole tool for the session. Choosing it SHALL allow the call and ask the agent to allow that tool until the session ends, saving nothing to a settings file. It SHALL NOT be offered for agent questions or the plan-exit prompt.\n\n#### Scenario: Trust PowerShell for the session\n- **WHEN** Claude Code asks to run a PowerShell command and the user chooses \"Allow, and always allow PowerShell for this session\"\n- **THEN** the command runs, and later PowerShell commands in that session run without a prompt\n\n#### Scenario: Ends with the session\n- **WHEN** the user chose that option, then stops the session and starts a new one\n- **THEN** the first PowerShell command of the new session asks for permission again\n\n#### Scenario: Nothing saved\n- **WHEN** the user chooses \"Allow, and always allow Bash for this session\"\n- **THEN** no settings file in the project or the user's home is created or changed\n\n#### Scenario: Agent already offers it\n- **WHEN** Claude Code's own suggestions already include always allowing PowerShell for the session\n- **THEN** that choice is shown once, not twice\n\n#### Scenario: Agent question\n- **WHEN** Claude Code asks the user a question with options\n- **THEN** no \"allow for this session\" choice is shown\n\n#### Scenario: Other agents\n- **WHEN** Codex or an ACP agent asks for permission\n- **THEN** the dashboard shows the choices that agent offers, as before, with nothing added\n"
+    },
+    {
+      "path": "tasks.md",
+      "sha256": "f0c8847becadc8fed5c23d85f9ef9b288ae79580e1927b4d0305fc1ddc026b34",
+      "content": "# Tasks\n\n## 1. Claude driver\n\n- [ ] 1.1 In `src/stargaze/drivers/claude.ts`, append `{ type: 'addRules', rules: [{ toolName: <tool> }], behavior: 'allow', destination: 'session' }` to a `can_use_tool` prompt's suggestions (so it goes through the existing `updatedPermissions` path and gets its label from `suggestionLabel`), except for `AskUserQuestion` and `ExitPlanMode` and when an agent suggestion already adds that same tool-wide allow rule for the session; verify `test/stargaze/agent-drivers.test.ts` checks the added choice, the no-duplicate case, the question case, and that choosing it sends `updatedPermissions` with that rule\n- [ ] 1.2 Teach `test/stargaze/fake-claude.mjs` to honour a session allow rule (later calls of that tool are not prompted), and verify a session test where the second PowerShell call runs without a prompt, and a restarted session prompts again\n\n## 2. Check\n\n- [ ] 2.1 Run `npm run lint`, `npm test` and `npm run build`, then start a real dashboard session on this repo, choose \"Allow, and always allow PowerShell for this session\" on the first PowerShell prompt, and confirm the next PowerShell command runs without a prompt and that no `.claude/settings*.json` file changed\n- [ ] 2.2 Update the permission prompts part of `docs/actions.md` with the new choice, and verify `test/docs.test.ts` passes\n"
+    }
+  ]
+}

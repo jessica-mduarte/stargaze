@@ -2,6 +2,7 @@ import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useState } from 'preact/hooks';
 import { useApi } from '../api/hooks';
 import type { AgentId, AgentsResponse } from '../api/types';
+import { readStored, store } from '../stored';
 
 /*
  * The agent choice (add-agent-choice D3): the installed agents come from `/api/agents`, and
@@ -51,14 +52,6 @@ const AgentChoiceContext = createContext<AgentChoice>({
 
 export const useAgentChoice = () => useContext(AgentChoiceContext);
 
-function readStored(folder: string): string | null {
-  try {
-    return localStorage.getItem(agentKey(folder));
-  } catch {
-    return null;
-  }
-}
-
 export function AgentChoiceProvider({
   folder,
   children,
@@ -67,14 +60,10 @@ export function AgentChoiceProvider({
   children: ComponentChildren;
 }) {
   const agents = useApi<AgentsResponse>('/api/agents').data?.agents;
-  const [stored, setStored] = useState(() => readStored(folder));
+  const [stored, setStored] = useState(() => readStored(agentKey(folder)));
   const choose = (id: AgentId) => {
     setStored(id);
-    try {
-      localStorage.setItem(agentKey(folder), id);
-    } catch {
-      // A browser that refuses storage keeps the choice until the page reloads.
-    }
+    store(agentKey(folder), id);
   };
   const chosen = agents ? pickAgent(agents, stored) : null;
   return (

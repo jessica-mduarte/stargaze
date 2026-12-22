@@ -40,11 +40,11 @@ In both color modes, body text SHALL have a contrast ratio of at least 4.5:1 aga
 - **THEN** every pair meets the required ratio
 
 ### Requirement: Consistent state presentation
-Each state the dashboard shows (change state, group member state, artifact status, delta operation, review state, log entry label) SHALL be presented with the same color, icon, and text label on every page, and SHALL never be conveyed by color alone.
+Each state the dashboard shows (change phase, group member state, artifact status, delta operation, review state, log entry label) SHALL be presented with the same color, icon, and text label on every page, and SHALL never be conveyed by color alone.
 
 #### Scenario: Same state on two pages
-- **WHEN** the change `add-login` is in progress
-- **THEN** its state badge has the same color, icon, and label on the home page and on its change page
+- **WHEN** the change `add-login` is in phase Applying
+- **THEN** its phase badge has the same color, icon, and label on the home page and on its change page
 
 #### Scenario: Without color
 - **WHEN** the dashboard is viewed in grayscale
@@ -72,14 +72,22 @@ All fonts, icons, and images SHALL be served by the local Stargaze server; the d
 - **THEN** every page shows its fonts, icons, and logo correctly
 
 ### Requirement: Persistent navigation
-Every page SHALL show navigation to the home page, specs, history, and logs, with the current section marked.
+Every page SHALL show navigation to the home page, specs, history, logs, and the project page, with the current section marked. In wide windows the sections SHALL be in a sidebar that stays in view while the page scrolls. In windows narrower than 1024 px they SHALL be in a menu opened from the top bar.
 
 #### Scenario: On the specs page
 - **WHEN** the user opens the specs page
 - **THEN** the navigation is visible and marks Specs as the current section
 
+#### Scenario: On the project page
+- **WHEN** the user opens the project page
+- **THEN** the navigation marks Project as the current section
+
+#### Scenario: Narrow window
+- **WHEN** the window is 640 px wide and the user opens the menu and chooses History
+- **THEN** the history page opens and the menu closes
+
 ### Requirement: Location breadcrumbs
-Change pages and document pages SHALL show a breadcrumb trail (project › change › document) in which each earlier level links back to its page.
+Change pages and document pages SHALL show a breadcrumb trail (Home › change › document, or History › change › document when archived) in which each earlier level links back to its page.
 
 #### Scenario: Back from a document
 - **WHEN** the user is reading `design.md` of `add-login` and clicks `add-login` in the breadcrumb

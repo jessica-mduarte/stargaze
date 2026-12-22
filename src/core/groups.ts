@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Node } from 'yaml';
 import type { ChangeModel } from './project.js';
 import { OPENSPEC_DIR } from './root.js';
-import type { ChangeState } from './state.js';
+import { derivePhase, type Phase } from './phase.js';
 import type { ReaderWarning } from './warnings.js';
 
 /*
@@ -137,8 +137,20 @@ export function parseGroups(text: string): {
   return { groups, warnings };
 }
 
-/** A member's state: the change's own state, `archived`, or `planned` when it does not exist yet. */
-export type MemberState = ChangeState | 'archived' | 'planned';
+/** A member's state: the change's phase, `archived`, or `planned` when it does not exist yet. */
+export type MemberState = Phase | 'archived' | 'planned';
+
+/** The phase of an active change; the server passes one that knows the review state. */
+export type PhaseLookup = (change: ChangeLike) => Phase;
+
+/** The phase from files alone, as if the change were never reviewed. */
+export const phaseWithoutReview: PhaseLookup = (change) =>
+  derivePhase(change.state, change.progress, 'none');
+
+/** Members that count as done: ready to archive or archived. */
+function isDone(state: MemberState): boolean {
+  return state === 'ready-to-archive' || state === 'archived';
+}
 
 export interface GroupMember {
   /** The name as the groups file lists it. */
@@ -150,13 +162,13 @@ export interface GroupMember {
   progress: { completed: number; total: number } | null;
   /** Section of the change's current task, for active changes. */
   currentSection: string | null;
-  /** The first member, in order, that is neither complete nor archived. */
+  /** The first member, in order, that is neither ready to archive nor archived. */
   current: boolean;
 }
 
 export interface ResolvedGroup extends GroupDefinition {
   members: GroupMember[];
-  /** Members that are complete or archived. */
+  /** Members that are ready to archive or archived. */
   done: number;
   /** Combined task counts of the members that have tasks. */
   tasks: { completed: number; total: number };
@@ -177,6 +189,7 @@ type ChangeLike = Pick<
 export function resolveGroups(
   groups: readonly GroupDefinition[],
   project: { changes: readonly ChangeLike[]; archived: readonly ChangeLike[] },
+  phaseOf: PhaseLookup = phaseWithoutReview,
 ): ResolvedGroup[] {
   const active = new Map(project.changes.map((change) => [change.id, change]));
   const archived = new Map<string, ChangeLike>();
@@ -193,8 +206,12 @@ export function resolveGroups(
     let current: string | null = null;
     const members = group.changes.map((name): GroupMember => {
       const change = active.get(name) ?? archived.get(name) ?? null;
-      const state: MemberState = !change ? 'planned' : change.archived ? 'archived' : change.state;
-      const isCurrent = current === null && state !== 'complete' && state !== 'archived';
+      const state: MemberState = !change
+        ? 'planned'
+        : change.archived
+          ? 'archived'
+          : phaseOf(change);
+      const isCurrent = current === null && !isDone(state);
       if (isCurrent) current = name;
       return {
         name,
@@ -211,8 +228,7 @@ export function resolveGroups(
     return {
       ...group,
       members,
-      done: members.filter((member) => member.state === 'complete' || member.state === 'archived')
-        .length,
+      done: members.filter((member) => isDone(member.state)).length,
       tasks: {
         completed: members.reduce((sum, member) => sum + (member.progress?.completed ?? 0), 0),
         total: members.reduce((sum, member) => sum + (member.progress?.total ?? 0), 0),
@@ -241,11 +257,12 @@ export interface GroupsOverview {
 export function readGroups(
   root: string,
   project: { changes: readonly ChangeLike[]; archived: readonly ChangeLike[] },
+  phaseOf?: PhaseLookup,
 ): GroupsOverview {
   const loaded = loadGroups(root);
   return {
     exists: loaded.exists,
-    groups: resolveGroups(loaded.groups, project),
+    groups: resolveGroups(loaded.groups, project, phaseOf),
     warnings: loaded.warnings,
   };
 }

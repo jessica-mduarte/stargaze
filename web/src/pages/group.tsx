@@ -24,7 +24,7 @@ export function GroupPage({ id }: { id: string }) {
   return (
     <div class="flex flex-col gap-6">
       <header class="flex flex-col gap-2">
-        <Breadcrumbs items={[{ label: 'Changes', href: '/' }, { label: data.title }]} />
+        <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: data.title }]} />
         <h1 class="text-2xl font-semibold">{data.title}</h1>
         {data.description && <p class="text-text-muted">{data.description}</p>}
         <p class="text-sm text-text-muted" data-group-progress>

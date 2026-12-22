@@ -9,12 +9,12 @@ import {
   type ReadOptions,
   type Scope,
 } from '../core/project.js';
-import { groupsOf, readGroups } from '../core/groups.js';
+import { groupsOf, phaseWithoutReview, readGroups, type PhaseLookup } from '../core/groups.js';
 import { OPENSPEC_DIR } from '../core/root.js';
 import { healthProblems } from '../core/health.js';
 import { readDocument } from './documents.js';
 import {
-  changeReview,
+  changeStatus,
   commentFromPage,
   decideFromPage,
   readJsonBody,
@@ -28,7 +28,9 @@ import { watchProject, type ProjectWatcher, type WatchOptions } from './watcher.
 import { findGitProject } from '../stargaze/git-checkpoint.js';
 import { LogService } from '../stargaze/log-service.js';
 import { readChangeLog, searchLogs } from './logs.js';
-import { agentStatus, createFromPage, existingRequest, listRequests } from './requests.js';
+import { agentStatus, existingRequest, listRequests, parseNewRequest } from './requests.js';
+import { parseContinueAnyway, parseGateSettings, passGate } from './gates.js';
+import { readGateSettings, writeGateSettings } from '../stargaze/gates.js';
 import { deliverQueued } from '../stargaze/dispatch.js';
 import type { Command } from '../stargaze/command.js';
 import { findOpenSpecCli, type OpenSpecCli } from '../stargaze/openspec-cli.js';
@@ -39,7 +41,9 @@ import { AGENTS, type AgentId, findAgent, installedAgents } from '../stargaze/ag
 import { runArchive } from './archive.js';
 import { runInit } from './setup.js';
 import { runValidate } from './validate.js';
-import { cancelRequest, readRequest } from '../stargaze/requests.js';
+import { usageOverview } from './usage.js';
+import { recordSessionUsage } from '../stargaze/usage.js';
+import { cancelRequest, createRequest, readRequest } from '../stargaze/requests.js';
 
 /** Loopback only: the dashboard is never reachable from another machine. */
 export const HOST = '127.0.0.1';
@@ -158,13 +162,23 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
     for (const listener of listeners) listener(scopes);
   };
 
+  /** An active change's phase, which needs its review state. */
+  const phaseOf: PhaseLookup = (member) => {
+    const change = reader.model.changes.find((candidate) => candidate.id === member.id);
+    return change ? changeStatus(options.root, change).phase : phaseWithoutReview(member);
+  };
   /** The groups file, read on each request: one small file, so it is always current. */
-  const groups = () => readGroups(options.root, reader.model);
+  const groups = (lookup: PhaseLookup = phaseOf) => readGroups(options.root, reader.model, lookup);
   /** A change with the ids of the groups it belongs to, and its spec impact for the split hint. */
   const withGroups = (change: ChangeModel) => ({
     ...change,
     groups: groupsOf(groups().groups, change.id),
     impact: specImpact(change),
+  });
+  /** An active change for its page: with groups, impact, phase, gates and skip mark. */
+  const activeChange = (change: ChangeModel) => ({
+    ...withGroups(change),
+    ...changeStatus(options.root, change),
   });
 
   const findChange = (list: ChangeModel[], id: string | undefined) => {
@@ -265,7 +279,12 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       }
     })
     .get('/api/project', ({ res }) => {
-      const all = groups().groups;
+      const statuses = new Map(
+        reader.model.changes.map((change) => [change.id, changeStatus(options.root, change)]),
+      );
+      const all = groups(
+        (member) => statuses.get(member.id)?.phase ?? phaseWithoutReview(member),
+      ).groups;
       sendJson(res, 200, {
         name: reader.model.name,
         store: reader.model.store,
@@ -273,7 +292,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         summary: reader.model.summary,
         changes: reader.model.changes.map((change) => ({
           ...listItem(change),
-          ...changeReview(options.root, change),
+          ...statuses.get(change.id)!,
           groups: groupsOf(all, change.id),
           impact: specImpact(change),
         })),
@@ -290,7 +309,7 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       sendJson(res, 200, group);
     })
     .get('/api/changes/:id', ({ res, params }) =>
-      sendJson(res, 200, withGroups(findChange(reader.model.changes, params.id))),
+      sendJson(res, 200, activeChange(findChange(reader.model.changes, params.id))),
     )
     .get('/api/changes/:id/reviews', ({ res, params }) =>
       sendJson(res, 200, readReviews(options.root, findChange(reader.model.changes, params.id))),
@@ -322,6 +341,17 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         ),
       ),
     )
+    .get('/api/usage', ({ res, url }) =>
+      sendJson(
+        res,
+        200,
+        usageOverview(
+          options.root,
+          [...reader.model.changes, ...reader.model.archived],
+          url.searchParams.get('change') || null,
+        ),
+      ),
+    )
     .get('/api/agent', async ({ res }) =>
       sendJson(res, 200, await agentStatus(options.root, options.home)),
     )
@@ -329,9 +359,15 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       sendJson(res, 200, listRequests(options.root, url.searchParams.get('change') || null)),
     )
     .post('/api/requests', async ({ req, res }) => {
-      const created = createFromPage(options.root, await readJsonBody(req), (id) =>
-        findChange(reader.model.changes, id),
-      );
+      const body = await readJsonBody(req);
+      const request = parseNewRequest(body, (id) => findChange(reader.model.changes, id));
+      if (request.kind === 'implement') {
+        const change = findChange(reader.model.changes, request.change!);
+        if (passGate(options.root, change, 'implement', parseContinueAnyway(body))) {
+          refresh([`gates:${change.id}`]);
+        }
+      }
+      const created = createRequest(options.root, request);
       await deliver();
       sendJson(res, 201, readRequest(options.root, created.id) ?? created);
     })
@@ -373,6 +409,9 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         session.subscribe((event) => {
           for (const listener of sessionListeners) listener(event);
         });
+        recordSessionUsage(options.root, session, (error) =>
+          console.error(`Token use was not recorded: ${(error as Error).message}`),
+        );
         completeSessionRequests(options.root, (listener) => session!.subscribe(listener));
       }
       session.start({ agent, command });
@@ -403,8 +442,15 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
       sendJson(res, 200, { ok: true });
     })
     .get('/api/cli', ({ res }) => sendJson(res, 200, { available: openspecCli() !== null }))
-    .post('/api/changes/:id/archive', async ({ res, params }) => {
+    .get('/api/gates', ({ res }) => sendJson(res, 200, readGateSettings(options.root)))
+    .post('/api/gates', async ({ req, res }) => {
+      const settings = writeGateSettings(options.root, parseGateSettings(await readJsonBody(req)));
+      refresh(['gates']);
+      sendJson(res, 200, settings);
+    })
+    .post('/api/changes/:id/archive', async ({ req, res, params }) => {
       const change = findChange(reader.model.changes, params.id);
+      const consent = parseContinueAnyway(await readOptionalJsonBody(req));
       const cli = openspecCli();
       if (!cli) {
         throw new HttpError(
@@ -413,6 +459,8 @@ export function createStargazeServer(options: ServerOptions): StargazeServer {
         );
       }
       if (cliRunning) throw new HttpError(409, 'An OpenSpec action is already running');
+      // The skip record is written inside the change folder, so the archive moves it too.
+      passGate(options.root, change, 'archive', consent);
       cliRunning = true;
       try {
         const result = await runArchive(options.root, change.id, cli, options.cliTimeoutMs);
@@ -551,7 +599,10 @@ function serveStatic(webDir: string, token: string, { res, params }: RouteContex
   try {
     real = realpathSync(join(webDir, requested));
   } catch {
-    throw new HttpError(404, 'Not found');
+    // A page address such as /changes/<id> is a route of the app, not a file: give the app's
+    // page so the client router can show it. Paths with an extension stay 404.
+    if (extname(requested) !== '') throw new HttpError(404, 'Not found');
+    real = realpathSync(join(webDir, 'index.html'));
   }
   if (!real.startsWith(realBase + sep) || !statSync(real).isFile()) {
     throw new HttpError(404, 'Not found');

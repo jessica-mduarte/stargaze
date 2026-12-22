@@ -1,7 +1,16 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { createStargazeServer, HOST, type StargazeServer } from '../../src/server/server.js';
 import { requestsDir } from '../../src/stargaze/requests.js';
 
@@ -17,7 +26,14 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'stargaze-archive-api-'));
   scripts = mkdtempSync(join(tmpdir(), 'stargaze-fake-openspec-'));
   cpSync(join(FIXTURES, 'sample'), root, { recursive: true });
+  // The CLI tests below are about running the archive; the gate tests turn it back on.
+  setArchiveGate(false);
 });
+
+function setArchiveGate(enabled: boolean) {
+  mkdirSync(join(root, 'openspec', '.stargaze'), { recursive: true });
+  writeFileSync(join(root, 'openspec', '.stargaze', 'gates.yaml'), `archive: ${enabled}\n`);
+}
 
 afterEach(async () => {
   await stargaze?.close();
@@ -47,10 +63,15 @@ async function start(body: string | null, cliTimeoutMs?: number) {
   base = `http://${HOST}:${await stargaze.listen(0)}`;
 }
 
-const archive = async (change = 'add-login') => {
+const archive = async (change = 'add-login', body?: unknown) => {
   const response = await fetch(`${base}/api/changes/${encodeURIComponent(change)}/archive`, {
     method: 'POST',
-    headers: { Origin: base, 'X-Stargaze-Token': stargaze!.token },
+    headers: {
+      Origin: base,
+      'X-Stargaze-Token': stargaze!.token,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return { status: response.status, body: await response.json() };
 };
@@ -108,6 +129,61 @@ test('a second action while one runs is refused', async () => {
   expect(second.status).toBe(409);
   expect(second.body.error).toBe('An OpenSpec action is already running');
   expect((await first).body.ok).toBe(true);
+});
+
+describe('archive gate', () => {
+  beforeEach(() => setArchiveGate(true));
+
+  test('without consent, a closed gate refuses with what is missing and runs nothing', async () => {
+    await start(SUCCESS);
+    const { status, body } = await archive();
+    expect(status).toBe(409);
+    expect(body).toMatchObject({
+      gate: 'archive',
+      missing: ['7 tasks are not done', 'The plan is not approved yet'],
+    });
+    expect(existsSync(join(scripts, 'args.json'))).toBe(false);
+    expect(existsSync(join(root, 'openspec', 'changes', 'add-login', '.stargaze', 'gates'))).toBe(
+      false,
+    );
+  });
+
+  test('with consent, the skip is recorded and ends up in the archived change folder', async () => {
+    await start(SUCCESS);
+    const { status, body } = await archive('add-login', {
+      continueAnyway: { reason: 'tracked in the PR' },
+    });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ ok: true, archivedAs: '2026-12-17-add-login' });
+    const gates = join(
+      root,
+      'openspec',
+      'changes',
+      'archive',
+      '2026-12-17-add-login',
+      '.stargaze',
+      'gates',
+    );
+    const [file, ...rest] = readdirSync(gates);
+    expect(rest).toEqual([]);
+    expect(file).toMatch(/^\d{4}-\d{2}-\d{2}T[\d-]+Z-archive\.json$/);
+    expect(JSON.parse(readFileSync(join(gates, file!), 'utf8'))).toMatchObject({
+      gate: 'archive',
+      missing: ['7 tasks are not done', 'The plan is not approved yet'],
+      reason: 'tracked in the PR',
+    });
+  });
+
+  test('a disabled gate archives directly and records nothing', async () => {
+    setArchiveGate(false);
+    await start(SUCCESS);
+    expect((await archive()).body.ok).toBe(true);
+    expect(
+      existsSync(
+        join(root, 'openspec', 'changes', 'archive', '2026-12-17-add-login', '.stargaze', 'gates'),
+      ),
+    ).toBe(false);
+  });
 });
 
 test('without the CLI the action is unavailable and names the terminal command', async () => {

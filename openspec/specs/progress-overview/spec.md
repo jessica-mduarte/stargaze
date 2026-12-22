@@ -7,26 +7,26 @@ Gives the user an at-a-glance view of where every OpenSpec change stands — pla
 ## Requirements
 
 ### Requirement: Project summary
-The home page SHALL show the project name and a one-line summary: the number of active changes, overall task completion across active changes, the number of main specs and requirements, and the number of archived changes. Counts of active changes by state SHALL be shown in the heading of each state block of the change list.
+The home page SHALL show a one-line summary: the number of active changes, overall task completion across active changes, the number of main specs and requirements, and the number of archived changes. The project name SHALL be shown in the header of every page.
 
 #### Scenario: Open the home page
-- **WHEN** the project has 3 active changes (1 planning, 2 in progress) with 5 of 16 tasks done, and 5 archived changes
-- **THEN** the summary line reads "3 active changes · 5 of 16 tasks done (31%) · … · 5 archived", the "In progress" block heading shows 2 and the "Planning" block heading shows 1
+- **WHEN** the project has 3 active changes (1 planning, 2 applying) with 5 of 16 tasks done, and 5 archived changes
+- **THEN** the summary line reads "3 active changes · 5 of 16 tasks done (31%) · … · 5 archived"
 
 #### Scenario: No tasks yet
 - **WHEN** the active changes have no tasks
 - **THEN** the summary line says "no tasks yet" instead of a percentage
 
 ### Requirement: Active change list
-The home page SHALL list active changes in one block per state, in the order in progress, ready, planning, complete, leaving out empty blocks. Each block SHALL have a heading with the state and its count, one plain sentence explaining the state, and a table with the columns Change, Now working on, Tasks, Impact on specs and Documents. Within a block, changes SHALL be listed most recently modified first.
+The home page SHALL list active changes in a Changes window whose heading shows how many are active. Changes SHALL be in workflow order (Planning, In review, Approved, Applying, Ready to archive), and within a phase most recently modified first. A long list SHALL scroll inside the window.
 
 #### Scenario: Change in progress
-- **WHEN** `add-login` has 4 of 10 tasks complete, all four artifacts done, and its current task in `2. Server`
-- **THEN** its row is in the "In progress" block and shows "2. Server", "4/10", a 40% progress bar and "4 of 4 written"
+- **WHEN** `add-login` is Applying with 4 of 10 tasks complete
+- **THEN** its row shows "add-login", the Applying badge and "4 of 10 tasks done"
 
 #### Scenario: Block order
-- **WHEN** the project has one change in each state
-- **THEN** the blocks appear as in progress, ready, planning, complete
+- **WHEN** the project has one change in each phase
+- **THEN** the rows appear as Planning, In review, Approved, Applying, Ready to archive
 
 ### Requirement: Change detail page
 Each change SHALL have a page showing its artifacts in schema order with status and dependencies, its tasks grouped by section with checkbox states (including in-progress markers), its delta specs by operation, and links to its documents.
@@ -47,11 +47,11 @@ The change page SHALL highlight the first task marked in progress, or else the f
 - **THEN** 1.3 is highlighted as the current task
 
 ### Requirement: Section progress
-The change page SHALL show each task section with its own progress bar and completed/total count, marking finished sections as complete and the section that contains the current task as current. Each row in the home page change list SHALL show the name of its current section.
+The change page SHALL show each task section with its own progress bar and completed/total count, marking finished sections as complete and the section that contains the current task as current.
 
 #### Scenario: Change in its second section
 - **WHEN** `add-login` has `1. Setup` at 3/3 and `2. Server` at 1/4 with task 2.2 unchecked
-- **THEN** the change page shows `1. Setup` as complete with a full bar, `2. Server` as current with a 25% bar, and the home row shows "2. Server"
+- **THEN** the change page shows `1. Setup` as complete with a full bar and `2. Server` as current with a 25% bar
 
 ### Requirement: Specs list
 The dashboard SHALL provide a specs page listing every main spec with its purpose and requirement count, and for each spec the active changes that touch it.
@@ -68,41 +68,56 @@ The dashboard SHALL provide a history page listing archived changes, newest arch
 - **THEN** its documents and tasks are shown as they were archived
 
 ### Requirement: Empty and warning states
-The dashboard SHALL show guidance when the project has no changes: while the steering is missing it offers the onboarding questionnaire, otherwise it explains how to start a first change. Project-level reader warnings SHALL be listed above the change list. A change's reader warnings SHALL be collapsed behind a "⚠ N problems" button in its row, which expands them under the row.
+The dashboard SHALL show guidance when the project has no changes: while the steering is missing it offers the onboarding questionnaire, otherwise it explains how to start a first change. Project-level reader warnings SHALL be listed above the change list. A change with reader warnings SHALL show their number as a "⚠ N problems" badge in its row, and its change page SHALL list them.
 
 #### Scenario: New project
 - **WHEN** the project has no changes, no specs and no steering
-- **THEN** the home page offers the onboarding questionnaire instead of showing an empty table
+- **THEN** the home page offers the onboarding questionnaire, and the Changes window says "No active changes."
 
 #### Scenario: Change with a warning
-- **WHEN** `add-login/tasks.md` has an unreadable checkbox line
-- **THEN** the `add-login` row shows "⚠ 1 problem", and pressing it shows the warning under the row; rows without warnings show no button
+- **WHEN** the `.openspec.yaml` of `add-login` has an invalid `skip_specs` value
+- **THEN** the `add-login` row shows "⚠ 1 problem", opening the row shows the warning on the change page, and rows without warnings show no badge
 
 ### Requirement: Spec impact per change
-Each active change SHALL carry its impact on the specs: the number of specs its deltas touch and the number of requirements it adds, modifies, removes and renames. The home page SHALL show the impact as a size with a three-step mark and a plain detail line. The size is based on the requirements touched (added + modified + removed + renamed): 0 is None, 1–3 Small, 4–9 Medium, 10 or more Large.
+Each active change SHALL carry its impact on the specs: the number of specs its deltas touch and the number of requirements it adds, modifies, removes and renames. The impact SHALL have a size based on the requirements touched (added + modified + removed + renamed): 0 is None, 1–3 Small, 4–9 Medium, 10 or more Large. The home page SHALL show the size with a three-step mark and a plain detail line.
 
 #### Scenario: Medium impact
 - **WHEN** `add-login` adds 3 requirements and modifies 2 in one spec
-- **THEN** its row shows the size Medium with two of three marks filled, and the detail "3 added, 2 changed in 1 spec"
+- **THEN** its row shows "Medium impact" with two of three marks filled, and the detail "3 added, 2 changed in 1 spec"
 
 #### Scenario: No spec changes
 - **WHEN** `add-docs` has no delta specs
-- **THEN** its row shows the size None with no marks filled, and the detail "No spec changes"
+- **THEN** its row shows no marks filled, and the detail "No spec changes"
 
 ### Requirement: Change row contents
-Each row of the home page change list SHALL show the change name linking to its page, its review badge and group tags, the current section, a task progress bar with completed/total, its spec impact, and how many of its artifacts are written, naming any blocked artifact as waiting.
+Each row of the Changes window SHALL show the change's name, its phase badge, its completed and total tasks, and its spec impact, plus the problem badge when it has reader warnings. The whole row SHALL be one link to the change's page, where every other detail is shown.
+
+#### Scenario: Open a change from its row
+- **WHEN** the user clicks the `add-login` row
+- **THEN** the change page of `add-login` opens
 
 #### Scenario: Blocked artifact
 - **WHEN** `add-search` has proposal and specs done, design ready and tasks blocked
-- **THEN** its row shows "2 of 4 written" and "Waiting: tasks"
+- **THEN** its row does not mention the artifacts, and its change page shows tasks as blocked by design
 
 ### Requirement: Filter changes by name
-The home and history pages SHALL filter changes by name text. On the home page the state blocks take the place of a state filter.
+The home and history pages SHALL filter changes by name text. The home page SHALL have no phase filter; the workflow order of the list takes its place.
 
 #### Scenario: Filter by name
 - **WHEN** the user types "exp" in the home page name filter
-- **THEN** only changes whose names contain "exp" are listed, still grouped by state
+- **THEN** only changes whose names contain "exp" are listed, still in workflow order
 
 #### Scenario: Nothing matches
 - **WHEN** no active change name contains the filter text
 - **THEN** the page says no changes match the filter
+
+### Requirement: Home layout
+The home page SHALL show, from top to bottom, the page title with New change, Ask and Validate, the summary line, the groups, and then the Changes window beside the narrower latest agent actions. In narrow windows the Changes window SHALL be above the latest agent actions.
+
+#### Scenario: Wide window
+- **WHEN** the user opens the home page of a project with groups in a window 1400 px wide
+- **THEN** the groups are above the Changes window, and the latest agent actions are to its right and narrower
+
+#### Scenario: Narrow window
+- **WHEN** the same page is opened in a window 640 px wide
+- **THEN** the latest agent actions are below the Changes window

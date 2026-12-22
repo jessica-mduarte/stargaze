@@ -3,11 +3,14 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { useSession } from '../api/hooks';
 import { postJson } from '../api/post';
 import type { PromptAnswer, Question, SessionEntry, SessionSnapshot } from '../api/types';
+import { usageText } from '../log/usage';
 import { Markdown } from '../markdown/markdown';
+import { readStored, store } from '../stored';
 import { Icon } from '../theme/icons';
 import { SESSION_DOTS } from '../theme/states';
 import { AgentPicker, agentBody, useAgentChoice } from './agent-choice';
 import { AgentStatusLine } from './requests';
+import { Switch } from './switch';
 
 /*
  * The dashboard session (design D7): a panel with the conversation, the message box and the
@@ -163,11 +166,24 @@ export function SessionButton() {
   );
 }
 
+export const USAGE_KEY = 'stargaze.usage';
+
+/** Whether token use is shown: off until the user turns it on, remembered by the browser. */
+function useUsageShown(): [boolean, () => void] {
+  const [shown, setShown] = useState(() => readStored(USAGE_KEY) === 'on');
+  const toggle = () => {
+    store(USAGE_KEY, shown ? 'off' : 'on');
+    setShown(!shown);
+  };
+  return [shown, toggle];
+}
+
 /** The conversation panel, docked on the right; rendered once by the shell, shown while open. */
 export function SessionPanel() {
   const session = useSession();
   const { open, setOpen } = useContext(PanelContext);
   const [run, error] = useAction();
+  const [usageShown, toggleUsage] = useUsageShown();
   const end = useRef<HTMLDivElement>(null);
   const count = session?.entries.length ?? 0;
   useEffect(() => end.current?.scrollIntoView?.({ block: 'end' }), [count, open]);
@@ -203,10 +219,17 @@ export function SessionPanel() {
             <Icon name="x" size={18} />
           </button>
         </span>
+        <div class="flex w-full items-center gap-2 text-text-muted">
+          <Switch label="Usage" on={usageShown} toggle={toggleUsage} />
+          <span aria-hidden="true">Usage</span>
+          {usageShown && session.entries.some((entry) => entry.kind === 'turn') && (
+            <span class="ml-auto">Session: {usageText(session.usage)}</span>
+          )}
+        </div>
       </header>
       <div class="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" aria-label="Messages">
         {session.entries.map((entry) => (
-          <EntryView key={entry.seq} entry={entry} />
+          <EntryView key={entry.seq} entry={entry} usageShown={usageShown} />
         ))}
         {session.waiting > 0 && (
           <p class="text-sm text-text-muted">
@@ -228,7 +251,7 @@ export function SessionPanel() {
   );
 }
 
-function EntryView({ entry }: { entry: SessionEntry }) {
+function EntryView({ entry, usageShown }: { entry: SessionEntry; usageShown: boolean }) {
   switch (entry.kind) {
     case 'user':
       return (
@@ -246,10 +269,13 @@ function EntryView({ entry }: { entry: SessionEntry }) {
     case 'prompt':
       return <PromptCard prompt={entry} />;
     case 'turn':
-      if (entry.outcome === 'stopped')
-        return <p class="text-sm text-text-muted">Stopped by you.</p>;
-      if (entry.outcome === 'error') return <p class="text-sm text-error">{entry.error}</p>;
-      return null;
+      return (
+        <>
+          {entry.outcome === 'stopped' && <p class="text-sm text-text-muted">Stopped by you.</p>}
+          {entry.outcome === 'error' && <p class="text-sm text-error">{entry.error}</p>}
+          {usageShown && <p class="text-sm text-text-muted">Tokens: {usageText(entry.usage)}</p>}
+        </>
+      );
     case 'notice':
       return <p class="text-sm text-text-muted">{entry.text}</p>;
   }

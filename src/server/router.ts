@@ -24,6 +24,8 @@ export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** More fields for the error body, such as the gate that refused. */
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -73,7 +75,8 @@ export class Router {
       }
       const status = error instanceof HttpError ? error.status : 500;
       const message = error instanceof HttpError ? error.message : 'Internal server error';
-      sendJson(res, status, { error: message });
+      const details = error instanceof HttpError ? error.details : {};
+      sendJson(res, status, { ...details, error: message });
     }
   }
 }

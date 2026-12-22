@@ -4,11 +4,11 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { ICON_PATHS } from './icons';
 import {
   ARTIFACT_STATES,
-  CHANGE_STATES,
+  GATE_SKIPPED,
+  PHASE_STATES,
   DELTA_STATES,
   MEMBER_STATES,
   REVIEW_STATES,
-  StateIcon,
   StateMark,
   type StateLook,
 } from './states';
@@ -16,7 +16,7 @@ import {
 afterEach(cleanup);
 
 const REGISTRY: [string, Record<string, StateLook>][] = [
-  ['change', CHANGE_STATES],
+  ['phase', PHASE_STATES],
   ['group member', MEMBER_STATES],
   ['artifact', ARTIFACT_STATES],
   ['delta operation', DELTA_STATES],
@@ -44,14 +44,27 @@ test.each(EVERY)('the %s state %s renders its icon and label', (_kind, _state, l
   ).toBe('true');
 });
 
-test('a state icon alone is named for screen readers and uses the state ink', () => {
-  const { getByRole, container } = render(<StateIcon look={CHANGE_STATES['in-progress']} />);
-  expect(getByRole('img', { name: 'In progress' })).toBeTruthy();
-  expect(container.firstElementChild?.className).toContain('text-ink-amber');
+test('phases look the same as group members in those phases', () => {
+  for (const phase of Object.keys(PHASE_STATES) as (keyof typeof PHASE_STATES)[]) {
+    expect(MEMBER_STATES[phase]).toBe(PHASE_STATES[phase]);
+  }
 });
 
-test('change states look the same as group members in those states', () => {
-  for (const state of Object.keys(CHANGE_STATES) as (keyof typeof CHANGE_STATES)[]) {
-    expect(MEMBER_STATES[state]).toBe(CHANGE_STATES[state]);
-  }
+test('phases are listed in workflow order with the hues and icons of the design', () => {
+  expect(
+    Object.entries(PHASE_STATES).map(([phase, look]) => [phase, look.label, look.icon, look.ink]),
+  ).toEqual([
+    ['planning', 'Planning', 'pencil', 'text-ink-violet'],
+    ['in-review', 'In review', 'scan-eye', 'text-ink-cyan'],
+    ['approved', 'Approved', 'badge-check', 'text-ink-blue'],
+    ['applying', 'Applying', 'loader-circle', 'text-ink-amber'],
+    ['ready-to-archive', 'Ready to archive', 'circle-check', 'text-ink-green'],
+  ]);
+});
+
+test('the gate skipped mark is an outline badge with a warning icon', () => {
+  const { container } = render(<StateMark look={GATE_SKIPPED} />);
+  expect(container.textContent).toBe('Gate skipped');
+  expect(container.querySelector('svg[data-icon="triangle-alert"]')).toBeTruthy();
+  expect(GATE_SKIPPED.badge).not.toMatch(/bg-/);
 });

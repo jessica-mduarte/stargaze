@@ -44,7 +44,7 @@ export function ChangeLogPage({ id, archived = false }: ChangeLogPageProps) {
       <header class="flex flex-col gap-2">
         <Breadcrumbs
           items={[
-            archived ? { label: 'History', href: '/history' } : { label: 'Changes', href: '/' },
+            archived ? { label: 'History', href: '/history' } : { label: 'Home', href: '/' },
             { label: change.data.name, href: base, mono: true },
             { label: 'Implementation log' },
           ]}

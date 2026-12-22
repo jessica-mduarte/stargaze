@@ -12,7 +12,7 @@ import { ChangePage } from '../../web/src/pages/change.js';
 import { HomePage } from '../../web/src/pages/home.js';
 
 /*
- * The home page and change pages fed by a real server on the `groups` fixture, where
+ * Change pages, and the home page without groups, fed by a real server on the `groups` fixture, where
  * `add-login` belongs to groups `v1` and `accounts`.
  */
 
@@ -72,18 +72,6 @@ const tags = (container: HTMLElement) =>
     link.getAttribute('href'),
   ]);
 
-test('spec scenario: a change in two groups shows both tags on its home row, each linking to its group', async () => {
-  renderPage('groups', <HomePage />);
-  await screen.findByRole('heading', { name: 'Groups' });
-  const login = document.querySelector<HTMLElement>('[data-change="add-login"]')!;
-  expect(tags(login)).toEqual([
-    ['v1', '/groups/v1'],
-    ['accounts', '/groups/accounts'],
-  ]);
-  const profile = document.querySelector<HTMLElement>('[data-change="add-profile"]')!;
-  expect(tags(profile)).toEqual([['accounts', '/groups/accounts']]);
-});
-
 test('spec scenario: the change page shows the same tags', async () => {
   renderPage('groups', <ChangePage id="add-login" />);
   const heading = await screen.findByRole('heading', { level: 1, name: 'add-login' });
@@ -101,8 +89,8 @@ test('an archived member shows its tag on its history page', async () => {
 
 test('spec scenario: without a groups file no change shows a group tag', async () => {
   renderPage('sample', <HomePage />);
-  await screen.findByRole('region', { name: 'Active changes' });
-  expect(document.querySelectorAll('[data-change]').length).toBeGreaterThan(0);
+  const changes = await screen.findByRole('region', { name: 'Changes' });
+  expect(within(changes).getAllByRole('link').length).toBeGreaterThan(0);
   expect(screen.queryByRole('list', { name: 'Groups' })).toBeNull();
   cleanup();
 

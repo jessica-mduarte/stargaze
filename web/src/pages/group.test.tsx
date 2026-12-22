@@ -18,7 +18,7 @@ function member(name: string, overrides: Partial<GroupMember> = {}): GroupMember
   };
 }
 
-/** The groups fixture's v1 as `/api/groups/v1` sends it, plus a ready member without tasks. */
+/** The groups fixture's v1 as `/api/groups/v1` sends it, plus an approved member without tasks. */
 const V1: Group = {
   id: 'v1',
   title: 'Stargaze v1',
@@ -31,13 +31,13 @@ const V1: Group = {
       progress: { completed: 10, total: 10 },
     }),
     member('add-login', {
-      state: 'in-progress',
+      state: 'applying',
       changeId: 'add-login',
       progress: { completed: 2, total: 8 },
       currentSection: '1. Login',
       current: true,
     }),
-    member('add-export', { state: 'ready', changeId: 'add-export' }),
+    member('add-export', { state: 'approved', changeId: 'add-export' }),
     member('add-search'),
   ],
   done: 1,
@@ -103,7 +103,7 @@ test('spec scenario: the group page lists members in file order with state, task
 
   // Active and current: badge, current section, tasks, link.
   expect(login.getAttribute('aria-current')).toBe('step');
-  expect(login.textContent).toContain('In progress');
+  expect(login.textContent).toContain('Applying');
   expect(login.textContent).toContain('Current');
   expect(within(login).getByTitle('Current section').textContent).toBe('1. Login');
   expect(login.textContent).toContain('2/8');
@@ -112,7 +112,7 @@ test('spec scenario: the group page lists members in file order with state, task
   );
 
   // Active without tasks.
-  expect(exporting.textContent).toContain('Ready');
+  expect(exporting.textContent).toContain('Approved');
   expect(exporting.textContent).toContain('No tasks');
   expect(exporting.getAttribute('aria-current')).toBeNull();
 

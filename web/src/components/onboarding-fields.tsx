@@ -10,7 +10,7 @@ export interface OnboardingField {
   label: string;
   hint: string;
   required: boolean;
-  /** A filled answer from the fictional project of the examples (add-guided-setup D3). */
+  /** A filled answer from the fictional project of the examples (add-guided-setup D3), or ''. */
   example: string;
   /** Rows of the text box. */
   rows: number;
@@ -100,26 +100,26 @@ export const DRAFT_KEY = 'stargaze.onboarding';
 
 export type Answers = Record<string, string>;
 
-export function readDraft(): Answers {
+export function readDraft(key = DRAFT_KEY): Answers {
   try {
-    const value = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '{}') as unknown;
+    const value = JSON.parse(sessionStorage.getItem(key) ?? '{}') as unknown;
     return value && typeof value === 'object' ? (value as Answers) : {};
   } catch {
     return {};
   }
 }
 
-export function writeDraft(answers: Answers) {
+export function writeDraft(answers: Answers, key = DRAFT_KEY) {
   try {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(answers));
+    sessionStorage.setItem(key, JSON.stringify(answers));
   } catch {
     // No storage: the draft lives only while the page is open.
   }
 }
 
-export function clearDraft() {
+export function clearDraft(key = DRAFT_KEY) {
   try {
-    sessionStorage.removeItem(DRAFT_KEY);
+    sessionStorage.removeItem(key);
   } catch {
     // Nothing to clear.
   }
@@ -163,12 +163,15 @@ export function FieldInput({
   idPrefix,
   value,
   missing,
+  hintInside = false,
   onInput,
 }: {
   field: OnboardingField;
   idPrefix: string;
   value: string;
   missing: boolean;
+  /** Shows the hint as the empty box's placeholder instead of above it. */
+  hintInside?: boolean;
   onInput: (value: string) => void;
 }) {
   const id = `${idPrefix}-${field.key.replace('.', '-')}`;
@@ -178,16 +181,21 @@ export function FieldInput({
         {field.label}
         {field.required ? '' : ' (optional)'}
       </label>
-      <p id={`${id}-hint`} class="text-sm text-text-muted">
-        {field.hint}
-      </p>
-      <p id={`${id}-example`} class="text-sm whitespace-pre-line text-text-muted">
-        Example: {field.example}
-      </p>
+      {!hintInside && (
+        <p id={`${id}-hint`} class="text-sm text-text-muted">
+          {field.hint}
+        </p>
+      )}
+      {field.example && (
+        <p id={`${id}-example`} class="text-sm whitespace-pre-line text-text-muted">
+          Example: {field.example}
+        </p>
+      )}
       <textarea
         id={id}
         rows={field.rows}
-        aria-describedby={`${id}-hint ${id}-example`}
+        placeholder={hintInside ? field.hint : undefined}
+        aria-describedby={hintInside ? undefined : `${id}-hint${field.example && ` ${id}-example`}`}
         aria-invalid={missing || undefined}
         class="rounded-md border border-border bg-surface p-2"
         value={value}

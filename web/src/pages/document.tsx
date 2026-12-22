@@ -58,7 +58,7 @@ export function ChangeDocumentPage({
       resolveLink={resolveLink}
       spec={/^specs\/.+\/spec\.md$/i.test(path)}
       crumbs={[
-        archived ? { label: 'History', href: '/history' } : { label: 'Changes', href: '/' },
+        archived ? { label: 'History', href: '/history' } : { label: 'Home', href: '/' },
         { label: change.data?.name ?? id, href: base.slice(0, -'/docs'.length), mono: true },
         { label: path, mono: true },
       ]}

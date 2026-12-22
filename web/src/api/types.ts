@@ -100,17 +100,57 @@ export interface ProjectSummary {
   archived: number;
 }
 
-/** An active change in the home list, with its review facts. */
-export type ActiveChangeListItem = ChangeListItem & {
+/** Where an active change is in the lifecycle, derived from its files and review state. */
+export type Phase = 'planning' | 'in-review' | 'approved' | 'applying' | 'ready-to-archive';
+
+export type GateId = 'implement' | 'archive';
+
+export interface GateResult {
+  open: boolean;
+  /** What the gate is missing, one short sentence each. */
+  missing: string[];
+}
+
+/** Review facts, phase and gates of an active change. Mirrors `ChangeStatus` on the server. */
+export interface ChangeStatus {
   /** The review state of the whole change. */
   review: ReviewState;
   /** Id of the newest open review request an agent made (any scope), for notifications. */
   reviewRequest: string | null;
-  /** Ids of the groups the change belongs to. */
-  groups: string[];
-  /** How many requirements the change's spec deltas touch, and in how many specs. */
-  impact: SpecImpact;
-};
+  phase: Phase;
+  gates: Record<GateId, GateResult>;
+  /** True when the change has at least one recorded gate skip. */
+  gateSkipped: boolean;
+}
+
+/** `GET /api/gates`: whether each gate is enabled for the project. */
+export interface GateSettingsResponse {
+  implement: boolean;
+  archive: boolean;
+  /** Set when `gates.yaml` could not be read as settings; both gates are then enabled. */
+  warning?: string;
+}
+
+/** The body of a gated action the user chose to continue anyway. */
+export interface ContinueAnyway {
+  continueAnyway?: { reason?: string };
+}
+
+/** A 409 from a gated action: which gate refused and what it is missing. */
+export interface GateRefusal {
+  error: string;
+  gate: GateId;
+  missing: string[];
+}
+
+/** An active change in the home list, with its review facts, phase and gates. */
+export type ActiveChangeListItem = ChangeListItem &
+  ChangeStatus & {
+    /** Ids of the groups the change belongs to. */
+    groups: string[];
+    /** How many requirements the change's spec deltas touch, and in how many specs. */
+    impact: SpecImpact;
+  };
 
 export interface SpecImpact {
   specs: number;
@@ -122,6 +162,9 @@ export interface SpecImpact {
 
 /** A change as `/api/changes/:id` and `/api/history/:id` send it, with its group ids and spec impact. */
 export type ChangeResponse = Change & { groups: string[]; impact: SpecImpact };
+
+/** An active change as `/api/changes/:id` sends it: plus its review facts, phase and gates. */
+export type ActiveChangeResponse = ChangeResponse & ChangeStatus;
 
 export interface ProjectResponse {
   name: string;
@@ -157,16 +200,22 @@ export interface DocumentResponse {
   modified: string;
 }
 
-/** What a file change affects. `reviews:<id>` and `log:<id>` are a change's review state and log only. */
+/**
+ * What a file change affects. `reviews:<id>`, `log:<id>` and `gates:<id>` are a change's review
+ * state, log and gate skips only; `gates` is the project's gate settings.
+ */
 export type Scope =
   | '*'
   | 'specs'
   | 'history'
   | 'groups'
+  | 'gates'
   | 'requests'
+  | 'usage'
   | `change:${string}`
   | `reviews:${string}`
-  | `log:${string}`;
+  | `log:${string}`
+  | `gates:${string}`;
 
 export interface ChangedEvent {
   type: 'changed';
@@ -281,8 +330,42 @@ export interface LogSearchResponse {
   warnings: Warning[];
 }
 
-/** A group member's state: the change's state, `archived`, or `planned` when it does not exist yet. */
-export type MemberState = ChangeState | 'archived' | 'planned';
+/** The tokens an agent reported; null for a number it did not report. */
+export interface TurnUsage {
+  input: number | null;
+  output: number | null;
+  cacheRead: number | null;
+  cacheWrite: number | null;
+}
+
+export interface UsageTotals {
+  turns: number;
+  /** Turns whose agent reported its tokens. */
+  reported: number;
+  /** Null when no turn reported any. */
+  usage: TurnUsage | null;
+  lastAt: string;
+}
+
+export interface SessionUsage extends UsageTotals {
+  sessionId: string | null;
+}
+
+export interface ChangeUsage extends UsageTotals {
+  /** Null for turns that were not about a change. */
+  change: LogChangeRef | null;
+  sessions: SessionUsage[];
+}
+
+/** GET /api/usage?change= (`-` for turns without a change) */
+export interface UsageResponse {
+  usage: ChangeUsage[];
+  changes: LogChangeRef[];
+  warnings: Warning[];
+}
+
+/** A group member's state: the change's phase, `archived`, or `planned` when it does not exist yet. */
+export type MemberState = Phase | 'archived' | 'planned';
 
 export interface GroupMember {
   /** The name as the groups file lists it. */
@@ -301,7 +384,7 @@ export interface Group {
   description: string | null;
   changes: string[];
   members: GroupMember[];
-  /** Members that are complete or archived. */
+  /** Members that are ready to archive or archived. */
   done: number;
   tasks: { completed: number; total: number };
   /** Name of the current member, or null when every member is done. */
@@ -407,6 +490,8 @@ export type SessionEntry = EntryBase &
         outcome: 'done' | 'stopped' | 'error';
         error?: string;
         cost?: number;
+        /** Absent when the agent reported no token use for this turn. */
+        usage?: TurnUsage;
         requestId?: number;
       }
     | { kind: 'notice'; text: string }
@@ -428,6 +513,7 @@ export interface SessionSnapshot {
   permissionMode: string | null;
   startedAt: string | null;
   cost: number | null;
+  usage: TurnUsage | null;
   reason: string | null;
   waiting: number;
   entries: SessionEntry[];

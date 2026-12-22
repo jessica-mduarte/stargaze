@@ -6,6 +6,7 @@ import {
   resolveGroups,
   type GroupDefinition,
 } from '../../src/core/groups.js';
+import { derivePhase } from '../../src/core/phase.js';
 import { readProject, type ChangeModel } from '../../src/core/project.js';
 
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures');
@@ -53,20 +54,20 @@ describe('the groups fixture', () => {
     expect(v1!.tasks).toEqual({ completed: 12, total: 18 });
   });
 
-  test('spec scenario: the first member neither complete nor archived is current', () => {
+  test('spec scenario: the first member neither ready to archive nor archived is current', () => {
     expect(v1!.current).toBe('add-login');
     expect(v1!.members[1]).toMatchObject({
-      state: 'in-progress',
+      state: 'applying',
       changeId: 'add-login',
       progress: { completed: 2, total: 8 },
       currentSection: '1. Login',
       current: true,
     });
     expect(v1!.members.filter((member) => member.current)).toHaveLength(1);
-    // A complete member is done and never current.
+    // A ready-to-archive member is done and never current.
     expect(accounts!.members.map((member) => [member.name, member.state, member.current])).toEqual([
-      ['add-login', 'in-progress', true],
-      ['add-profile', 'complete', false],
+      ['add-login', 'applying', true],
+      ['add-profile', 'ready-to-archive', false],
     ]);
     expect([accounts!.done, accounts!.tasks]).toEqual([1, { completed: 5, total: 11 }]);
   });
@@ -112,7 +113,7 @@ test('an active change wins over an archived one with the same name; a dated nam
   };
   const [resolved] = resolveGroups([group(['add-a', 'add-b', '2026-02-01-add-b'])], project);
   expect(resolved!.members.map((member) => [member.state, member.changeId])).toEqual([
-    ['ready', 'add-a'],
+    ['in-review', 'add-a'],
     ['archived', '2026-03-01-add-b'],
     ['archived', '2026-02-01-add-b'],
   ]);
@@ -135,6 +136,33 @@ test('members without tasks count as members but add no tasks; a finished group 
     done: 0,
     current: null,
   });
+});
+
+test('member states use the phase lookup; ready to archive counts as done and not current', () => {
+  const project = {
+    changes: [
+      change('add-a', { state: 'complete', progress: { completed: 10, total: 10, inProgress: 0 } }),
+      change('add-b', { state: 'ready', progress: { completed: 0, total: 8, inProgress: 0 } }),
+      change('add-c', { state: 'ready', progress: { completed: 0, total: 3, inProgress: 0 } }),
+    ],
+    archived: [
+      change('2026-01-01-add-z', { name: 'add-z', archived: true, archivedOn: '2026-01-01' }),
+    ],
+  };
+  const reviews: Record<string, 'approved' | 'none'> = { 'add-b': 'approved' };
+  const [resolved] = resolveGroups(
+    [group(['add-z', 'add-a', 'add-b', 'add-c', 'add-d'])],
+    project,
+    (member) => derivePhase(member.state, member.progress, reviews[member.id] ?? 'none'),
+  );
+  expect(resolved!.members.map((member) => [member.name, member.state, member.current])).toEqual([
+    ['add-z', 'archived', false],
+    ['add-a', 'ready-to-archive', false],
+    ['add-b', 'approved', true],
+    ['add-c', 'in-review', false],
+    ['add-d', 'planned', false],
+  ]);
+  expect(resolved).toMatchObject({ done: 2, current: 'add-b' });
 });
 
 test('planned members count as not done, and the first one can be current', () => {

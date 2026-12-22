@@ -1,11 +1,15 @@
 import type { Entry, PromptAnswer } from '../session.js';
 import { clip } from '../tool-summary.js';
 import {
+  addUsage,
   type AgentDriver,
   type AnswerResult,
   type DriverIO,
   isRecord,
+  minus,
   type OpenPrompt,
+  tokenCount,
+  type TurnUsage,
 } from './driver.js';
 import { JsonRpc, type RpcError, str } from './jsonrpc.js';
 
@@ -45,6 +49,8 @@ export class AcpDriver implements AgentDriver {
   /** The assistant entry being streamed, and its message id. */
   private message: { entry: Extract<Entry, { kind: 'assistant' }>; id: string } | null = null;
   private tools = new Map<string, Extract<Entry, { kind: 'tool' }>>();
+  /** The turn's tokens, added up from `token_usage` updates; null when none came. */
+  private usage: TurnUsage | null = null;
 
   constructor(
     private readonly io: DriverIO,
@@ -83,11 +89,14 @@ export class AcpDriver implements AgentDriver {
 
   send(text: string): void {
     this.message = null;
+    this.usage = null;
     this.rpc.request(
       'session/prompt',
       { sessionId: this.sessionId, prompt: [{ type: 'text', text }] },
       (result) => {
         const reason = str(result.stopReason);
+        // Older agents put the turn's usage on the response, with cached tokens apart.
+        if (!this.usage && isRecord(result.usage)) this.usage = counts(result.usage);
         this.endTurn(
           reason === 'end_turn' || (reason === 'cancelled' && this.io.interrupted)
             ? undefined
@@ -101,6 +110,7 @@ export class AcpDriver implements AgentDriver {
   private endTurn(error?: string): void {
     this.message = null;
     this.tools.clear();
+    if (this.usage) this.io.info({ usage: this.usage });
     this.io.turnEnded(error);
   }
 
@@ -175,8 +185,17 @@ export class AcpDriver implements AgentDriver {
         if (update.status === 'failed' && !this.io.interrupted) this.markFailed(entry);
         return;
       }
+      case 'token_usage': {
+        // One model call each, with cached tokens counted as input.
+        if (!isRecord(update.usage)) return;
+        const call = counts(update.usage);
+        call.input = minus(minus(call.input, call.cacheRead), call.cacheWrite);
+        this.usage = addUsage(this.usage, call);
+        return;
+      }
       default:
-        // Thoughts, plans, commands, modes and usage are not shown (design D5).
+        // Thoughts, plans, commands and modes are not shown (design D5). `usage_update` is
+        // about the context window, not the turn's tokens.
         return;
     }
   }
@@ -226,6 +245,14 @@ function toolTitle(call: Record<string, unknown>): string {
   const kind = str(call.kind);
   return kind && kind !== 'other' ? `Used a tool (${kind})` : 'Used a tool';
 }
+
+/** A protocol `usage` block's numbers, as sent. */
+const counts = (usage: Record<string, unknown>): TurnUsage => ({
+  input: tokenCount(usage.inputTokens),
+  output: tokenCount(usage.outputTokens),
+  cacheRead: tokenCount(usage.cachedReadTokens),
+  cacheWrite: tokenCount(usage.cachedWriteTokens),
+});
 
 function failure(error: RpcError): string {
   return error.code === AUTH_REQUIRED ? `${error.message} ${LOGIN_HINT}` : error.message;

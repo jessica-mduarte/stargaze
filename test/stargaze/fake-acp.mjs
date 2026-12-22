@@ -3,6 +3,9 @@
 // line it receives is appended to the file in FAKE_AGENT_LOG. FAKE_AGENT_NOLOGIN=1 makes
 // `session/new` fail with auth required. A prompt's text picks what it does:
 //   say:<text>   answer with <text>, in two chunks of one message
+//   tokens       report two model calls as `token_usage` updates (draft RFD), then answer
+//   endtokens    report the turn's usage on the prompt response (older unstable shape)
+//   context      send only a `usage_update` (context window), then answer
 //   edit:<path>  start a tool call, ask permission to edit <path>, then say what was chosen
 //   slow         start a tool call and wait for session/cancel
 //   fs           call fs/read_text_file on the client, then say the error it got
@@ -33,8 +36,8 @@ const say = (text, messageId = `m${nextId++}`) => {
     content: { type: 'text', text: text.slice(half) },
   });
 };
-const end = (stopReason = 'end_turn') => {
-  out({ id: prompt, result: { stopReason } });
+const end = (stopReason = 'end_turn', extra = {}) => {
+  out({ id: prompt, result: { stopReason, ...extra } });
   prompt = null;
 };
 const ask = (method, params, callback) => {
@@ -47,6 +50,29 @@ function onPrompt(text) {
   if (text.startsWith('say:')) {
     update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'thinking' } });
     say(text.slice(4));
+    return end();
+  }
+  if (text === 'tokens') {
+    const usage = {
+      totalTokens: 1100,
+      inputTokens: 1000,
+      outputTokens: 100,
+      cachedReadTokens: 600,
+    };
+    update({ sessionUpdate: 'token_usage', usage });
+    update({ sessionUpdate: 'token_usage', usage: { ...usage, cachedWriteTokens: 50 } });
+    say('ok');
+    return end();
+  }
+  if (text === 'endtokens') {
+    say('ok');
+    return end('end_turn', {
+      usage: { totalTokens: 1100, inputTokens: 400, outputTokens: 100, cachedReadTokens: 600 },
+    });
+  }
+  if (text === 'context') {
+    update({ sessionUpdate: 'usage_update', used: 53000, size: 200000 });
+    say('ok');
     return end();
   }
   if (text.startsWith('edit:')) {

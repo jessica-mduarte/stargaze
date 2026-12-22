@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/preac
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { ProjectReader } from '../../src/core/project.js';
-import { readReviews } from '../../src/server/reviews.js';
+import { changeStatus, readReviews } from '../../src/server/reviews.js';
 import { LiveContext } from '../../web/src/api/hooks.js';
 import { LiveData } from '../../web/src/api/live.js';
 import { ChangePage } from '../../web/src/pages/change.js';
@@ -27,7 +27,12 @@ function renderChange(id: string, archived: boolean) {
     fetchJson: async (path) =>
       path.endsWith('/reviews')
         ? readReviews(SAMPLE, change)
-        : { ...change, groups: [], impact: specImpact(change) },
+        : {
+            ...change,
+            groups: [],
+            impact: specImpact(change),
+            ...(archived ? {} : changeStatus(SAMPLE, change)),
+          },
   });
   return render(
     <LiveContext.Provider value={live}>

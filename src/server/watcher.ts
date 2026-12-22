@@ -15,6 +15,12 @@ export const SCOPE_TABLE: { pattern: RegExp; scopes: (match: RegExpExecArray) =>
   { pattern: /^schemas(?:\/|$)/, scopes: () => ['*'] },
   // Dashboard requests, the waiting and session markers.
   { pattern: /^\.stargaze\/requests(?:\/|$)/, scopes: () => ['requests'] },
+  // Token use of turns without a change, and of an active change.
+  {
+    pattern: /^(?:changes\/(?!archive\/)[^/]+\/)?\.stargaze\/usage\.jsonl$/,
+    scopes: () => ['usage'],
+  },
+  { pattern: /^\.stargaze\/gates\.yaml$/, scopes: () => ['gates'] },
   // The groups file, or its folder created or deleted.
   { pattern: /^\.stargaze(?:\/groups\.yaml)?$/, scopes: () => ['groups'] },
   { pattern: /^specs(?:\/|$)/, scopes: () => ['specs'] },
@@ -27,10 +33,14 @@ export const SCOPE_TABLE: { pattern: RegExp; scopes: (match: RegExpExecArray) =>
     pattern: /^changes\/([^/]+)\/\.stargaze\/reviews(?:\/|$)/,
     scopes: (match) => [`reviews:${match[1]!}`],
   },
-  // The folder itself (created or deleted) holds both.
+  {
+    pattern: /^changes\/([^/]+)\/\.stargaze\/gates(?:\/|$)/,
+    scopes: (match) => [`gates:${match[1]!}`],
+  },
+  // The folder itself (created or deleted) holds all three.
   {
     pattern: /^changes\/([^/]+)\/\.stargaze$/,
-    scopes: (match) => [`reviews:${match[1]!}`, `log:${match[1]!}`],
+    scopes: (match) => [`reviews:${match[1]!}`, `log:${match[1]!}`, `gates:${match[1]!}`],
   },
   { pattern: /^changes\/([^/]+)(?:\/|$)/, scopes: (match) => [`change:${match[1]!}`] },
 ];
@@ -42,8 +52,10 @@ export function scopesForPath(path: string): Scope[] {
     const match = row.pattern.exec(normalized);
     if (!match) continue;
     const scopes = row.scopes(match);
-    // Group progress depends on its members, active and archived.
-    const member = scopes.some((scope) => scope === 'history' || scope.startsWith('change:'));
+    // Group progress depends on its members, active and archived, and member phases on reviews.
+    const member = scopes.some(
+      (scope) => scope === 'history' || scope.startsWith('change:') || scope.startsWith('reviews:'),
+    );
     return member ? [...scopes, 'groups'] : scopes;
   }
   return [];

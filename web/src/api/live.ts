@@ -63,10 +63,21 @@ export function isAffected(path: string, scopes: readonly Scope[]): boolean {
   if (path === '/api/logs' || path.startsWith('/api/logs?')) {
     return scopes.some((scope) => scope === 'history' || scope.startsWith('log:'));
   }
+  if (path === '/api/usage' || path.startsWith('/api/usage?')) {
+    return scopes.includes('usage') || scopes.includes('history');
+  }
+  // A change's phase and gates follow its review state and gate skips too.
   const change = /^\/api\/changes\/([^/?]+)$/.exec(path);
   if (change) {
-    return scopes.includes(`change:${decodeURIComponent(change[1]!)}`) || scopes.includes('groups');
+    const id = decodeURIComponent(change[1]!);
+    return (
+      scopes.includes(`change:${id}`) ||
+      scopes.includes(`reviews:${id}`) ||
+      scopes.includes(`gates:${id}`) ||
+      scopes.includes('groups')
+    );
   }
+  if (path === '/api/gates') return scopes.includes('gates');
   if (path.startsWith('/api/documents?')) {
     const file = new URLSearchParams(path.slice(path.indexOf('?'))).get('path') ?? '';
     if (/^openspec\/changes\/archive\//.test(file)) return scopes.includes('history');

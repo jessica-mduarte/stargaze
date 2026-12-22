@@ -2,7 +2,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { EventSourceLike } from '../../web/src/api/live.js';
-import type { LogChangeRef, LogEntry, LogSearchResponse } from '../../web/src/api/types.js';
+import type {
+  ChangeUsage,
+  LogChangeRef,
+  LogEntry,
+  LogSearchResponse,
+  UsageResponse,
+} from '../../web/src/api/types.js';
 import { App } from '../../web/src/app.js';
 import { entryMatches } from '../../src/server/logs.js';
 
@@ -75,7 +81,26 @@ function search(path: string): LogSearchResponse {
   return { results, truncated: false, changes: [LOGIN, SIGNUP], warnings: [] };
 }
 
+const counts = { input: 12000, output: 1500, cacheRead: 40000, cacheWrite: 300 };
+const s1 = { turns: 2, reported: 2, usage: counts, lastAt: '2026-12-02T10:00:00.000Z' };
+const s2 = { turns: 1, reported: 0, usage: null, lastAt: '2026-12-01T10:00:00.000Z' };
+const USAGE: ChangeUsage[] = [
+  {
+    change: LOGIN,
+    ...s1,
+    turns: 3,
+    sessions: [
+      { sessionId: 'session-one', ...s1 },
+      { sessionId: 'session-two', ...s2 },
+    ],
+  },
+  { change: SIGNUP, ...s1, sessions: [{ sessionId: 'session-three', ...s1 }] },
+  { change: null, ...s2, sessions: [{ sessionId: 'session-one', ...s2 }] },
+];
+let usageAnswer: UsageResponse;
+
 beforeEach(() => {
+  usageAnswer = { usage: USAGE, changes: [LOGIN, SIGNUP], warnings: [] };
   calls = [];
   window.location.hash = '#/logs';
 });
@@ -89,6 +114,13 @@ function show(fetchLogs: (path: string) => LogSearchResponse = search) {
         fetchJson: async (path) => {
           calls.push(path);
           if (path.startsWith('/api/logs')) return fetchLogs(path);
+          if (path.startsWith('/api/usage')) {
+            const change = new URL(path, 'http://x').searchParams.get('change');
+            const usage = usageAnswer.usage.filter(
+              (item) => change === null || (item.change?.id ?? '-') === change,
+            );
+            return { ...usageAnswer, usage };
+          }
           if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project') {
             return {
@@ -186,4 +218,60 @@ test('a project without logs explains when entries appear; a cut list says so', 
   cleanup();
   show((path) => ({ ...search(path), truncated: true }));
   expect((await screen.findByRole('status')).textContent).toBe('Showing the newest 3 matches');
+});
+
+const usageRows = () =>
+  [...document.querySelectorAll('tbody tr')].map((row) =>
+    [...row.querySelectorAll('th, td')].map((cell) => cell.textContent),
+  );
+async function showUsage() {
+  show();
+  const tab = await screen.findByRole('tab', { name: 'Usage' });
+  expect(tab.getAttribute('aria-selected')).toBe('false');
+  fireEvent.click(tab);
+  expect(tab.getAttribute('aria-selected')).toBe('true');
+}
+
+test('the Usage view lists totals per change and per session, archived ones marked', async () => {
+  await showUsage();
+  await waitFor(() => expect(usageRows()).toHaveLength(7));
+  const rows = usageRows();
+  expect(rows[0]).toEqual(['add-login', '3 (1 not reported)', '12.0k', '1.5k', '40.3k']);
+  expect(rows[1]![0]).toMatch(/^Session session- · 2026-12-02 /);
+  expect(rows[1]!.slice(1)).toEqual(['2', '12.0k', '1.5k', '40.3k']);
+  expect(rows[2]!.slice(1)).toEqual(['1', 'not reported by this agent']);
+  expect(rows[3]![0]).toBe('add-signup (archived)');
+  expect(rows[5]![0]).toBe('No change');
+  expect(screen.getByRole('link', { name: 'add-signup' }).getAttribute('href')).toBe(
+    '#/history/2026-11-02-add-signup',
+  );
+  // The logs view is one click away.
+  fireEvent.click(screen.getByRole('tab', { name: 'Implementation logs' }));
+  expect(await screen.findByRole('searchbox')).toBeTruthy();
+});
+
+test('the Usage view filters by change and by turns without one, and shows warnings', async () => {
+  usageAnswer.warnings = [
+    { path: 'x/usage.jsonl', message: 'Skipped one unreadable entry (line 4).' },
+  ];
+  await showUsage();
+  const select = await screen.findByRole('combobox', { name: 'Change' });
+  expect([...select.querySelectorAll('option')].map((option) => option.textContent)).toEqual([
+    'All changes',
+    'add-login',
+    'add-signup (archived)',
+    'No change',
+  ]);
+  expect(screen.getByText(/Skipped one unreadable entry/)).toBeTruthy();
+  fireEvent.change(select, { target: { value: 'add-login' } });
+  await waitFor(() => expect(usageRows()).toHaveLength(3));
+  expect(calls).toContain('/api/usage?change=add-login');
+  fireEvent.change(select, { target: { value: '-' } });
+  await waitFor(() => expect(usageRows()[0]![0]).toBe('No change'));
+});
+
+test('without recorded turns the Usage view explains when they appear', async () => {
+  usageAnswer = { usage: [], changes: [], warnings: [] };
+  await showUsage();
+  expect(await screen.findByText(/No usage yet/)).toBeTruthy();
 });

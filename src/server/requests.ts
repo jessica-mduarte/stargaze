@@ -2,7 +2,6 @@ import type { ChangeModel } from '../core/project.js';
 import { isReachable, readConnection } from '../stargaze/connection.js';
 import {
   REQUEST_KINDS,
-  createRequest,
   isAgentWaiting,
   readRequest,
   readRequests,
@@ -93,14 +92,6 @@ export function parseNewRequest(
     options.section = input.section;
   }
   return { kind, change: change?.id ?? null, text, options };
-}
-
-export function createFromPage(
-  root: string,
-  body: unknown,
-  findChange: (id: string) => ChangeModel,
-): AgentRequest {
-  return createRequest(root, parseNewRequest(body, findChange));
 }
 
 /** The request with this id, or 404; with `queued`, 409 unless it is still queued. */

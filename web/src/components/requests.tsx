@@ -120,7 +120,7 @@ function RequestItem({ request, showChange }: { request: AgentRequest; showChang
               type="button"
               disabled={busy}
               onClick={() => void act('resend')}
-              class="rounded-md border border-border px-2"
+              class="rounded-md border border-accent bg-accent px-2 text-accent-contrast"
             >
               Send now
             </button>
@@ -211,9 +211,10 @@ function CopyButton({ text }: { text: string }) {
 }
 
 /** Kinds that mean nothing without the user's text. */
-const NEEDS_TEXT: readonly RequestKind[] = ['propose', 'explore', 'revise', 'other'];
+const NEEDS_TEXT: readonly RequestKind[] = ['explore', 'revise', 'other'];
 
 const PLACEHOLDERS: Record<RequestKind, string> = {
+  // A new change has its own popup (new-change-dialog.tsx).
   propose: '',
   explore: 'Ask a question or describe an idea to think through',
   revise: 'What should change in the plan?',
@@ -266,20 +267,31 @@ export function proposeText(answers: ProposeAnswers): string {
     .join('\n\n');
 }
 
+/** The confirmation after a request was created. */
+export function SentStatus({ request }: { request: AgentRequest }) {
+  return (
+    <p role="status" class="text-sm">
+      Request #{request.id} {request.state === 'sent' ? 'sent to the agent.' : 'queued.'}
+    </p>
+  );
+}
+
 /** One request: optional section choice, the text and Send. */
 export function RequestForm({
   kind,
   change = null,
   sections = [],
   onSent,
+  continueAnyway,
 }: {
   kind: RequestKind;
   change?: string | null;
   sections?: SectionProgress[];
   onSent?: (request: AgentRequest) => void;
+  /** Sent with the request when the user chose Continue anyway on a gate notice. */
+  continueAnyway?: { reason?: string };
 }) {
   const [text, setText] = useState('');
-  const [answers, setAnswers] = useState<ProposeAnswers>({});
   const [section, setSection] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -287,17 +299,7 @@ export function RequestForm({
   const named = sections.filter((item) => item.heading !== null);
 
   const send = async () => {
-    if (kind === 'propose') {
-      const missing = PROPOSE_FIELDS.filter(
-        (field) => field.required && !answers[field.key]?.trim(),
-      );
-      if (missing.length > 0) {
-        setError(
-          `Describe the ${missing.map((field) => field.label.toLowerCase()).join(' and the ')}.`,
-        );
-        return;
-      }
-    } else if (NEEDS_TEXT.includes(kind) && !text.trim()) {
+    if (NEEDS_TEXT.includes(kind) && !text.trim()) {
       setError('Write what you want the agent to do.');
       return;
     }
@@ -307,12 +309,12 @@ export function RequestForm({
       const request = await postJson<AgentRequest>('/api/requests', {
         kind,
         change,
-        text: kind === 'propose' ? proposeText(answers) : text,
+        text,
         ...(kind === 'implement' && section ? { section } : {}),
+        ...(continueAnyway ? { continueAnyway } : {}),
       });
       setSent(request);
       setText('');
-      setAnswers({});
       onSent?.(request);
     } catch (caught) {
       setError((caught as Error).message);
@@ -347,33 +349,16 @@ export function RequestForm({
           </select>
         </label>
       )}
-      {kind === 'propose' ? (
-        PROPOSE_FIELDS.map((field) => (
-          <label key={field.key} class="flex flex-col gap-1">
-            {field.required ? field.label : `${field.label} (optional)`}
-            <textarea
-              rows={field.required ? 3 : 2}
-              value={answers[field.key] ?? ''}
-              placeholder={field.hint}
-              onInput={(event) =>
-                setAnswers({ ...answers, [field.key]: event.currentTarget.value })
-              }
-              class="rounded-md border border-border p-2"
-            />
-          </label>
-        ))
-      ) : (
-        <label class="flex flex-col gap-1">
-          {NEEDS_TEXT.includes(kind) ? 'Your request' : 'Note for the agent'}
-          <textarea
-            rows={3}
-            value={text}
-            placeholder={PLACEHOLDERS[kind]}
-            onInput={(event) => setText(event.currentTarget.value)}
-            class="rounded-md border border-border p-2"
-          />
-        </label>
-      )}
+      <label class="flex flex-col gap-1">
+        {NEEDS_TEXT.includes(kind) ? 'Your request' : 'Note for the agent'}
+        <textarea
+          rows={3}
+          value={text}
+          placeholder={PLACEHOLDERS[kind]}
+          onInput={(event) => setText(event.currentTarget.value)}
+          class="rounded-md border border-border p-2"
+        />
+      </label>
       <div class="flex flex-wrap items-center gap-3">
         <button
           type="submit"
@@ -386,11 +371,7 @@ export function RequestForm({
           If the agent is busy, it reads this between the steps of its current work.
         </span>
       </div>
-      {sent && (
-        <p role="status">
-          Request #{sent.id} {sent.state === 'sent' ? 'sent to the agent.' : 'queued.'}
-        </p>
-      )}
+      {sent && <SentStatus request={sent} />}
       {error && (
         <p role="alert" class="text-warning">
           {error}

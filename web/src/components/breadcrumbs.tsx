@@ -1,7 +1,7 @@
 import { Link } from 'wouter-preact';
 
 /*
- * Where the page sits: `Changes › add-login › design.md`. Each earlier level links to its
+ * Where the page sits: `Home › add-login › design.md`. Each earlier level links to its
  * page; the last one is the page itself.
  */
 

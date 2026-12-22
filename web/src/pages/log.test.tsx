@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { EventSourceLike } from '../api/live';
-import type { ChangeLogResponse, ChangeResponse, LogEntry, Task } from '../api/types';
+import type { ChangeLogResponse, ActiveChangeResponse, LogEntry, Task } from '../api/types';
 import { App } from '../app';
 import { formatTime } from '../log/timeline';
 
@@ -26,8 +26,16 @@ function task(id: string | null, text: string, done: boolean, section = '2. API'
   };
 }
 
-function change(tasks: Task[], overrides: Partial<ChangeResponse> = {}): ChangeResponse {
+function change(
+  tasks: Task[],
+  overrides: Partial<ActiveChangeResponse> = {},
+): ActiveChangeResponse {
   return {
+    phase: 'applying',
+    gates: { implement: { open: true, missing: [] }, archive: { open: true, missing: [] } },
+    gateSkipped: false,
+    review: 'none',
+    reviewRequest: null,
     impact: { specs: 0, added: 0, modified: 0, removed: 0, renamed: 0 },
     groups: [],
     id: 'add-login',
@@ -85,6 +93,8 @@ function show(hash: string) {
         fetchJson: async (path) => {
           calls.push(path);
           if (path in responses) return responses[path];
+          if (path === '/api/gates') return { implement: true, archive: true };
+          if (path.startsWith('/api/requests')) return { requests: [] };
           if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project')
             return {

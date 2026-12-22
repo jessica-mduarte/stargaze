@@ -9,7 +9,7 @@
 A live web dashboard for [OpenSpec](https://github.com/Fission-AI/OpenSpec) projects: follow every change, review plans and drive your coding agent from the browser.
 
 <p>
-  <img width="49%" alt="The Stargaze home page in dark mode: changes grouped by state, each with its next step, task progress, spec impact and documents" src="docs/images/home-dark.png">
+  <img width="49%" alt="The Stargaze home page in dark mode: groups with their progress, and the changes with their phase, task count and spec impact beside the latest agent actions" src="docs/images/home-dark.png">
   <img width="49%" alt="The same home page in light mode" src="docs/images/home-light.png">
 </p>
 

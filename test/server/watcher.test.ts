@@ -11,8 +11,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ProjectReader, type Scope } from '../../src/core/project.js';
-import { createStargazeServer } from '../../src/server/server.js';
+import { createStargazeServer, HOST } from '../../src/server/server.js';
 import { scopesForPath, watchProject } from '../../src/server/watcher.js';
+import { recordSkip } from '../../src/stargaze/gates.js';
 import { createRequest } from '../../src/stargaze/requests.js';
 import { appendEntries } from '../../src/stargaze/logs.js';
 import { decide, requestReview } from '../../src/stargaze/reviews.js';
@@ -56,13 +57,28 @@ describe('scope table', () => {
     ['changes/archive', ['history', 'groups']],
     [
       'changes/add-login/.stargaze/reviews/2026-12-14T10-00-00-000Z-abc123.json',
-      ['reviews:add-login'],
+      ['reviews:add-login', 'groups'],
     ],
-    ['changes/add-login/.stargaze/reviews', ['reviews:add-login']],
-    ['changes/add-login/.stargaze', ['reviews:add-login', 'log:add-login']],
-    [join('changes', 'add-login', '.stargaze', 'reviews', 'x.json'), ['reviews:add-login']],
+    ['changes/add-login/.stargaze/reviews', ['reviews:add-login', 'groups']],
+    [
+      'changes/add-login/.stargaze',
+      ['reviews:add-login', 'log:add-login', 'gates:add-login', 'groups'],
+    ],
+    [
+      'changes/add-login/.stargaze/gates/2026-12-21T10-00-00-000Z-implement.json',
+      ['gates:add-login'],
+    ],
+    ['changes/add-login/.stargaze/gates', ['gates:add-login']],
+    ['.stargaze/gates.yaml', ['gates']],
+    [
+      join('changes', 'add-login', '.stargaze', 'reviews', 'x.json'),
+      ['reviews:add-login', 'groups'],
+    ],
     ['changes/archive/2026-11-02-add-signup/.stargaze/reviews/x.json', ['history', 'groups']],
     ['changes/add-login/.stargaze/log.jsonl', ['log:add-login']],
+    ['.stargaze/usage.jsonl', ['usage']],
+    ['changes/add-login/.stargaze/usage.jsonl', ['usage']],
+    ['changes/archive/2026-11-02-add-signup/.stargaze/usage.jsonl', ['history', 'groups']],
     [join('changes', 'add-login', '.stargaze', 'log.jsonl'), ['log:add-login']],
     ['changes/archive/2026-11-02-add-signup/.stargaze/log.jsonl', ['history', 'groups']],
     ['.stargaze/groups.yaml', ['groups']],
@@ -202,7 +218,12 @@ describe('watching files', () => {
     const changeDir = join(root, 'openspec', 'changes', 'add-login');
     // (It also creates the .stargaze folder, which holds the log too.)
     requestReview(changeDir, { type: 'change' });
-    expect([...(await first)].sort()).toEqual(['log:add-login', 'reviews:add-login']);
+    expect([...(await first)].sort()).toEqual([
+      'gates:add-login',
+      'groups',
+      'log:add-login',
+      'reviews:add-login',
+    ]);
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(batches).toHaveLength(1);
     // Only review state changed: the reader kept the same change object.
@@ -211,9 +232,38 @@ describe('watching files', () => {
     // Deciding it (an atomic rewrite of the same file) is one more event.
     const second = nextBatch((listener) => (notify = listener));
     decide(changeDir, { scope: { type: 'change' }, status: 'approved' }, [], () => null);
-    expect(await second).toEqual(['reviews:add-login']);
+    expect([...(await second)].sort()).toEqual(['groups', 'reviews:add-login']);
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(batches).toHaveLength(2);
+  });
+
+  test('a gate skip record emits one gates:<id> event, refreshes the list, and leaves the tasks alone', async () => {
+    const root = copySample();
+    const changeDir = join(root, 'openspec', 'changes', 'add-login');
+    mkdirSync(join(changeDir, '.stargaze'));
+    const stargaze = createStargazeServer({
+      root,
+      webDir: root,
+      version: '0.0.0',
+      userDir: NO_USER_DIR,
+      watch: FAST,
+    });
+    cleanups.push(() => stargaze.close());
+    const base = `http://${HOST}:${await stargaze.listen(0)}`;
+    const before = stargaze.model().changes.find((change) => change.id === 'add-login');
+    const listed = async () =>
+      (
+        (await (await fetch(`${base}/api/project`)).json()) as {
+          changes: { id: string; gateSkipped: boolean }[];
+        }
+      ).changes.find((change) => change.id === 'add-login')!.gateSkipped;
+    expect(await listed()).toBe(false);
+
+    const batch = nextBatch((listener) => stargaze.onInvalidate(listener));
+    recordSkip(changeDir, { gate: 'implement', missing: ['The plan is not approved yet'] });
+    expect(await batch).toEqual(['gates:add-login']);
+    expect(stargaze.model().changes.find((change) => change.id === 'add-login')).toBe(before);
+    expect(await listed()).toBe(true);
   });
 
   test('appending a log entry emits one log:<id> event and leaves the change model alone', async () => {
@@ -249,7 +299,12 @@ describe('watching files', () => {
     // The first entry creates the .stargaze folder (which holds reviews too) and the file.
     const created = nextBatch((listener) => (notify = listener));
     appendEntries(changeDir, [entry]);
-    expect([...(await created)].sort()).toEqual(['log:add-login', 'reviews:add-login']);
+    expect([...(await created)].sort()).toEqual([
+      'gates:add-login',
+      'groups',
+      'log:add-login',
+      'reviews:add-login',
+    ]);
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(batches).toHaveLength(1);
     // Each later entry is one log event, and only that.

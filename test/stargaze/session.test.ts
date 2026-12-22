@@ -201,6 +201,32 @@ test('the transcript is capped and events carry every entry in order', async () 
   expect(session.snapshot(6).entries.map((entry) => entry.seq)).toEqual([7]);
 });
 
+test('usage is on each turn that reported it, and the snapshot has the session totals', async () => {
+  startSession({ maxEntries: 3 });
+  await waitState('ready');
+  expect(session.snapshot().usage).toBeNull();
+  session.send('say:none');
+  await until(() => turns() === 1);
+  expect(entries('turn')[0]).not.toHaveProperty('usage');
+  expect(session.snapshot().usage).toBeNull();
+  const once = { input: 12000, output: 1500, cacheRead: 40000, cacheWrite: 300 };
+  const twice = { input: 24000, output: 3000, cacheRead: 80000, cacheWrite: 600 };
+  session.send('tokens');
+  await until(() => session.snapshot().usage?.input === 12000);
+  expect(entries('turn').at(-1)).toMatchObject({ usage: once });
+  // The totals also count turns the capped transcript has dropped.
+  session.send('tokens');
+  await until(() => session.snapshot().usage?.input === 24000);
+  expect(session.snapshot().usage).toEqual(twice);
+  // The page gets the totals with the state that follows the turn.
+  const last = events.findLast((event) => event.type === 'state');
+  expect(last).toMatchObject({ snapshot: { state: 'ready', usage: twice } });
+  // A new session starts at none.
+  await session.stop();
+  session.start();
+  expect(session.snapshot().usage).toBeNull();
+});
+
 // 3.2: permission and question prompts
 
 const responseTo = (id: string) =>
@@ -216,7 +242,7 @@ test('allow: the exact control response, and the turn continues', async () => {
     tool: 'Write',
     summary: 'Write design.md',
     status: 'open',
-    suggestions: ['accept edits for this session'],
+    suggestions: ['accept edits for this session', 'always allow Write for this session'],
   });
   expect(session.answer(prompt.id, { kind: 'allow' })).toBe('ok');
   await until(() => turns() === 1);
@@ -278,6 +304,28 @@ test('accept edits for the session passes the suggestions back', async () => {
   ]);
   expect(session.snapshot().permissionMode).toBe('acceptEdits');
   expect(lastPrompt().applied).toBe('accept edits for this session');
+});
+
+test('a tool allowed for the session stops asking until the session ends', async () => {
+  startSession();
+  await waitState('ready');
+  session.send('ps:one');
+  await waitState('waiting');
+  const { id, suggestions } = lastPrompt();
+  const choice = suggestions.indexOf('always allow PowerShell for this session');
+  session.answer(id, { kind: 'allow', suggestion: choice });
+  await until(() => turns() === 1);
+  session.send('ps:two');
+  await until(() => turns() === 2);
+  expect(entries('assistant').at(-1)).toMatchObject({ text: 'ran two' });
+  expect(entries('prompt')).toHaveLength(1);
+  // A new session starts without the rule.
+  await session.stop();
+  session.start();
+  await waitState('ready');
+  session.send('ps:three');
+  await waitState('waiting');
+  expect(lastPrompt()).toMatchObject({ summary: 'PowerShell: three', status: 'open' });
 });
 
 test('a question gets the answers keyed by question text', async () => {

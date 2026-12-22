@@ -24,11 +24,23 @@ On confirmation, the server SHALL run `openspec archive <change> --yes` in the p
 - **THEN** nothing runs and nothing changes
 
 ### Requirement: Unfinished work needs explicit consent
-When a change has unchecked tasks, or its review state is pending, stale or changes requested, the archive confirmation SHALL say so and SHALL require the user to tick "Archive anyway" before the confirm button works.
+The archive confirmation SHALL list the archive gate's conditions, each marked as met or saying what is missing: all tasks done, and the whole change approved. When the archive gate is enabled and a condition is not met, the confirm button SHALL be replaced by "Continue anyway" with an optional reason, which records the skip and then archives. When the gate is disabled, the conditions SHALL still be listed and "Archive" SHALL run directly.
 
 #### Scenario: Incomplete tasks
 - **WHEN** `add-login` has 8 of 10 tasks done and the user opens "Archive"
-- **THEN** the confirmation says 2 tasks are not done and the confirm button stays disabled until "Archive anyway" is ticked
+- **THEN** the confirmation says 2 tasks are not done and offers "Continue anyway" instead of "Archive"
+
+#### Scenario: Not reviewed
+- **WHEN** every task of `add-login` is done but its plan was never reviewed, and the user opens "Archive"
+- **THEN** the confirmation says the plan is not approved and offers "Continue anyway"
+
+#### Scenario: Everything met
+- **WHEN** every task of `add-login` is done and the whole change is approved
+- **THEN** both conditions show as met and "Archive" runs `openspec archive add-login --yes` with no further consent
+
+#### Scenario: Gate turned off
+- **WHEN** the archive gate is disabled for the project and `add-login` has open tasks
+- **THEN** the confirmation still says how many tasks are not done, and "Archive" runs without Continue anyway and records no skip
 
 ### Requirement: Command result shown
 The dashboard SHALL show the command's output when it finishes. When the command fails or exits with a non-zero code, the dashboard SHALL show the error output and state that the change was not archived. Stargaze SHALL NOT retry or change any file itself.

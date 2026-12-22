@@ -43,6 +43,9 @@
   --color-focus: #3a56d4;
   --color-warning: var(--color-ink-amber);
   --color-error: var(--color-ink-red);
+  /* Passed phases on the phase track: Blue Energy (#4a8fe7) from the accents, deepened in
+     light mode to reach 3:1 against both surfaces. */
+  --color-done: #3a7fd6;
 
   /* Badge fills (the only hues) and the text on them */
   --color-badge-text: #162730;
@@ -190,6 +193,7 @@
   --color-accent: #73fbd3;
   --color-accent-contrast: #0d1b2a;
   --color-focus: #73fbd3;
+  --color-done: #4a8fe7;
   /* Badge fills: the same hues, a little deeper, with Ink Black text */
   --color-badge-text: #0d1b2a;
   --color-badge-violet: #ad9de0;

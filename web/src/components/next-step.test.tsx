@@ -1,8 +1,18 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import type { ComponentChildren } from 'preact';
 import { Router } from 'wouter-preact';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { ArtifactStatus, Progress, ReviewState } from '../api/types';
+import { LiveContext } from '../api/hooks';
+import { LiveData } from '../api/live';
+import type {
+  ArtifactStatus,
+  GateResult,
+  GateSettingsResponse,
+  Phase,
+  Progress,
+  ReviewState,
+} from '../api/types';
 import { nextStep, NextStepLine, SPLIT_TEXT, SplitHint } from './next-step';
 
 const artifact = (id: string, status: ArtifactStatus['status']): ArtifactStatus => ({
@@ -18,18 +28,30 @@ const progress = (completed: number, total: number): Progress => ({
   total,
   inProgress: 0,
 });
-const change = (fields: { artifacts?: ArtifactStatus[]; progress?: Progress } = {}) => ({
-  id: 'add-login',
-  artifacts: planned,
-  progress: progress(0, 4),
-  ...fields,
-});
-const label = (review: ReviewState, fields?: Parameters<typeof change>[0]) =>
-  nextStep(change(fields), review).label;
+const OPEN: GateResult = { open: true, missing: [] };
+const NOT_APPROVED: GateResult = { open: false, missing: ['The plan is not approved yet'] };
 
-test('each situation has its next step', () => {
+interface Fields {
+  phase?: Phase;
+  review?: ReviewState;
+  artifacts?: ArtifactStatus[];
+  progress?: Progress;
+  implement?: GateResult;
+}
+const change = (fields: Fields = {}) => ({
+  id: 'add-login',
+  artifacts: fields.artifacts ?? planned,
+  progress: fields.progress ?? progress(0, 4),
+  phase: fields.phase ?? 'in-review',
+  review: fields.review ?? 'none',
+  gates: { implement: fields.implement ?? NOT_APPROVED, archive: NOT_APPROVED },
+});
+const label = (fields: Fields) => nextStep(change(fields)).label;
+
+test('spec table: each phase has its next step', () => {
   expect(
-    label('none', {
+    label({
+      phase: 'planning',
       artifacts: [
         artifact('proposal', 'done'),
         artifact('design', 'ready'),
@@ -37,19 +59,29 @@ test('each situation has its next step', () => {
       ],
     }),
   ).toBe('Finish the plan: design, tasks still to write');
-  expect(
-    label('none', { artifacts: [artifact('proposal', 'done'), artifact('specs', 'skipped')] }),
-  ).toBe('Review the plan before implementing');
-  expect(label('pending')).toBe('Review the plan before implementing');
-  expect(label('approved')).toBe('Implement the remaining tasks');
-  expect(label('none', { progress: progress(1, 4) })).toBe('Implement the remaining tasks');
-  expect(label('approved', { progress: progress(4, 4) })).toBe('Verify, then archive');
-  expect(label('none', { progress: progress(0, 0) })).toBe('Review the plan before implementing');
+  expect(label({ phase: 'planning', review: 'changes-requested' })).toBe(
+    'Revise the plan with the review comments',
+  );
+  expect(label({ phase: 'in-review' })).toBe('Review the plan before implementing');
+  expect(label({ phase: 'approved', review: 'approved' })).toBe('Implement the plan');
+  expect(label({ phase: 'applying', progress: progress(1, 4) })).toBe(
+    'Implement the remaining tasks',
+  );
+  // Changes requested after work started: the phase is Applying, so implementing continues.
+  expect(label({ phase: 'applying', review: 'changes-requested' })).toBe(
+    'Implement the remaining tasks',
+  );
+  expect(label({ phase: 'ready-to-archive', progress: progress(4, 4) })).toBe(
+    'Verify, then archive',
+  );
+  // An unknown schema has no artifacts: the tasks are what is missing.
+  expect(label({ phase: 'planning', artifacts: [], progress: progress(0, 0) })).toBe(
+    'Finish the plan: tasks still to write',
+  );
 });
 
-test('spec scenario: changes requested comes before anything else', () => {
-  const step = nextStep(change({ progress: progress(2, 4) }), 'changes-requested');
-  expect(step).toEqual({
+test('spec scenario: changes requested offers to revise with the review comments', () => {
+  expect(nextStep(change({ phase: 'planning', review: 'changes-requested' }))).toEqual({
     label: 'Revise the plan with the review comments',
     actions: [
       {
@@ -63,14 +95,16 @@ test('spec scenario: changes requested comes before anything else', () => {
 });
 
 test('spec scenario: a plan waiting for review links to its first document', () => {
-  expect(nextStep(change(), 'none').actions).toEqual([
+  expect(nextStep(change({ phase: 'in-review' })).actions).toEqual([
     { type: 'link', label: 'Open the plan', href: '/changes/add-login/docs/proposal.md' },
   ]);
 });
 
 let posts: unknown[];
+let settings: GateSettingsResponse;
 beforeEach(() => {
   posts = [];
+  settings = { implement: true, archive: true };
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
     posts.push(JSON.parse(String(init?.body)));
     return new Response(JSON.stringify({ id: 7, state: 'sent' }), { status: 201 });
@@ -81,19 +115,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const renderLine = (
-  review: ReviewState,
-  fields?: Parameters<typeof change>[0],
-  onArchive?: () => void,
-) =>
-  render(
-    <Router>
-      <NextStepLine change={change(fields)} review={review} onArchive={onArchive} />
-    </Router>,
+function withLive(children: ComponentChildren) {
+  const live = new LiveData({
+    connect: () => ({ onopen: null, onmessage: null, onerror: null, close() {} }),
+    fetchJson: async (path) => {
+      if (path === '/api/gates') return settings;
+      throw new Error(`unexpected ${path}`);
+    },
+  });
+  return (
+    <LiveContext.Provider value={live}>
+      <Router>{children}</Router>
+    </LiveContext.Provider>
   );
+}
 
-test('a request step sends its request for the change', async () => {
-  renderLine('approved');
+const renderLine = (fields: Fields, onArchive?: () => void) =>
+  render(withLive(<NextStepLine change={change(fields)} onArchive={onArchive} />));
+
+test('implement on an approved change sends its request at once', async () => {
+  renderLine({ phase: 'approved', review: 'approved', implement: OPEN });
   fireEvent.click(screen.getByRole('button', { name: 'Implement' }));
   await waitFor(() =>
     expect(posts).toEqual([{ kind: 'implement', change: 'add-login', text: '' }]),
@@ -101,18 +142,55 @@ test('a request step sends its request for the change', async () => {
   expect((await screen.findByRole('status')).textContent).toBe('Sent as request #7.');
 });
 
+test('implement with a closed gate shows the notice; Continue anyway sends with the reason', async () => {
+  renderLine({ phase: 'applying', progress: progress(1, 4) });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Implement' })).toBeTruthy());
+  fireEvent.click(screen.getByRole('button', { name: 'Implement' }));
+  const notice = await screen.findByRole('region', {
+    name: 'Implement waits for an approved plan',
+  });
+  expect(notice.textContent).toContain('The plan is not approved yet');
+  expect(screen.getByRole('link', { name: 'Open the plan' }).getAttribute('href')).toBe(
+    '/changes/add-login/docs/proposal.md',
+  );
+  expect(posts).toEqual([]);
+  fireEvent.input(screen.getByLabelText('Reason (optional)'), { target: { value: 'hotfix' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue anyway' }));
+  await waitFor(() =>
+    expect(posts).toEqual([
+      {
+        kind: 'implement',
+        change: 'add-login',
+        text: '',
+        continueAnyway: { reason: 'hotfix' },
+      },
+    ]),
+  );
+  expect(screen.queryByRole('region', { name: 'Implement waits for an approved plan' })).toBeNull();
+});
+
+test('a disabled implement gate sends without a notice', async () => {
+  settings = { implement: false, archive: true };
+  renderLine({ phase: 'applying', progress: progress(1, 4) });
+  // Let the settings load before clicking.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  fireEvent.click(screen.getByRole('button', { name: 'Implement' }));
+  await waitFor(() =>
+    expect(posts).toEqual([{ kind: 'implement', change: 'add-login', text: '' }]),
+  );
+});
+
 test('archive opens the dialog on the change page, and links to the change from the home row', () => {
   const onArchive = vi.fn();
-  renderLine('approved', { progress: progress(4, 4) }, onArchive);
+  renderLine({ phase: 'ready-to-archive', progress: progress(4, 4) }, onArchive);
   fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
   expect(onArchive).toHaveBeenCalledOnce();
   cleanup();
-  renderLine('approved', { progress: progress(4, 4) });
+  renderLine({ phase: 'ready-to-archive', progress: progress(4, 4) });
   expect(screen.getByRole('link', { name: 'Archive' }).getAttribute('href')).toBe(
     '/changes/add-login',
   );
 });
-
 const impact = (added: number) => ({ specs: 2, added, modified: 0, removed: 0, renamed: 0 });
 
 test('spec scenario: a large change shows the split hint, which sends an explore request', async () => {

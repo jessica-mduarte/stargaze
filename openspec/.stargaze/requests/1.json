@@ -1,0 +1,11 @@
+{
+  "options": {},
+  "change": null,
+  "id": 1,
+  "kind": "other",
+  "text": "Shorten the `context` in openspec/config.yaml to the constraints an agent cannot infer from the code. Keep every constraint; move anything else (feature lists, documentation) out of it.",
+  "state": "done",
+  "createdAt": "2026-12-21T18:56:34.440Z",
+  "sentAt": "2026-12-21T18:57:22.378Z",
+  "finishedAt": "2026-12-21T18:58:07.543Z"
+}

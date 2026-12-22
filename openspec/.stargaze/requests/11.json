@@ -1,0 +1,11 @@
+{
+  "options": {},
+  "change": null,
+  "id": 11,
+  "kind": "propose",
+  "text": "## Problem\nThe new change form isn't very visually appealing.\n\n## Scope\nAfter clicking new change, this form (with problem, scope, out of scope and constraint) will instead be a popup.",
+  "state": "done",
+  "createdAt": "2026-12-22T13:12:39.095Z",
+  "sentAt": "2026-12-22T13:12:39.122Z",
+  "finishedAt": "2026-12-22T13:38:03.407Z"
+}

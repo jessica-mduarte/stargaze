@@ -4,6 +4,7 @@ import type { ChangeModel, ProjectSummary, SpecModel } from '../src/core/project
 import type { ChangedEvent as ServerChangedEvent } from '../src/server/events.js';
 import type { DocumentFile } from '../src/server/documents.js';
 import type { ChangeLog, LogSearch } from '../src/server/logs.js';
+import type { UsageOverview } from '../src/server/usage.js';
 import type { ReviewOverview } from '../src/stargaze/reviews.js';
 import type { AgentRequest as ServerRequest } from '../src/stargaze/requests.js';
 import type { AgentStatus as ServerAgentStatus } from '../src/server/requests.js';
@@ -18,8 +19,12 @@ import type {
   PromptAnswer as ServerPromptAnswer,
   SessionSnapshot as ServerSessionSnapshot,
 } from '../src/stargaze/session.js';
+import type { ChangeStatus as ServerChangeStatus } from '../src/server/reviews.js';
+import type { GateSettingsResponse as ServerGateSettings } from '../src/stargaze/gates.js';
 import type {
   Change,
+  ChangeStatus,
+  GateSettingsResponse,
   ChangedEvent,
   AgentRequest,
   AgentStatus,
@@ -40,6 +45,7 @@ import type {
   SessionStreamEvent,
   Spec,
   AgentsResponse,
+  UsageResponse,
 } from '../web/src/api/types.js';
 
 /*
@@ -55,6 +61,7 @@ test('web API types match what the server sends', () => {
   expectTypeOf<ReviewOverview>().toEqualTypeOf<ReviewsResponse>();
   expectTypeOf<ChangeLog>().toEqualTypeOf<ChangeLogResponse>();
   expectTypeOf<LogSearch>().toEqualTypeOf<LogSearchResponse>();
+  expectTypeOf<UsageOverview>().toEqualTypeOf<UsageResponse>();
   expectTypeOf<ResolvedGroup>().toEqualTypeOf<Group>();
   expectTypeOf<ServerEntry>().toEqualTypeOf<SessionEntry>();
   expectTypeOf<ServerSessionSnapshot>().toEqualTypeOf<SessionSnapshot>();
@@ -68,4 +75,6 @@ test('web API types match what the server sends', () => {
   expectTypeOf<ServerInitResult>().toEqualTypeOf<InitResult>();
   expectTypeOf<ServerHealthProblem>().toEqualTypeOf<HealthProblem>();
   expectTypeOf<ServerValidateResult>().toEqualTypeOf<ValidateResult>();
+  expectTypeOf<ServerChangeStatus>().toEqualTypeOf<ChangeStatus>();
+  expectTypeOf<ServerGateSettings>().toEqualTypeOf<GateSettingsResponse>();
 });

@@ -1,13 +1,22 @@
 import { useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import { postJson } from '../api/post';
-import type { AgentRequest, ArtifactStatus, Progress, ReviewState, SpecImpact } from '../api/types';
+import type {
+  AgentRequest,
+  ArtifactStatus,
+  ChangeStatus,
+  Phase,
+  Progress,
+  ReviewState,
+  SpecImpact,
+} from '../api/types';
+import { gateFix, useGate, type Consent } from './gate-notice';
 import { impactSize } from './impact';
 import { reviewHref } from './review';
 
 /*
- * The next step in the OpenSpec cycle for an active change (add-practice-guidance D3),
- * computed from what the page already has. A suggestion: no action is ever disabled by it.
+ * The next step in the OpenSpec cycle for an active change, from its phase. A suggestion:
+ * no action is ever disabled by it; Implement goes through the implement gate.
  */
 
 export type StepAction =
@@ -24,76 +33,85 @@ interface StepInput {
   id: string;
   artifacts: ArtifactStatus[];
   progress: Progress;
+  phase: Phase;
+  review: ReviewState;
 }
 
-export function nextStep(change: StepInput, review: ReviewState): NextStep {
-  if (review === 'changes-requested') {
-    return {
-      label: 'Revise the plan with the review comments',
-      actions: [
-        {
-          type: 'request',
-          label: 'Ask the agent to revise',
-          kind: 'revise',
-          text: 'Revise the plan to address the comments of the latest review.',
-        },
-      ],
-    };
+/** The next step follows from the phase (add-workflow-phases, practice-guidance delta). */
+export function nextStep(change: StepInput): NextStep {
+  switch (change.phase) {
+    case 'planning': {
+      if (change.review === 'changes-requested') {
+        return {
+          label: 'Revise the plan with the review comments',
+          actions: [
+            {
+              type: 'request',
+              label: 'Ask the agent to revise',
+              kind: 'revise',
+              text: 'Revise the plan to address the comments of the latest review.',
+            },
+          ],
+        };
+      }
+      const missing = change.artifacts
+        .filter((artifact) => artifact.status !== 'done' && artifact.status !== 'skipped')
+        .map((artifact) => artifact.id);
+      // An unknown schema has no artifact status: the tasks are what is missing.
+      const names = missing.length > 0 ? missing.join(', ') : 'tasks';
+      return {
+        label: `Finish the plan: ${names} still to write`,
+        actions: [
+          {
+            type: 'request',
+            label: 'Ask the agent to finish it',
+            kind: 'revise',
+            text: `Write the missing planning artifacts: ${names}.`,
+          },
+        ],
+      };
+    }
+    case 'in-review':
+      return {
+        label: 'Review the plan before implementing',
+        actions: [{ type: 'link', label: 'Open the plan', href: reviewHref(change) }],
+      };
+    case 'approved':
+    case 'applying':
+      return {
+        label: change.phase === 'approved' ? 'Implement the plan' : 'Implement the remaining tasks',
+        actions: [{ type: 'request', label: 'Implement', kind: 'implement', text: '' }],
+      };
+    case 'ready-to-archive':
+      return {
+        label: 'Verify, then archive',
+        actions: [
+          { type: 'request', label: 'Verify', kind: 'verify', text: '' },
+          { type: 'archive', label: 'Archive' },
+        ],
+      };
   }
-  const missing = change.artifacts.filter(
-    (artifact) => artifact.status !== 'done' && artifact.status !== 'skipped',
-  );
-  if (missing.length > 0) {
-    const names = missing.map((artifact) => artifact.id).join(', ');
-    return {
-      label: `Finish the plan: ${names} still to write`,
-      actions: [
-        {
-          type: 'request',
-          label: 'Ask the agent to finish it',
-          kind: 'revise',
-          text: `Write the missing planning artifacts: ${names}.`,
-        },
-      ],
-    };
-  }
-  const { completed, total } = change.progress;
-  // Once tasks are being done, the plan was accepted whether or not approvals are used.
-  if (review !== 'approved' && completed === 0) {
-    return {
-      label: 'Review the plan before implementing',
-      actions: [{ type: 'link', label: 'Open the plan', href: reviewHref(change) }],
-    };
-  }
-  if (completed < total) {
-    return {
-      label: 'Implement the remaining tasks',
-      actions: [{ type: 'request', label: 'Implement', kind: 'implement', text: '' }],
-    };
-  }
-  return {
-    label: 'Verify, then archive',
-    actions: [
-      { type: 'request', label: 'Verify', kind: 'verify', text: '' },
-      { type: 'archive', label: 'Archive' },
-    ],
-  };
 }
 
-/** One line with the next step and its buttons. `onArchive` opens the archive dialog. */
+/**
+ * One line with the next step and its buttons. Implement goes through the implement gate.
+ * `onArchive` opens the archive dialog (change page); without it Archive links to the change.
+ */
 export function NextStepLine({
   change,
-  review,
   onArchive,
 }: {
-  change: StepInput;
-  review: ReviewState;
+  change: StepInput & { gates: ChangeStatus['gates'] };
   onArchive?: () => void;
 }) {
-  const step = nextStep(change, review);
+  const step = nextStep(change);
   const [sent, setSent] = useState<AgentRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const send = async (action: Extract<StepAction, { type: 'request' }>) => {
+  const gate = useGate('implement', change.gates.implement, gateFix('implement', change));
+  const send = async (
+    action: Extract<StepAction, { type: 'request' }>,
+    consent?: Consent,
+  ): Promise<void> => {
     setError(null);
     try {
       setSent(
@@ -101,51 +119,58 @@ export function NextStepLine({
           kind: action.kind,
           change: change.id,
           text: action.text,
+          ...(consent ? { continueAnyway: consent } : {}),
         }),
       );
     } catch (failure) {
-      setError((failure as Error).message);
+      if (!gate.refused(failure, (again) => void send(action, again))) {
+        setError((failure as Error).message);
+      }
     }
+  };
+  const click = (action: Extract<StepAction, { type: 'request' }>) => {
+    if (action.kind === 'implement') gate.guard((consent) => void send(action, consent));
+    else void send(action);
   };
   const changePage = `/changes/${encodeURIComponent(change.id)}`;
   const button = 'rounded-sm border border-border px-1.5 text-xs';
   return (
-    <p class="flex flex-wrap items-center gap-2 text-sm" aria-label={`Next step for ${change.id}`}>
-      <span class="text-text-muted">Next:</span>
-      <span>{step.label}</span>
-      {sent ? (
-        <span role="status">Sent as request #{sent.id}.</span>
-      ) : (
-        step.actions.map((action) =>
-          action.type === 'request' ? (
-            <button
-              key={action.label}
-              type="button"
-              class={button}
-              onClick={() => void send(action)}
-            >
-              {action.label}
-            </button>
-          ) : action.type === 'link' ? (
-            <Link key={action.label} href={action.href} class={button}>
-              {action.label}
-            </Link>
-          ) : onArchive ? (
-            <button key={action.label} type="button" class={button} onClick={onArchive}>
-              {action.label}
-            </button>
-          ) : (
-            <Link key={action.label} href={changePage} class={button}>
-              {action.label}
-            </Link>
-          ),
-        )
-      )}
-      {error && <span class="text-error">{error}</span>}
-    </p>
+    <div class="flex flex-col gap-2">
+      <p
+        class="flex flex-wrap items-center gap-2 text-sm"
+        aria-label={`Next step for ${change.id}`}
+      >
+        <span class="text-text-muted">Next:</span>
+        <span>{step.label}</span>
+        {sent ? (
+          <span role="status">Sent as request #{sent.id}.</span>
+        ) : (
+          step.actions.map((action) =>
+            action.type === 'request' ? (
+              <button key={action.label} type="button" class={button} onClick={() => click(action)}>
+                {action.label}
+              </button>
+            ) : action.type === 'link' ? (
+              <Link key={action.label} href={action.href} class={button}>
+                {action.label}
+              </Link>
+            ) : onArchive ? (
+              <button key={action.label} type="button" class={button} onClick={onArchive}>
+                {action.label}
+              </button>
+            ) : (
+              <Link key={action.label} href={changePage} class={button}>
+                {action.label}
+              </Link>
+            ),
+          )
+        )}
+        {error && <span class="text-error">{error}</span>}
+      </p>
+      {gate.notice}
+    </div>
   );
 }
-
 /** More tasks than this make a change large (add-practice-guidance D4). */
 export const SPLIT_TASKS = 25;
 export const SPLIT_TEXT =

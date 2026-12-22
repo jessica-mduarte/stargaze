@@ -26,7 +26,8 @@ afterEach(async () => {
 });
 
 function start(agent: AgentId, fake: string, env: Record<string, string> = {}) {
-  Object.assign(process.env, { FAKE_AGENT_LOG: join(dir, 'received.jsonl'), ...env });
+  const log = join(dir, 'received.jsonl');
+  Object.assign(process.env, { FAKE_AGENT_LOG: log, FAKE_CLAUDE_LOG: log, ...env });
   session = new AgentSession({
     root: dir,
     command: { file: process.execPath, prefix: [] },
@@ -45,6 +46,7 @@ interface Received {
   method?: string;
   params?: Record<string, unknown>;
   result?: { outcome?: unknown; decision?: unknown };
+  response?: { request_id?: string; response?: Record<string, unknown> };
 }
 
 const received = (): Received[] =>
@@ -76,7 +78,82 @@ const texts = () =>
       'error' in entry && entry.error ? 'error' : '',
     ]);
 
+const usages = () => turns().map((turn) => turn.usage);
+
+describe('Claude Code', () => {
+  test('the usage of the result message is the turn usage; without one there is none', async () => {
+    start('claude', 'fake-claude.mjs');
+    await waitState('ready');
+    session.send('tokens');
+    session.send('say:hi');
+    await until(() => turns().length === 2);
+    expect(usages()).toEqual([
+      { input: 12000, output: 1500, cacheRead: 40000, cacheWrite: 300 },
+      undefined,
+    ]);
+  });
+});
+
+describe('Claude Code permission choices', () => {
+  const SESSION_ALLOW = 'always allow PowerShell for this session';
+  const ask = async (text: string) => {
+    start('claude', 'fake-claude.mjs');
+    await waitState('ready');
+    session.send(text);
+    await until(() => prompts().length === 1);
+    return prompts()[0]!;
+  };
+
+  test('allowing the whole tool for the session is added after the agent own choices', async () => {
+    const prompt = await ask('ps:npm test');
+    // Neither a rule for one command nor one saved in a file is the same choice.
+    expect(prompt.suggestions).toEqual([
+      'always allow PowerShell(npm test) for this session',
+      'always allow PowerShell in this project (saved in .claude/settings.local.json)',
+      SESSION_ALLOW,
+    ]);
+    session.answer(prompt.id, { kind: 'allow', suggestion: 2 });
+    await until(() => turns().length === 1);
+    expect(prompts()[0]).toMatchObject({ status: 'allowed', applied: SESSION_ALLOW });
+    const answer = received().find((line) => line.response?.request_id === prompt.id);
+    expect(answer!.response!.response).toEqual({
+      behavior: 'allow',
+      updatedInput: { command: 'npm test' },
+      updatedPermissions: [
+        {
+          type: 'addRules',
+          rules: [{ toolName: 'PowerShell' }],
+          behavior: 'allow',
+          destination: 'session',
+        },
+      ],
+    });
+  });
+
+  test('it is shown once when the agent already offers it', async () => {
+    expect((await ask('psoffered:npm test')).suggestions).toEqual([SESSION_ALLOW]);
+  });
+
+  test.each(['ask', 'plan'])('it is not offered on the "%s" prompt', async (text) => {
+    expect((await ask(text)).suggestions).toEqual([]);
+  });
+});
+
 describe('ACP (Cursor, OpenCode)', () => {
+  test('usage comes only from a usage block the agent sent for the turn', async () => {
+    start('opencode', 'fake-acp.mjs');
+    await waitState('ready');
+    for (const text of ['tokens', 'endtokens', 'context', 'say:hi']) session.send(text);
+    await until(() => turns().length === 4);
+    expect(usages()).toEqual([
+      // Two model calls added up; cached tokens are taken out of the input.
+      { input: 750, output: 200, cacheRead: 1200, cacheWrite: 50 },
+      { input: 400, output: 100, cacheRead: 600, cacheWrite: null },
+      undefined,
+      undefined,
+    ]);
+  });
+
   test('handshake with no file system or terminal, then a turn with streamed text', async () => {
     start('opencode', 'fake-acp.mjs');
     await waitState('ready');
@@ -221,6 +298,15 @@ describe('ACP (Cursor, OpenCode)', () => {
 });
 
 describe('Codex app-server', () => {
+  test('a turn usage is the growth of the thread total over all its model calls', async () => {
+    start('codex', 'fake-codex.mjs');
+    await waitState('ready');
+    for (const text of ['tokens', 'say:hi', 'tokens']) session.send(text);
+    await until(() => turns().length === 3);
+    const each = { input: 800, output: 200, cacheRead: 1200, cacheWrite: 100 };
+    expect(usages()).toEqual([each, undefined, each]);
+  });
+
   test('handshake without the jsonrpc field, account check, thread, and a streamed turn', async () => {
     start('codex', 'fake-codex.mjs');
     await waitState('ready');

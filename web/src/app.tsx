@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Link, Route, Router, Switch, useLocation } from 'wouter-preact';
 import { useHashLocation } from 'wouter-preact/use-hash-location';
@@ -64,6 +64,9 @@ export function App({ live: options }: AppProps) {
               </Route>
               <Route path="/logs">
                 <LogsPage />
+              </Route>
+              <Route path="/project">
+                <ProjectRoute />
               </Route>
               <Route path="/history/:id">
                 {(params) => <ChangePage id={params.id} archived />}
@@ -162,6 +165,14 @@ function Shell({ children }: { children: ComponentChildren }) {
           )}
 
           <div class="flex items-start">
+            <aside
+              aria-label="Sections"
+              class="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border-subtle px-3 py-6 lg:flex"
+            >
+              <nav aria-label="Main" class="flex flex-col gap-1">
+                <Sections />
+              </nav>
+            </aside>
             <main class="@container min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">
               <div class="relative mx-auto max-w-[72rem]">
                 <StarField />
@@ -181,9 +192,9 @@ function Shell({ children }: { children: ComponentChildren }) {
 }
 
 /*
- * Layout C (add-visual-design): one top bar with the logo, the project name, the sections, then
- * the session button, Guide, notifications and the color mode switch. Below 1024 px the
- * sections and the last three move into a menu.
+ * The top bar: the logo and the project name, then the session button, Guide, notifications and
+ * the color mode switch. The sections are in the sidebar. Below 1024 px there is no sidebar,
+ * and the sections and the last three controls are in a menu.
  */
 function TopBar({
   project,
@@ -217,9 +228,6 @@ function TopBar({
           <Wordmark height={20} />
         </Link>
         {project && <span class="truncate text-sm text-text-muted">{project}</span>}
-        <nav aria-label="Main" class="hidden gap-1 lg:flex">
-          <Sections />
-        </nav>
         <div class="ml-auto flex shrink-0 items-center gap-3">
           <SessionButton />
           <div class="hidden items-center gap-3 lg:flex">{extras}</div>
@@ -252,10 +260,11 @@ function TopBar({
 
 /** The sections, each marked current on its own pages and the pages below it. */
 const SECTIONS: { href: string; label: string; paths: RegExp }[] = [
-  { href: '/', label: 'Changes', paths: /^\/(?:$|changes\/|groups\/|onboarding$)/ },
+  { href: '/', label: 'Home', paths: /^\/(?:$|changes\/|groups\/|onboarding$)/ },
   { href: '/specs', label: 'Specs', paths: /^\/specs(?:$|\/)/ },
   { href: '/history', label: 'History', paths: /^\/history(?:$|\/)/ },
   { href: '/logs', label: 'Logs', paths: /^\/logs$/ },
+  { href: '/project', label: 'Project', paths: /^\/project$/ },
 ];
 
 function Sections() {
@@ -288,6 +297,15 @@ function Notice({ children }: { children: ComponentChildren }) {
       <p class="mx-auto max-w-[72rem]">{children}</p>
     </div>
   );
+}
+
+/** The Project page is fetched when first opened, so it stays out of the main bundle. */
+function ProjectRoute() {
+  const [Page, setPage] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    void import('./pages/project').then((module) => setPage(() => module.ProjectPage));
+  }, []);
+  return Page ? <Page /> : <p class="text-text-muted">Loading…</p>;
 }
 
 /** A plain heading for unknown routes. */

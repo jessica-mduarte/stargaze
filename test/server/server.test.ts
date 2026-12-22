@@ -147,6 +147,15 @@ describe('web app', () => {
     expect((await fetch(`${base}/assets`)).status).toBe(404);
   });
 
+  test('page addresses of the app serve index.html so the client router can show them', async () => {
+    for (const path of ['/changes/add-workflow-phases', '/project', '/history/some-change/log']) {
+      const response = await fetch(`${base}${path}`);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain('id="app"');
+    }
+    expect((await fetch(`${base}/changes/missing.json`)).status).toBe(404);
+  });
+
   test.each([
     ['/brand/favicon.svg', 'image/svg+xml'],
     ['/brand/favicon-32.png', 'image/png'],

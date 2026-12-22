@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { changeFolder } from '../core/changes.js';
 import type { ChangeModel } from '../core/project.js';
 import type { Task } from '../core/tasks.js';
 import { diffCheckpoints, takeCheckpoint, type GitProject } from './git-checkpoint.js';
@@ -172,7 +173,9 @@ export class LogService {
       byChange.set(change, [...(byChange.get(change) ?? []), entry]);
     });
     for (const [change, entries] of byChange) {
-      appendEntries(join(this.options.root, change.path), entries);
+      // The change may have been archived or deleted during the checkpoint.
+      const dir = changeFolder(this.options.root, change.id);
+      if (dir) appendEntries(dir, entries);
     }
   }
 

@@ -5,7 +5,9 @@ import {
   type AnswerResult,
   type DriverIO,
   isRecord,
+  minus,
   type OpenPrompt,
+  tokenCount,
 } from './driver.js';
 import { JsonRpc, str } from './jsonrpc.js';
 
@@ -70,6 +72,9 @@ export class CodexDriver implements AgentDriver {
   private tools = new Map<string, ToolEntry>();
   /** File paths of each file change item, for its approval card. */
   private changes = new Map<string, string[]>();
+  /** The thread's running token total: the latest one, and the one when the turn started. */
+  private total: Record<string, unknown> | null = null;
+  private totalBefore: Record<string, unknown> | null = null;
 
   constructor(
     private readonly io: DriverIO,
@@ -121,6 +126,7 @@ export class CodexDriver implements AgentDriver {
 
   send(text: string): void {
     this.turnId = '';
+    this.totalBefore = this.total;
     this.rpc.request(
       'turn/start',
       { threadId: this.threadId, input: [{ type: 'text', text }] },
@@ -136,7 +142,29 @@ export class CodexDriver implements AgentDriver {
     this.messages.clear();
     this.tools.clear();
     this.changes.clear();
+    this.reportUsage();
     this.io.turnEnded(error);
+  }
+
+  /**
+   * The turn's tokens: how much the thread's total grew. The notification's `last` covers
+   * only the latest model call, and one turn makes a call per round of tools.
+   */
+  private reportUsage(): void {
+    const { total, totalBefore } = this;
+    if (!total || total === totalBefore) return;
+    const grown = (field: string) =>
+      minus(tokenCount(total[field]), tokenCount(totalBefore?.[field]));
+    const cacheRead = grown('cachedInputTokens');
+    this.io.info({
+      usage: {
+        // Codex counts cached tokens as input; its own terminal shows them apart.
+        input: minus(grown('inputTokens'), cacheRead),
+        output: grown('outputTokens'),
+        cacheRead,
+        cacheWrite: grown('cacheWriteInputTokens'),
+      },
+    });
   }
 
   answer(prompt: OpenPrompt, answer: PromptAnswer): AnswerResult {
@@ -181,6 +209,13 @@ export class CodexDriver implements AgentDriver {
       case 'turn/started': {
         const turn = isRecord(params.turn) ? params.turn : {};
         this.turnId = str(turn.id) || this.turnId;
+        return;
+      }
+      case 'thread/tokenUsage/updated': {
+        const usage = isRecord(params.tokenUsage) ? params.tokenUsage : {};
+        if (str(params.threadId) === this.threadId && isRecord(usage.total)) {
+          this.total = usage.total;
+        }
         return;
       }
       case 'item/agentMessage/delta': {

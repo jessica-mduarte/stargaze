@@ -3,6 +3,8 @@
 // the file in FAKE_AGENT_LOG. FAKE_AGENT_NOLOGIN=1 makes account/read report no account. A
 // turn's text picks what it does:
 //   say:<text>   answer with <text>, streamed as two deltas of one agent message
+//   tokens       make two model calls and report the thread's token total after each, as
+//                `thread/tokenUsage/updated` (shape from the published app-server schema)
 //   run:<cmd>    start a command, ask approval, then say the decision it got
 //   edit:<path>  start a file change, ask approval, then say the decision it got
 //   slow         start a command and wait for turn/interrupt
@@ -47,6 +49,21 @@ const say = (text) => {
 };
 const complete = (status = 'completed', error = null) =>
   notify('turn/completed', { threadId, turn: { id: turnId(), status, items: [], error } });
+const count = (calls) => ({
+  totalTokens: 1100 * calls,
+  inputTokens: 1000 * calls,
+  cachedInputTokens: 600 * calls,
+  cacheWriteInputTokens: 50 * calls,
+  outputTokens: 100 * calls,
+  reasoningOutputTokens: 20 * calls,
+});
+let calls = 0;
+const reportTokens = (id = threadId) =>
+  notify('thread/tokenUsage/updated', {
+    threadId: id,
+    turnId: turnId(),
+    tokenUsage: { total: count(calls), last: count(1), modelContextWindow: 200000 },
+  });
 const ask = (method, params, callback) => {
   const id = nextId++;
   waiting.set(id, callback);
@@ -62,6 +79,16 @@ function onTurn(text) {
   });
   if (text.startsWith('say:')) {
     say(text.slice(4));
+    return complete();
+  }
+  if (text === 'tokens') {
+    calls++;
+    reportTokens();
+    reportTokens(); // Codex repeats the last one when the next model call starts.
+    calls++;
+    reportTokens();
+    reportTokens('thr_other');
+    say('ok');
     return complete();
   }
   if (text.startsWith('run:') || text.startsWith('edit:')) {

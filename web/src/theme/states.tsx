@@ -1,17 +1,11 @@
-import type {
-  ArtifactState,
-  ChangeState,
-  MemberState,
-  ReviewState,
-  SessionState,
-} from '../api/types';
+import type { ArtifactState, MemberState, Phase, ReviewState, SessionState } from '../api/types';
 import type { Operation } from '../markdown/spec-structure';
 import { Icon, type IconName } from './icons';
 
 /*
  * The state registry: the one place that decides how each state looks (badge color, icon,
  * label, and the colored ink used for its icon and progress bar). Pages show states only
- * through `StateMark`, `StateIcon` and `stateLook`, so a state looks the same everywhere.
+ * through `StateMark` and `stateLook`, so a state looks the same everywhere.
  * `npm run lint` fails on state colors used anywhere else.
  *
  * Class names are written out in full so Tailwind finds them.
@@ -74,15 +68,17 @@ const PROGRESS = 'bg-progress';
 const OUTLINE = { badge: 'border-text text-text', ink: 'text-text', bar: PROGRESS };
 const DASHED = { ...OUTLINE, badge: 'border-text border-dashed text-text' };
 
-export const CHANGE_STATES: Record<ChangeState, StateLook> = {
+/** The phases of an active change, in workflow order (the order of this object). */
+export const PHASE_STATES: Record<Phase, StateLook> = {
   planning: { label: 'Planning', icon: 'pencil', ...VIOLET, bar: PROGRESS },
-  ready: { label: 'Ready', icon: 'circle-dot', ...BLUE, bar: PROGRESS },
-  'in-progress': { label: 'In progress', icon: 'loader-circle', ...AMBER, bar: PROGRESS },
-  complete: { label: 'Complete', icon: 'circle-check', ...GREEN, bar: PROGRESS },
+  'in-review': { label: 'In review', icon: 'scan-eye', ...CYAN, bar: PROGRESS },
+  approved: { label: 'Approved', icon: 'badge-check', ...BLUE, bar: PROGRESS },
+  applying: { label: 'Applying', icon: 'loader-circle', ...AMBER, bar: PROGRESS },
+  'ready-to-archive': { label: 'Ready to archive', icon: 'circle-check', ...GREEN, bar: PROGRESS },
 };
 
 export const MEMBER_STATES: Record<MemberState, StateLook> = {
-  ...CHANGE_STATES,
+  ...PHASE_STATES,
   archived: { label: 'Archived', icon: 'archive', ...GRAY },
   planned: { label: 'Planned', icon: 'circle-dashed', ...DASHED },
 };
@@ -112,6 +108,30 @@ export const REVIEW_STATES: Record<ReviewState, StateLook> = {
     ...RED,
   },
 };
+
+/** A task section with every task done, on the change page. */
+export const SECTION_COMPLETE: StateLook = { label: 'Complete', icon: 'circle-check', ...GREEN };
+
+/** The mark on a change whose gate was skipped with Continue anyway: an outline badge. */
+export const GATE_SKIPPED: StateLook = {
+  label: 'Gate skipped',
+  icon: 'triangle-alert',
+  ...OUTLINE,
+};
+
+/**
+ * The marks of the phase track. Passed phases are filled and checked, the current one has an
+ * accent ring around a dot, and later ones are empty outlines, so they differ in shape as
+ * well as color.
+ */
+export const TRACK_MARKS = {
+  passed: 'bg-done border-done text-surface',
+  current: 'border-accent ring-2 ring-accent/40 bg-surface text-accent',
+  later: 'border-text-muted bg-surface',
+  /** The line between two marks: solid up to the current phase. */
+  linePassed: 'bg-done',
+  lineLater: 'bg-border-subtle',
+} as const;
 
 /** Labels on implementation log entries: outline badges, no fill (decided 2026-12-21). */
 export type LogLabel = 'reconciled' | 'reopened' | 'shared' | 'no-git' | 'git-error';
@@ -155,15 +175,6 @@ export function StateMark({
     <span class={`${BADGE} ${look.badge} ${className ?? ''}`}>
       <Icon name={look.icon} size={12} />
       {label ?? look.label}
-    </span>
-  );
-}
-
-/** The state's icon on its own, in its ink color, named for screen readers. */
-export function StateIcon({ look, size = 16 }: { look: StateLook; size?: number }) {
-  return (
-    <span class={`inline-flex ${look.ink}`}>
-      <Icon name={look.icon} size={size} label={look.label} />
     </span>
   );
 }

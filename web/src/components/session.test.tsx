@@ -13,7 +13,7 @@ import type {
   SessionState,
 } from '../api/types';
 import { AgentStatusLine } from './requests';
-import { SessionPanel, SessionPanelProvider } from './session';
+import { SessionPanel, SessionPanelProvider, USAGE_KEY } from './session';
 
 let session: SessionSnapshot;
 let agent: AgentStatus;
@@ -33,6 +33,7 @@ const snapshot = (
   permissionMode: null,
   startedAt: null,
   cost: null,
+  usage: null,
   reason: null,
   waiting: 0,
   entries,
@@ -93,6 +94,7 @@ async function openPanel() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   session = snapshot('none');
   agent = { connected: false, connectedAt: null, waiting: false };
   posts = [];
@@ -242,6 +244,57 @@ test('the conversation shows each kind of entry; waiting messages are counted', 
   expect(within(panel).queryByText('Edited design.md')).toBeNull();
   // The cost is not shown in the panel (decided 2026-12-18; a usage view comes later).
   expect(within(panel).queryByText(/USD/)).toBeNull();
+});
+
+const turn = (seq: number, extra: object = {}): SessionEntry => ({
+  seq,
+  at: '',
+  kind: 'turn',
+  outcome: 'done',
+  ...extra,
+});
+
+test('Usage is off by default; on, each turn and the session show tokens, never money', async () => {
+  const usage = { input: 12000, output: 1500, cacheRead: 40000, cacheWrite: null };
+  const total = { input: 12940, output: 1600, cacheRead: 40000, cacheWrite: 300 };
+  session = snapshot(
+    'ready',
+    [
+      notice,
+      turn(2, { usage, cost: 0.14 }),
+      turn(3, { usage: { input: 940, output: 100, cacheRead: 0, cacheWrite: 300 } }),
+    ],
+    { usage: total, cost: 0.14 },
+  );
+  renderApp();
+  let panel = await openPanel();
+  const toggle = within(panel).getByRole('switch', { name: 'Usage' });
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  expect(within(panel).queryByText(/ in · /)).toBeNull();
+
+  fireEvent.click(toggle);
+  expect(within(panel).getByText('Tokens: 12.0k in · 1.5k out · 40.0k cached')).toBeTruthy();
+  expect(within(panel).getByText('Tokens: 940 in · 100 out · 300 cached')).toBeTruthy();
+  expect(within(panel).getByText('Session: 12.9k in · 1.6k out · 40.3k cached')).toBeTruthy();
+  expect(panel.textContent).not.toMatch(/USD|\$|0\.14|cost/i);
+
+  // The browser remembers it.
+  expect(localStorage.getItem(USAGE_KEY)).toBe('on');
+  cleanup();
+  renderApp();
+  panel = await openPanel();
+  expect(within(panel).getByText(/^Session: 12\.9k in/)).toBeTruthy();
+  fireEvent.click(within(panel).getByRole('switch', { name: 'Usage' }));
+  expect(within(panel).queryByText(/ in · /)).toBeNull();
+});
+
+test('Usage on, for an agent that reports none: said so, never a number', async () => {
+  localStorage.setItem(USAGE_KEY, 'on');
+  session = snapshot('ready', [notice, turn(2)]);
+  renderApp();
+  const panel = await openPanel();
+  expect(within(panel).getByText('Tokens: not reported by this agent')).toBeTruthy();
+  expect(within(panel).getByText('Session: not reported by this agent')).toBeTruthy();
 });
 
 test('Stop ends the turn and Stop session ends the session', async () => {

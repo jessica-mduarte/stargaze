@@ -29,6 +29,9 @@ its agent until it stops. Each agent uses its own model and settings.
   permission, the dashboard shows what it wants to do with **Allow** and **Deny**. When
   the agent offers broader choices (Claude Code's "accept edits for the session", ACP's
   "always allow", Codex's "for the rest of this session"), each one is its own button.
+  For Claude Code, Stargaze adds **Allow, and always allow <tool> for this session**, for
+  example for PowerShell or Bash: the agent then stops asking for that tool until the
+  session ends, and nothing is saved to a settings file.
   Questions with choices (Claude Code only) are answered there too; other agents ask in
   their reply, and you answer with a message. Nothing is answered for you.
 - **Login:** log in once in a terminal with the agent's own command. When the agent says
@@ -71,20 +74,20 @@ dialog in that session for each request.
 
 ## Sending requests
 
-| Where           | Button                            | What the agent is asked to do                                                                           |
-| --------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Home page       | New change                        | Propose a change from the problem, scope, out of scope and constraints you fill in (`openspec-propose`) |
-| Home page       | Ask                               | Explore a question or idea (`openspec-explore`)                                                         |
-| Change page     | Revise                            | Update the plan with your message (`openspec-update-change`)                                            |
-| Change page     | Implement                         | Implement the tasks, or up to a section (`openspec-apply-change`)                                       |
-| Change page     | Verify                            | Verify the implementation (`openspec-verify-change`)                                                    |
-| Change page     | Other                             | Whatever you write, about that change                                                                   |
-| Onboarding      | Send to the agent                 | Write the steering in `openspec/config.yaml`, then propose the first change                             |
-| Guided setup    | Send to the agent                 | The same, with the first change you described, if you did                                               |
-| Home page       | Project health and Validate fixes | Fix that one problem: revise a change, or a project-level request with no change                        |
-| Any change      | Next                              | The next step of the cycle: revise, implement or verify that change                                     |
-| Change page     | Ask how to split it               | Suggest how to split a large change (`openspec-explore`)                                                |
-| Archived change | Yes                               | Add the change's lasting decisions to the steering in `openspec/config.yaml`                            |
+| Where           | Button                            | What the agent is asked to do                                                                                     |
+| --------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Home page       | New change                        | Propose a change from the problem, scope, out of scope and constraints you fill in the popup (`openspec-propose`) |
+| Home page       | Ask                               | Explore a question or idea (`openspec-explore`)                                                                   |
+| Change page     | Revise                            | Update the plan with your message (`openspec-update-change`)                                                      |
+| Change page     | Implement                         | Implement the tasks, or up to a section (`openspec-apply-change`)                                                 |
+| Change page     | Verify                            | Verify the implementation (`openspec-verify-change`)                                                              |
+| Change page     | Other                             | Whatever you write, about that change                                                                             |
+| Onboarding      | Send to the agent                 | Write the steering in `openspec/config.yaml`, then propose the first change                                       |
+| Guided setup    | Send to the agent                 | The same, with the first change you described, if you did                                                         |
+| Home page       | Project health and Validate fixes | Fix that one problem: revise a change, or a project-level request with no change                                  |
+| Any change      | Next                              | The next step of the cycle: revise, implement or verify that change                                               |
+| Change page     | Ask how to split it               | Suggest how to split a large change (`openspec-explore`)                                                          |
+| Archived change | Yes                               | Add the change's lasting decisions to the steering in `openspec/config.yaml`                                      |
 
 **New change** sends the fields you filled in as Markdown headings (`## Problem`, `## Scope`,
 then `## Out of scope` and `## Constraints` when given). The onboarding request starts with a
@@ -120,7 +123,11 @@ Connecting costs one short turn per session, for the test message.
 ## Archiving
 
 **Archive** on a change page shows what will happen first: the specs it updates, its tasks
-and its review state. Unfinished tasks or an unsettled review need **Archive anyway**. Then
+and its review state, then the archive gate's two conditions, each marked met or missing:
+every task is done, and the whole change is approved. When a condition is missing, **Continue
+anyway** (with an optional reason) replaces **Archive**: it records the skip, then archives.
+With the gate turned off on the Project page, the conditions are still listed and **Archive**
+runs at once. See [guidance.md](guidance.md#phases-and-gates). Then
 Stargaze runs `openspec archive <change> --yes --json` itself, with no shell and no agent,
 and opens the archived change when it is done.
 
@@ -130,7 +137,7 @@ to archive**: the agent's archive workflow merges the specs itself, which uses t
 When the OpenSpec CLI is not installed, the button is disabled and the dashboard shows the
 command to run in a terminal.
 
-## Agents without an inbox
+**Implement** is gated the same way: when the plan is not approved, it shows a notice with\nwhat is missing and **Continue anyway**, and sends nothing until you choose. The server checks\nboth gates too, so another tab cannot skip one silently.\n\n## Agents without an inbox
 
 Agent sessions that cannot receive messages from outside can serve the same queue:
 
@@ -152,3 +159,5 @@ This path costs one command and its output per request.
 - `openspec/.stargaze/requests/session.json`: a trace of the connection, without the token,
   so the open dashboard notices `connect` and `disconnect`.
 - `~/.stargaze/connections/<id>.json`: the connected session's inbox address and token.
+- `openspec/changes/<change>/.stargaze/gates/<time>-<gate>.json`: one file per skipped gate, with
+  the time, what was missing and your reason. It moves with the change when it is archived.

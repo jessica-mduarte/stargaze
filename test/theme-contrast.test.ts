@@ -76,6 +76,9 @@ const PAIRS: [string, string, number][] = [
   ['accent', 'surface-muted', 3],
   ['border', 'surface', 3],
   ['focus', 'surface', 3],
+  // Passed marks on the phase track.
+  ['done', 'surface', 3],
+  ['done', 'surface-muted', 3],
   ['text', 'diff-added', 4.5],
   ['text', 'diff-removed', 4.5],
   ['text-muted', 'diff-added', 4.5],

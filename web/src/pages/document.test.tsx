@@ -143,7 +143,7 @@ test('spec scenario: the breadcrumb leads back from a document to its change and
   });
   await screen.findByRole('heading', { level: 1, name: 'Design' });
   expect(crumbs()).toEqual([
-    ['Changes', expect.stringMatching(/#?\/$/)],
+    ['Home', expect.stringMatching(/#?\/$/)],
     ['add-login', expect.stringMatching(/\/changes\/add-login$/)],
     ['design.md', null],
   ]);

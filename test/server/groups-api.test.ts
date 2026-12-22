@@ -54,7 +54,7 @@ test('GET /api/groups: every group with members, progress and current change', a
     body.groups[0].members.map((m: { name: string; state: string }) => [m.name, m.state]),
   ).toEqual([
     ['add-signup', 'archived'],
-    ['add-login', 'in-progress'],
+    ['add-login', 'applying'],
     ['add-search', 'planned'],
   ]);
 });

@@ -1,0 +1,48 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Start a session from the dashboard
+The dashboard SHALL let the user start a session of the agent chosen for a lane, for the current project. It SHALL run the agent the user already has installed, in the project root, with the user's own settings, skills and login. Stargaze SHALL NOT start a session unless the user asks. Each lane SHALL have at most one running session, so a project SHALL have at most as many running sessions as it has lanes.
+
+#### Scenario: Start a session
+- **WHEN** the user clicks "Start session" for a lane with no running session
+- **THEN** a session starts in that lane, and the dashboard shows it as running and ready for a message within a few seconds
+
+#### Scenario: Claude Code not installed
+- **WHEN** the user clicks "Start session" and no `claude` executable can be found
+- **THEN** the dashboard says Claude Code was not found, explains how to install it, and starts nothing
+
+#### Scenario: Chosen agent not installed
+- **WHEN** the user starts a session with Codex chosen and `codex` can no longer be found
+- **THEN** the dashboard says Codex was not found, explains how to install it, and starts nothing
+
+#### Scenario: Session already running
+- **WHEN** a session is running in a lane and the dashboard is opened in a second browser tab
+- **THEN** the second tab shows the same session and conversation, and does not offer to start another one in that lane
+
+#### Scenario: Second lane started
+- **WHEN** one lane has a running session and the user starts a session in another lane
+- **THEN** both sessions run, each with its own conversation
+
+### Requirement: Session status in the dashboard
+The dashboard SHALL show on every page whether each lane's session is running, busy, waiting for the user's answer, or stopped. For a lane with no running session, it SHALL offer "Start session" for that lane. It SHALL still show a connected terminal session, if one exists.
+
+#### Scenario: Waiting for permission while on another page
+- **WHEN** the user is on a change page and the agent in one lane asks for permission
+- **THEN** the session status shows that lane's agent is waiting for the user, with a link to the prompt
+
+#### Scenario: One lane stopped, one running
+- **WHEN** one lane's session has stopped and another lane is running
+- **THEN** the stopped lane shows "Start session" and the running lane shows its state
+
+### Requirement: Requests use the dashboard session first
+When a lane has a running dashboard session that accepts the request's kind of work, a request created from the dashboard forms SHALL be delivered to that lane, using the same first line per request kind as inbox delivery, followed by the user's text. A request delivered this way SHALL show as sent, and SHALL show as done when the agent finishes that turn. When no lane can take the request, requests SHALL be delivered as before: to a connected terminal session, or kept in the queue.
+
+#### Scenario: Implement request with a session running
+- **WHEN** a dashboard session is running in a lane and the user sends an implement request for `add-login` limited to section `2. Server`
+- **THEN** the session receives the implement message, the request shows as sent, the conversation shows the agent's work, and the request shows as done when the turn ends
+
+#### Scenario: No dashboard session
+- **WHEN** no dashboard session is running and a terminal session is connected
+- **THEN** a new request is delivered to the terminal session, as in `add-dashboard-actions`

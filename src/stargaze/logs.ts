@@ -1,15 +1,7 @@
-import {
-  appendFileSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readSync,
-  closeSync,
-  statSync,
-} from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { Task } from '../core/tasks.js';
 import type { ReaderWarning } from '../core/warnings.js';
+import { appendJsonLines, readJsonLines } from './jsonl.js';
 
 /*
  * The implementation log store: `<change>/.stargaze/log.jsonl`, one JSON entry per line.
@@ -92,64 +84,13 @@ export function readLog(
   changeDir: string,
   changePath = '',
 ): { entries: LogEntry[]; warnings: ReaderWarning[] } {
-  let text: string;
-  try {
-    text = readFileSync(logPath(changeDir), 'utf8');
-  } catch {
-    return { entries: [], warnings: [] };
-  }
-  const entries: LogEntry[] = [];
-  const bad: number[] = [];
-  text.split(/\r?\n/).forEach((line, index) => {
-    if (line.trim() === '') return;
-    try {
-      const entry: unknown = JSON.parse(line);
-      if (!isEntry(entry)) throw new Error('not a log entry');
-      entries.push(entry);
-    } catch {
-      bad.push(index + 1);
-    }
-  });
-  const warnings: ReaderWarning[] =
-    bad.length === 0
-      ? []
-      : [
-          {
-            path: `${changePath}${changePath ? '/' : ''}.stargaze/log.jsonl`,
-            message: `Skipped ${bad.length === 1 ? 'one unreadable entry' : `${bad.length} unreadable entries`} (line ${bad.join(', ')}).`,
-          },
-        ];
-  return { entries, warnings };
+  const shownAs = `${changePath}${changePath ? '/' : ''}.stargaze/log.jsonl`;
+  return readJsonLines(logPath(changeDir), shownAs, isEntry);
 }
 
-/**
- * Appends entries in one write. If the file's last line was cut short (no final newline),
- * the new entries start on a fresh line so they stay readable.
- */
+/** Appends entries in one write; see `appendJsonLines`. */
 export function appendEntries(changeDir: string, entries: readonly LogEntry[]): void {
-  if (entries.length === 0) return;
-  const path = logPath(changeDir);
-  mkdirSync(dirname(path), { recursive: true });
-  const lines = entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
-  appendFileSync(path, (endsMidLine(path) ? '\n' : '') + lines);
-}
-
-function endsMidLine(path: string): boolean {
-  let size: number;
-  try {
-    size = statSync(path).size;
-  } catch {
-    return false;
-  }
-  if (size === 0) return false;
-  const last = Buffer.alloc(1);
-  const handle = openSync(path, 'r');
-  try {
-    readSync(handle, last, 0, 1, size - 1);
-  } finally {
-    closeSync(handle);
-  }
-  return last[0] !== 0x0a;
+  appendJsonLines(logPath(changeDir), entries);
 }
 
 const TYPES: readonly string[] = ['task-complete', 'reconciled', 'note'];

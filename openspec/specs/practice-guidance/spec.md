@@ -46,17 +46,17 @@ The home page SHALL offer "Validate", which runs the user's own `openspec valida
 - **THEN** "Validate" is not offered, and the dashboard says how to install the CLI
 
 ### Requirement: Next step for each change
-Each active change SHALL show its next step in the OpenSpec cycle, with the button that does it:
+Each active change SHALL show its next step in the OpenSpec cycle, following from its phase, with the button that does it:
 
-| Situation | Next step |
+| Phase | Next step |
 |---|---|
-| artifacts missing | finish the plan |
-| not approved, no task done | review the plan |
-| changes requested | revise with the review comments |
-| approved or started, tasks open | implement |
-| all tasks done | verify, then archive |
+| Planning, artifacts missing | finish the plan |
+| Planning, changes requested | revise with the review comments |
+| In review | review the plan |
+| Approved or Applying | implement |
+| Ready to archive | verify, then archive |
 
-It SHALL be shown on the change page and in the home row.
+It SHALL be shown on the change page.
 
 #### Scenario: Plan waiting for review
 - **WHEN** `add-login` has every planning artifact and no approval
@@ -83,3 +83,14 @@ After a change is archived from the dashboard, the dashboard SHALL ask whether t
 #### Scenario: No decision
 - **WHEN** the user answers "No"
 - **THEN** no request is created
+
+### Requirement: Primary action follows the phase
+On the change page, the action of the change's next step SHALL be the primary button of the Actions bar. The other actions SHALL stay available as secondary buttons.
+
+#### Scenario: Approved change
+- **WHEN** the user opens the change page of `add-login` in phase Approved
+- **THEN** Implement is the primary button of the Actions bar, and Revise plan, Verify, Other and Archive are secondary
+
+#### Scenario: Ready to archive
+- **WHEN** the user opens the change page of `add-login` in phase Ready to archive
+- **THEN** Archive is the primary button, and Implement is still available as a secondary button

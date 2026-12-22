@@ -2,38 +2,59 @@ import { useState } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
 import { useApi } from '../api/hooks';
 import { postJson } from '../api/post';
-import type { AgentRequest, ArchiveResult, Change, CliResponse, ReviewState } from '../api/types';
+import type {
+  AgentRequest,
+  ArchiveResult,
+  Change,
+  CliResponse,
+  GateResult,
+  GateSettingsResponse,
+  ReviewState,
+} from '../api/types';
+import { Icon } from '../theme/icons';
+import { GATE_TITLES, gateRefusal } from './gate-notice';
 import { REVIEW_LABELS } from './review';
 
 /*
  * Archiving from the dashboard: Stargaze runs `openspec archive <change> --yes` itself, with
- * no agent and no tokens. The confirmation sums up what will happen; unfinished work needs
- * "Archive anyway". When the CLI fails, its own message is shown, and the user may hand the
- * archive to the agent instead, which does use tokens.
+ * no agent and no tokens. The confirmation sums up what will happen and lists the archive
+ * gate's conditions. When the gate is enabled and closed, "Continue anyway" with an optional
+ * reason replaces "Archive"; the server records the skip, then archives. When the CLI fails,
+ * its own message is shown, and the user may hand the archive to the agent instead, which
+ * does use tokens.
  */
-
-const UNSETTLED_REVIEWS: readonly ReviewState[] = ['pending', 'stale', 'changes-requested'];
 
 export function ArchiveDialog({
   change,
   review,
+  gate,
   onClose,
 }: {
   change: Change;
   review: ReviewState;
+  /** The archive gate of the change, as the server computed it. */
+  gate: GateResult;
   onClose: () => void;
 }) {
   const cli = useApi<CliResponse>('/api/cli');
+  const settings = useApi<GateSettingsResponse>('/api/gates');
   const [, navigate] = useLocation();
-  const [anyway, setAnyway] = useState(false);
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ error: string; output: string } | null>(null);
   const [handedOver, setHandedOver] = useState<AgentRequest | null>(null);
+  /** What the server said is missing when it refused (the page was out of date). */
+  const [refusal, setRefusal] = useState<string[] | null>(null);
 
   const { completed, total } = change.progress;
   const openTasks = total - completed;
-  const unsettledReview = UNSETTLED_REVIEWS.includes(review);
-  const unfinished = openTasks > 0 || unsettledReview;
+  const refusedFor = (pattern: RegExp) => refusal?.find((item) => pattern.test(item));
+  // After a refusal (the page was out of date) the server's list decides what is met.
+  const tasksMet = refusal ? !refusedFor(/task/i) : total > 0 && openTasks === 0;
+  const approved = refusal ? !refusedFor(/plan/i) : review === 'approved';
+  const gateEnabled = settings.data?.archive ?? true;
+  const needsConsent = refusal !== null || (gateEnabled && !gate.open);
+  const missing = refusal ?? gate.missing;
   const available = cli.data?.available ?? false;
   const command = `openspec archive ${change.id}`;
 
@@ -41,16 +62,19 @@ export function ArchiveDialog({
     setBusy(true);
     setFailure(null);
     try {
+      const trimmed = reason.trim();
       const result = await postJson<ArchiveResult>(
         `/api/changes/${encodeURIComponent(change.id)}/archive`,
-        {},
+        needsConsent ? { continueAnyway: trimmed ? { reason: trimmed } : {} } : {},
       );
       if (result.ok) {
         askSteeringFor(change.id, result.archivedAs);
         navigate(`/history/${encodeURIComponent(result.archivedAs)}`);
       } else setFailure({ error: result.error, output: result.output });
     } catch (caught) {
-      setFailure({ error: (caught as Error).message, output: '' });
+      const refused = gateRefusal(caught);
+      if (refused?.gate === 'archive') setRefusal(refused.missing);
+      else setFailure({ error: (caught as Error).message, output: '' });
     } finally {
       setBusy(false);
     }
@@ -68,6 +92,14 @@ export function ArchiveDialog({
       setBusy(false);
     }
   };
+
+  const condition = (met: boolean, metText: string, missingText: string) => (
+    <li class="flex items-center gap-1.5" data-met={met}>
+      <Icon name={met ? 'circle-check' : 'circle-x'} size={14} />
+      <span class="sr-only">{met ? 'Met: ' : 'Missing: '}</span>
+      {met ? metText : missingText}
+    </li>
+  );
 
   return (
     <section
@@ -98,24 +130,41 @@ export function ArchiveDialog({
           )}
         </dd>
         <dt class="text-text-muted">Tasks</dt>
-        <dd>
-          {total === 0 ? 'No tasks' : `${completed} of ${total} done`}
-          {openTasks > 0 && ` (${openTasks} not done)`}
-        </dd>
+        <dd>{total === 0 ? 'No tasks' : `${completed} of ${total} done`}</dd>
         <dt class="text-text-muted">Review</dt>
         <dd>{REVIEW_LABELS[review]}</dd>
       </dl>
-      {unfinished && (
-        <label class="flex items-center gap-2">
+      <div class="flex flex-col gap-1">
+        <h3 class="font-semibold">
+          {GATE_TITLES.archive}
+          {!gateEnabled && <span class="font-normal text-text-muted"> (turned off)</span>}
+        </h3>
+        <ul aria-label="Archive conditions" class="flex flex-col gap-0.5">
+          {condition(
+            tasksMet,
+            'All tasks are done',
+            refusedFor(/task/i) ??
+              (total === 0
+                ? 'The change has no tasks'
+                : `${openTasks} ${openTasks === 1 ? 'task is' : 'tasks are'} not done`),
+          )}
+          {condition(
+            approved,
+            'The plan is approved',
+            missing.find((item) => /plan/i.test(item)) ?? 'The plan is not approved yet',
+          )}
+        </ul>
+      </div>
+      {needsConsent && (
+        <label class="flex max-w-md flex-col gap-0.5 text-xs text-text-muted">
+          Reason for continuing anyway (optional)
           <input
-            type="checkbox"
-            checked={anyway}
-            onChange={(event) => setAnyway(event.currentTarget.checked)}
+            type="text"
+            value={reason}
+            maxLength={1000}
+            onInput={(event) => setReason(event.currentTarget.value)}
+            class="rounded-sm border border-border-subtle bg-surface px-1.5 py-0.5 text-sm text-text"
           />
-          {openTasks > 0
-            ? `${openTasks} ${openTasks === 1 ? 'task is' : 'tasks are'} not done`
-            : 'The review is not settled'}
-          {openTasks > 0 && unsettledReview && ' and the review is not settled'}. Archive anyway
         </label>
       )}
       {cli.data && !available && (
@@ -127,11 +176,15 @@ export function ArchiveDialog({
       <div class="flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={busy || !available || (unfinished && !anyway) || handedOver !== null}
+          disabled={busy || !available || handedOver !== null}
           onClick={() => void archive()}
-          class="rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast"
+          class={
+            needsConsent
+              ? 'rounded-md border border-border px-3 py-1'
+              : 'rounded-md border border-accent bg-accent px-3 py-1 text-accent-contrast'
+          }
         >
-          {busy ? 'Archiving…' : 'Archive'}
+          {busy ? 'Archiving…' : needsConsent ? 'Continue anyway' : 'Archive'}
         </button>
         <button type="button" onClick={onClose} class="rounded-md border border-border px-3 py-1">
           Cancel
@@ -170,7 +223,6 @@ export function ArchiveDialog({
     </section>
   );
 }
-
 function deltaSummary(delta: Change['deltas'][number]): string {
   const parts = [
     delta.added.length && `${delta.added.length} added`,

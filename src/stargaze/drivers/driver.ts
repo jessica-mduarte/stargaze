@@ -15,12 +15,49 @@ export interface OpenPrompt {
   data: unknown;
 }
 
+/**
+ * The tokens an agent reported for one turn; null for a number it did not report. Cached
+ * tokens are not part of `input`.
+ */
+export interface TurnUsage {
+  input: number | null;
+  output: number | null;
+  cacheRead: number | null;
+  cacheWrite: number | null;
+}
+
 export interface SessionInfo {
   sessionId?: string | null;
   version?: string | null;
   permissionMode?: string | null;
   cost?: number | null;
+  /** The tokens of the current turn, reported before `turnEnded`. */
+  usage?: TurnUsage;
 }
+
+/** A token count as an agent sent it, or null when it is missing or not a count. */
+export const tokenCount = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+
+/** `a - b`, where an unknown `b` takes nothing away. Never below zero. */
+export const minus = (a: number | null, b: number | null): number | null =>
+  a === null ? null : Math.max(0, a - (b ?? 0));
+
+/** Two usages added up; a number neither of them has stays null. */
+export function addUsage(a: TurnUsage | null, b: TurnUsage): TurnUsage {
+  const sum = (key: keyof TurnUsage) =>
+    a === null || a[key] === null ? b[key] : a[key] + (b[key] ?? 0);
+  return {
+    input: sum('input'),
+    output: sum('output'),
+    cacheRead: sum('cacheRead'),
+    cacheWrite: sum('cacheWrite'),
+  };
+}
+
+/** Whether a usage has any number at all. */
+export const hasUsage = (usage: TurnUsage): boolean =>
+  Object.values(usage).some((count) => count !== null);
 
 export interface DriverIO {
   readonly root: string;

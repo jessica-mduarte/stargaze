@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
+import { changeGates, type GateId, type GateResult } from '../core/gates.js';
+import { derivePhase, type Phase } from '../core/phase.js';
 import type { ChangeModel } from '../core/project.js';
+import { hasSkips } from '../stargaze/gates.js';
 import {
   addComment,
   artifactFiles,
@@ -68,6 +71,25 @@ export function changeReview(root: string, change: ChangeModel): ChangeReview {
     (round) => round.status === 'pending' && round.requestedBy === 'agent',
   );
   return { review: state, reviewRequest: requests.at(-1)?.id ?? null };
+}
+
+/** Review facts of an active change plus its phase, gates and whether a gate was skipped. */
+export interface ChangeStatus extends ChangeReview {
+  phase: Phase;
+  gates: Record<GateId, GateResult>;
+  /** True when the change has at least one recorded gate skip. */
+  gateSkipped: boolean;
+}
+
+/** The phase and gates of an active change, from its files, review state and skip records. */
+export function changeStatus(root: string, change: ChangeModel): ChangeStatus {
+  const facts = changeReview(root, change);
+  return {
+    ...facts,
+    phase: derivePhase(change.state, change.progress, facts.review),
+    gates: changeGates({ review: facts.review, progress: change.progress }),
+    gateSkipped: hasSkips(changeDir(root, change)),
+  };
 }
 
 /** Reads a JSON request body, refusing bodies that are too large or not JSON. */

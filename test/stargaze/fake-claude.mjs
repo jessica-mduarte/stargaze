@@ -2,7 +2,12 @@
 // add-dashboard-session spike (Claude Code 2.1.352). Every line it receives is appended to
 // the file in FAKE_CLAUDE_LOG. A user message's text picks what it does:
 //   say:<text>   answer with <text>
+//   tokens       answer "ok" and report token use in the result
 //   edit:<path>  ask to Write <path>; then say "edited" or report the denial
+//   ps:<cmd>     ask to run <cmd> in PowerShell, unless a session rule allows it; then say
+//                "ran <cmd>" or "refused"
+//   psoffered:<cmd>  the same, with the agent itself suggesting the session rule
+//   plan         ask to exit plan mode
 //   ask          ask an AskUserQuestion; then say the answers it got
 //   slow         start a tool and wait for an interrupt
 //   garbage      print a line that is not JSON, then answer "ok"
@@ -21,6 +26,8 @@ let cost = 0;
 let initSent = false;
 let waiting = null; // { id, onAnswer }
 let slow = null;
+// Tools a session rule allows. Kept in this process only, so a new session asks again.
+const allowed = new Set();
 
 const out = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const text = (value) =>
@@ -45,6 +52,17 @@ function onUser(content) {
   if (content.startsWith('say:')) {
     text(content.slice(4));
     result();
+  } else if (content === 'tokens') {
+    text('ok');
+    result({
+      usage: {
+        input_tokens: 12000,
+        output_tokens: 1500,
+        cache_read_input_tokens: 40000,
+        cache_creation_input_tokens: 300,
+        service_tier: 'standard',
+      },
+    });
   } else if (content.startsWith('edit:')) {
     const file_path = content.slice(5);
     out({
@@ -88,6 +106,55 @@ function onUser(content) {
         input: { file_path, content: 'x' },
         permission_suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }],
       },
+    });
+  } else if (content.startsWith('ps:') || content.startsWith('psoffered:')) {
+    const command = content.slice(content.indexOf(':') + 1);
+    const ran = (ok) => {
+      text(ok ? `ran ${command}` : 'refused');
+      result();
+    };
+    if (allowed.has('PowerShell')) return ran(true);
+    waiting = {
+      id: `ps-${command}`,
+      onAnswer(response) {
+        for (const update of response.updatedPermissions ?? []) {
+          if (update.type !== 'addRules' || update.behavior !== 'allow') continue;
+          if (update.destination !== 'session') continue;
+          for (const rule of update.rules) if (!rule.ruleContent) allowed.add(rule.toolName);
+        }
+        ran(response.behavior === 'allow');
+      },
+    };
+    const rule = (ruleContent, destination) => ({
+      type: 'addRules',
+      rules: [{ toolName: 'PowerShell', ...(ruleContent ? { ruleContent } : {}) }],
+      behavior: 'allow',
+      destination,
+    });
+    out({
+      type: 'control_request',
+      request_id: waiting.id,
+      request: {
+        subtype: 'can_use_tool',
+        tool_name: 'PowerShell',
+        input: { command },
+        permission_suggestions: content.startsWith('psoffered:')
+          ? [rule(undefined, 'session')]
+          : [rule(command, 'session'), rule(undefined, 'localSettings')],
+      },
+    });
+  } else if (content === 'plan') {
+    waiting = {
+      id: 'plan-1',
+      onAnswer(response) {
+        text(response.behavior);
+        result();
+      },
+    };
+    out({
+      type: 'control_request',
+      request_id: 'plan-1',
+      request: { subtype: 'can_use_tool', tool_name: 'ExitPlanMode', input: { plan: 'x' } },
     });
   } else if (content === 'ask') {
     const input = {

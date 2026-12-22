@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { EventSourceLike } from './api/live';
 import type { ChangedEvent, ProjectResponse } from './api/types';
 import { App } from './app';
@@ -45,6 +45,7 @@ function project(overrides: Partial<ProjectResponse> = {}): ProjectResponse {
 let source: FakeEventSource;
 let calls: string[];
 let response: ProjectResponse;
+let gates: { implement: boolean; archive: boolean; warning?: string };
 
 /** Renders the app and waits until it has opened the event stream. */
 async function renderApp() {
@@ -62,6 +63,7 @@ async function renderApp() {
           if (path === '/api/setup') return { setup: false, folder: '/p', cli: true };
           if (path === '/api/project-health') return { problems: [] };
           if (path === '/api/cli') return { available: true };
+          if (path === '/api/gates') return gates;
           if (path === '/api/agents') {
             return { agents: [{ id: 'claude', name: 'Claude Code', installed: true }] };
           }
@@ -79,6 +81,7 @@ beforeEach(() => {
   source = new FakeEventSource();
   calls = [];
   response = project();
+  gates = { implement: true, archive: true };
   window.location.hash = '';
 });
 afterEach(cleanup);
@@ -90,12 +93,13 @@ test('the shell shows the project name and the navigation', async () => {
   expect(screen.getByRole('link', { name: 'Stargaze' }).getAttribute('href')).toMatch(/\/$/);
   const nav = screen.getByRole('navigation', { name: 'Main' });
   expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
-    'Changes',
+    'Home',
     'Specs',
     'History',
     'Logs',
+    'Project',
   ]);
-  expect(screen.getByRole('heading', { name: 'Changes' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Home' })).toBeTruthy();
 });
 
 test('spec scenario: the tab title names the project', async () => {
@@ -126,10 +130,6 @@ test('Tab goes through the top bar in reading order, with nothing taken out of t
   );
   expect(names).toEqual([
     'Stargaze',
-    'Changes',
-    'Specs',
-    'History',
-    'Logs',
     expect.stringMatching(/^No session/),
     'Guide',
     'Dark mode',
@@ -138,15 +138,16 @@ test('Tab goes through the top bar in reading order, with nothing taken out of t
 });
 
 test.each([
-  ['', 'Changes'],
-  ['#/changes/add-login', 'Changes'],
-  ['#/changes/add-login/docs/proposal.md', 'Changes'],
-  ['#/groups/v1', 'Changes'],
+  ['', 'Home'],
+  ['#/changes/add-login', 'Home'],
+  ['#/changes/add-login/docs/proposal.md', 'Home'],
+  ['#/groups/v1', 'Home'],
   ['#/specs', 'Specs'],
   ['#/specs/auth', 'Specs'],
   ['#/history', 'History'],
   ['#/history/2026-01-01-add-x', 'History'],
   ['#/logs', 'Logs'],
+  ['#/project', 'Project'],
 ])('the navigation marks the section of %s as %s', async (hash, section) => {
   window.location.hash = hash;
   await renderApp();
@@ -166,6 +167,39 @@ test('the narrow-window menu holds the sections and closes on a page change', as
     within(document.getElementById('narrow-menu')!).getByRole('link', { name: 'Specs' }),
   );
   await waitFor(() => expect(menu.getAttribute('aria-expanded')).toBe('false'));
+});
+
+test('spec scenario: the Project page lists both gates, and a switch writes the setting', async () => {
+  window.location.hash = '#/project';
+  const posted: unknown[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+    const body = JSON.parse(String(init?.body));
+    posted.push(body);
+    gates = { ...gates, ...body };
+    return new Response(JSON.stringify(gates), { status: 200 });
+  });
+  await renderApp();
+  const implement = await screen.findByRole('switch', {
+    name: 'Implement waits for an approved plan',
+  });
+  expect(implement.getAttribute('aria-checked')).toBe('true');
+  expect(
+    screen
+      .getByRole('switch', { name: 'Archive waits for all tasks done and an approved plan' })
+      .getAttribute('aria-checked'),
+  ).toBe('true');
+
+  fireEvent.click(implement);
+  await waitFor(() => expect(implement.getAttribute('aria-checked')).toBe('false'));
+  expect(posted).toEqual([{ implement: false }]);
+  vi.restoreAllMocks();
+});
+
+test('an unreadable gates file shows its warning, with both gates on', async () => {
+  window.location.hash = '#/project';
+  gates = { implement: true, archive: true, warning: 'openspec/.stargaze/gates.yaml is not valid' };
+  await renderApp();
+  expect((await screen.findByRole('status')).textContent).toContain('gates.yaml');
 });
 
 test('routes use the hash: #/specs shows the specs page', async () => {

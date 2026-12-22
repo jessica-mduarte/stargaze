@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within, waitFor } from '@testing-library/preact';
-import { afterEach, expect, test } from 'vitest';
+import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/preact';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LiveContext } from '../api/hooks';
 import { LiveData } from '../api/live';
 import type {
+  ActiveChangeResponse,
   ArtifactStatus,
   Change,
-  ChangeResponse,
+  GateResult,
+  Phase,
   ReviewState,
   ReviewsResponse,
   Task,
@@ -44,8 +46,15 @@ function task(
   };
 }
 
-function change(overrides: Partial<ChangeResponse>): ChangeResponse {
+const OPEN: GateResult = { open: true, missing: [] };
+
+function change(overrides: Partial<ActiveChangeResponse>): ActiveChangeResponse {
   return {
+    phase: 'planning',
+    gates: { implement: OPEN, archive: OPEN },
+    gateSkipped: false,
+    review: 'none',
+    reviewRequest: null,
     impact: { specs: 0, added: 0, modified: 0, removed: 0, renamed: 0 },
     groups: [],
     id: 'add-login',
@@ -80,6 +89,7 @@ const tasks = [
   task('2.4.1', '2. Server', 13, false, { level: 1, inProgress: true, marker: '~' }),
 ];
 const inProgress = change({
+  phase: 'applying',
   state: 'in-progress',
   artifacts: [
     artifact('proposal', 'done'),
@@ -145,6 +155,8 @@ function renderChange(response: Change | Error, archived = false) {
     connect: () => ({ onopen: null, onmessage: null, onerror: null, close() {} }),
     fetchJson: async (path) => {
       requested.push(path);
+      if (path === '/api/gates') return { implement: true, archive: true };
+      if (path.startsWith('/api/requests')) return { requests: [] };
       if (path.endsWith('/reviews')) return reviewsResponse(reviewState);
       if (response instanceof Error) throw response;
       return response;
@@ -159,6 +171,7 @@ function renderChange(response: Change | Error, archived = false) {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   reviewState = 'none';
 });
 
@@ -354,4 +367,94 @@ test('an archived change shows its final review state without a link', async () 
   await waitFor(() => expect(header.querySelector('[data-review]')?.textContent).toBe('Approved'));
   expect(header.querySelector('[data-review]')!.tagName).toBe('SPAN');
   expect(requested).toContain('/api/history/2026-11-02-add-login/reviews');
+});
+
+// add-workflow-phases 5.2: the phase track and the implement gate on the change page
+
+const withPhase = (phase: Phase, gates: Partial<ActiveChangeResponse['gates']> = {}) =>
+  change({
+    ...inProgress,
+    phase,
+    gates: { implement: OPEN, archive: OPEN, ...gates },
+    progress: { completed: 0, total: 8, inProgress: 0 },
+  });
+
+const NOT_APPROVED: GateResult = { open: false, missing: ['The plan is not approved yet'] };
+
+let posts: { url: string; body: unknown }[];
+
+beforeEach(() => {
+  posts = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    posts.push({ url: String(input), body: JSON.parse(String(init?.body ?? '{}')) });
+    return new Response(JSON.stringify({ id: 7, state: 'sent' }), { status: 201 });
+  });
+});
+
+test('spec scenario: the header shows the phase and a large track', async () => {
+  renderChange(withPhase('applying'));
+  const header = (await screen.findByRole('heading', { level: 1 })).closest('header')!;
+  expect(within(header).getByRole('img', { name: 'Phase: Applying, 4 of 5' })).toBeTruthy();
+  expect(within(header).getByText('Ready to archive')).toBeTruthy();
+});
+
+test('the next step of each phase is the primary button', async () => {
+  renderChange(withPhase('approved'));
+  const bar = await screen.findByRole('group', { name: 'Change actions' });
+  const primary = [...bar.querySelectorAll('[data-primary]')].map((button) => button.textContent);
+  expect(primary).toEqual(['Implement']);
+});
+
+test('spec scenario: Implement on an In review change shows the notice, then Continue anyway sends the reason', async () => {
+  renderChange(withPhase('in-review', { implement: NOT_APPROVED }));
+  const bar = await screen.findByRole('group', { name: 'Change actions' });
+  fireEvent.click(within(bar).getByRole('button', { name: 'Implement' }));
+
+  const notice = await screen.findByRole('region', {
+    name: 'Implement waits for an approved plan',
+  });
+  expect(notice.textContent).toContain('The plan is not approved yet');
+  expect(within(notice).getByRole('link', { name: 'Open the plan' })).toBeTruthy();
+  expect(screen.queryByRole('form', { name: 'Implement' })).toBeNull();
+  expect(posts).toEqual([]);
+
+  fireEvent.input(within(notice).getByLabelText('Reason (optional)'), {
+    target: { value: 'small fix, reviewed in the PR' },
+  });
+  fireEvent.click(within(notice).getByRole('button', { name: 'Continue anyway' }));
+  const form = await screen.findByRole('form', { name: 'Implement' });
+  expect(screen.queryByRole('region', { name: /waits for an approved plan/ })).toBeNull();
+  fireEvent.click(within(form).getByRole('button', { name: 'Send to agent' }));
+  await waitFor(() =>
+    expect(posts[0]).toEqual({
+      url: '/api/requests',
+      body: {
+        kind: 'implement',
+        change: 'add-login',
+        text: '',
+        continueAnyway: { reason: 'small fix, reviewed in the PR' },
+      },
+    }),
+  );
+});
+
+test('closing the gate notice sends nothing', async () => {
+  renderChange(withPhase('in-review', { implement: NOT_APPROVED }));
+  const bar = await screen.findByRole('group', { name: 'Change actions' });
+  fireEvent.click(within(bar).getByRole('button', { name: 'Implement' }));
+  const notice = await screen.findByRole('region', {
+    name: 'Implement waits for an approved plan',
+  });
+  fireEvent.click(within(notice).getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('region', { name: /waits for an approved plan/ })).toBeNull();
+  expect(screen.queryByRole('form', { name: 'Implement' })).toBeNull();
+  expect(posts).toEqual([]);
+});
+
+test('spec scenario: Implement on an Approved change opens the form with no notice', async () => {
+  renderChange(withPhase('approved'));
+  const bar = await screen.findByRole('group', { name: 'Change actions' });
+  fireEvent.click(within(bar).getByRole('button', { name: 'Implement' }));
+  expect(await screen.findByRole('form', { name: 'Implement' })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: /waits for an approved plan/ })).toBeNull();
 });

@@ -39,6 +39,12 @@ function change(id: string, reviewRequest: string | null): ActiveChangeListItem 
       { id: 'proposal', generates: 'proposal.md', status: 'done', requires: [], missing: [] },
     ],
     state: 'planning',
+    phase: 'planning',
+    gates: {
+      implement: { open: false, missing: [] },
+      archive: { open: false, missing: [] },
+    },
+    gateSkipped: false,
     progress: { completed: 0, total: 0, inProgress: 0 },
     sections: [],
     currentTask: null,
@@ -108,16 +114,7 @@ async function reviewEvent(id: string, next: ProjectResponse) {
   const event: ChangedEvent = { type: 'changed', scopes: [`reviews:${id}`] };
   act(() => source.onmessage?.(new MessageEvent('message', { data: JSON.stringify(event) })));
   await waitFor(() => expect(fetches).toBe(before + 1));
-  // The home page has rendered the new list: one review badge per change with a request.
-  const tags = next.changes.map((item) => `${item.id}:${item.reviewRequest ?? '-'}`).join(',');
-  await waitFor(() => {
-    const shown = [...document.querySelectorAll('[data-change]')].map(
-      (row) =>
-        `${row.getAttribute('data-change')}:${row.querySelector('[data-review]') ? 'x' : '-'}`,
-    );
-    expect(shown.join(',')).toBe(tags.replace(/:[^-,][^,]*/g, ':x'));
-  });
-  // That render happened outside act(), so Preact runs its effects after the next frame.
+  // The new list renders outside act(), so Preact runs its effects after the next frame.
   await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
 }
 

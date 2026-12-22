@@ -95,15 +95,15 @@ All agent-facing approval commands SHALL print plain text with no decoration, pr
 - **THEN** the command prints that the change does not exist, lists nothing else, and exits with code 1
 
 ### Requirement: Review state is visible
-The home page change list and the change page SHALL show a badge for each change with a pending request, a current approval, a stale approval, or a changes-requested decision, linking to the review view. Changes with no decision SHALL show no badge on the home list.
+The change page SHALL show a badge for a change with a pending request, a current approval, a stale approval, or a changes-requested decision, linking to the review view. The home page SHALL show a change's phase and no review badge.
 
 #### Scenario: Awaiting review
 - **WHEN** an agent is waiting for approval on `add-login`
-- **THEN** its row on the home page shows an "awaiting review" badge that links to the review view
+- **THEN** its change page shows an "awaiting review" badge that links to the review view
 
 #### Scenario: Approved and then edited
 - **WHEN** `add-login` was approved and `proposal.md` was edited afterwards
-- **THEN** its badge shows "changed since approval" on both the home page and the change page
+- **THEN** its badge on the change page shows "changed since approval"
 
 ### Requirement: New requests are announced
 A new pending review request SHALL appear in the open dashboard within a few seconds, and the browser SHALL show a notification for it if the user has allowed notifications.
